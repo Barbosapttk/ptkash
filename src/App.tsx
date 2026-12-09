@@ -5,6 +5,7 @@ import { Confirmacao, Icone, Toast, type NomeIcone } from './components/ui'
 import { LancarGasto } from './components/LancarGasto'
 import { NovaEntrada } from './components/NovaEntrada'
 import { PrimeiroAcesso, precisaPrimeiroAcesso } from './components/PrimeiroAcesso'
+import { Atualizacao } from './components/Atualizacao'
 import { Inicio } from './pages/Inicio'
 import { Lancamentos } from './pages/Lancamentos'
 import { Cartoes } from './pages/Cartoes'
@@ -45,6 +46,7 @@ export default function App() {
         </nav>
         <div className="rodape">
           <div className="aviso-side"><Icone n="cal" s={18} cor="var(--yel)" /><span>Google Agenda: conecta na etapa 4</span></div>
+          <Atualizacao />
           <div className="aviso-side" role="status" style={nuvem === 'erro' ? { borderColor: 'var(--red)', color: 'var(--red-txt)' } : undefined}>
             <i style={{ width: 8, height: 8, borderRadius: 4, flex: 'none', background: nuvem === 'salvo' ? '#3ecf8e' : nuvem === 'salvando' ? 'var(--yel)' : 'var(--red)' }} />
             {nuvem === 'salvo' ? (modo === 'local' ? 'Salvo neste computador' : 'Tudo salvo na nuvem') : nuvem === 'salvando' ? 'Salvando…' : (modo === 'local' ? 'Erro ao salvar neste navegador.' : 'Erro ao salvar. Recarregue a página.')}

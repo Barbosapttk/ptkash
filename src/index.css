@@ -261,3 +261,10 @@ details.grupo-tarefas[open] summary { margin-bottom: 8px; }
 }
 @container (max-width: 330px) { .pa-tres { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 560px) { .pa-passos li { font-size: 0; padding: 4px; } .pa-passos li span { font-size: 12px; } }
+
+/* Atualização do app */
+.aviso-side.versao { flex-direction: column; align-items: flex-start; gap: 4px; }
+.aviso-side.versao .link { font-size: 12px; }
+.btn.atualizar.nova { background: var(--yel); border-color: var(--yel); color: var(--black); font-weight: 700; font-size: 13px; animation: pulsar 2s ease-in-out infinite; }
+@keyframes pulsar { 0%, 100% { box-shadow: 0 0 0 0 rgba(245, 197, 24, 0.45); } 50% { box-shadow: 0 0 0 6px rgba(245, 197, 24, 0); } }
+@media (prefers-reduced-motion: reduce) { .btn.atualizar.nova { animation: none; } }
