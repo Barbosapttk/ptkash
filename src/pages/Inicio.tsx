@@ -3,7 +3,7 @@ import { entradasPrevistas, faturaDoMes, itensDoMes, mediaPorCategoria, porCateg
 import { GRUPOS, type Grupo } from '../types'
 import { fmt, mesDe, nomeMes, somaMes } from '../util'
 import { Icone, Topo } from '../components/ui'
-import { BarrasMensais, COR_GRUPO, Rosca, type PontoMes } from '../components/graficos'
+import { BarrasMensais, COR_GRUPO, COR_RENDA, Rosca, type PontoMes } from '../components/graficos'
 
 const ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
@@ -38,6 +38,19 @@ export function Inicio() {
 
   const categorias = Object.entries(cat).map(([id, v]) => ({ id, nome: nomeCat[id] ?? 'Sem categoria', grupo: grupoDe[id] ?? 'Diversos', valor: v, media: media[id] })).sort((a, b) => b.valor - a.valor)
   const maiorCat = Math.max(1, ...categorias.map((c) => Math.max(c.valor, c.media ?? 0)))
+
+  // Renda por tipo de entrada (a cor segue o tipo, pela ordem em Ajustes; do 7º em diante vira "Outras")
+  const tiposUsados = estado.tiposEntrada.filter((t) => estado.rendas.some((r) => r.tipoId === t.id))
+  const ordemTipo = Object.fromEntries(tiposUsados.map((t, i) => [t.id, i]))
+  const nomeTipo = Object.fromEntries(estado.tiposEntrada.map((t) => [t.id, t.nome]))
+  const chaveTipo = (id?: string) => (id && ordemTipo[id] !== undefined && ordemTipo[id] < COR_RENDA.length ? id : 'outras')
+  const porTipo: Record<string, number> = {}
+  for (const r of rendas) porTipo[chaveTipo(r.tipoId)] = (porTipo[chaveTipo(r.tipoId)] ?? 0) + r.valor
+  const fatiasRenda = Object.entries(porTipo).sort((a, b) => (ordemTipo[a[0]] ?? 99) - (ordemTipo[b[0]] ?? 99))
+    .map(([id, valor]) => ({ id, nome: id === 'outras' ? 'Outras entradas' : nomeTipo[id], valor, cor: id === 'outras' ? '#8B9099' : COR_RENDA[ordemTipo[id]] }))
+  const mesesRenda = meses
+  const mediaRenda: Record<string, number> = {}
+  for (const m of mesesRenda) for (const r of rendasDoMes(estado, m)) mediaRenda[chaveTipo(r.tipoId)] = (mediaRenda[chaveTipo(r.tipoId)] ?? 0) + r.valor / mesesRenda.length
 
   const historico: PontoMes[] = Array.from({ length: 6 }, (_, i) => somaMes(mes, i - 5)).map((m) => ({
     mes: m, rotulo: `${ABREV[Number(m.slice(5)) - 1]}/${m.slice(2, 4)}`, renda: soma(rendasDoMes(estado, m)), despesa: soma(itensDoMes(estado, m)),
@@ -81,7 +94,7 @@ export function Inicio() {
         </div>
       </div>
 
-      <div className="cols">
+      <div className="cols alinhar">
         <section className="card col-2">
           <div className="card-head"><h2>Para onde foi o dinheiro</h2><span className="sub">Comparado com a média dos meses anteriores</span></div>
           <div className="pizza">
@@ -103,52 +116,73 @@ export function Inicio() {
           </div>
         </section>
         <section className="card col-1">
-          <div className="card-head"><h2>Últimos 6 meses</h2></div>
-          <BarrasMensais dados={historico} atual={mes} />
+          <div className="card-head"><h2>Contas a pagar</h2><button className="link" onClick={() => irPara('contas')}>Ver todas</button></div>
+          {contas.length === 0 && <p className="vazio">Tudo pago em {nomeMes(mes)}.</p>}
+          {contas.slice(0, 6).map(({ c, valor }) => (
+            <div className="linha" key={c.id}>
+              <div><div className="forte">{c.nome}</div><div className="sub amarelo">{c.diaVencimento ? `Vence dia ${c.diaVencimento}` : 'Vencimento a definir'}</div></div>
+              <span className="forte">{fmt(valor)}</span>
+            </div>
+          ))}
+          {contas.length > 6 && <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => irPara('contas')}>+ {contas.length - 6} contas</button>}
         </section>
       </div>
 
-      <div className="cols">
-        <section className="card col-2">
-          <div className="card-head"><h2>Gasto por categoria</h2><span className="sub"><i className="marca-media" /> média dos meses anteriores</span></div>
-          {categorias.length === 0 && <p className="vazio">Nenhum gasto em {nomeMes(mes)} ainda.</p>}
-          <div className="cat-lista">
-            {categorias.map((c) => (
-              <div key={c.id} className="cat-linha">
-                <span className="cat-nome"><i className="ponto" style={{ background: COR_GRUPO[c.grupo] }} />{c.nome}</span>
-                <div className="cat-barra">
-                  <div style={{ width: `${(c.valor / maiorCat) * 100}%`, background: COR_GRUPO[c.grupo] }} />
-                  {c.media ? <i className="marca-media" style={{ left: `${(c.media / maiorCat) * 100}%` }} title={`Média: ${fmt(c.media)}`} /> : null}
-                </div>
-                <span className="direita forte">{fmt(c.valor)}</span>
-                <span className="direita"><Variacao atual={c.valor} media={c.media} /></span>
+      <section className="card">
+        <div className="card-head"><h2>Gasto por categoria</h2><span className="sub"><i className="marca-media" /> média dos meses anteriores</span></div>
+        {categorias.length === 0 && <p className="vazio">Nenhum gasto em {nomeMes(mes)} ainda.</p>}
+        <div className="cat-lista">
+          {categorias.map((c) => (
+            <div key={c.id} className="cat-linha">
+              <span className="cat-nome"><i className="ponto" style={{ background: COR_GRUPO[c.grupo] }} />{c.nome}</span>
+              <div className="cat-barra">
+                <div style={{ width: `${(c.valor / maiorCat) * 100}%`, background: COR_GRUPO[c.grupo] }} />
+                {c.media ? <i className="marca-media" style={{ left: `${(c.media / maiorCat) * 100}%` }} title={`Média: ${fmt(c.media)}`} /> : null}
               </div>
-            ))}
+              <span className="direita forte">{fmt(c.valor)}</span>
+              <span className="direita"><Variacao atual={c.valor} media={c.media} /></span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <div className="cols alinhar">
+        <section className="card col-2">
+          <div className="card-head"><h2>De onde veio o dinheiro</h2><span className="sub">Comparado com a média dos meses anteriores</span></div>
+          <div className="pizza">
+            <Rosca fatias={fatiasRenda} total={renda} rotulo="Renda" />
+            <table className="legenda-tab">
+              <thead><tr><th>Entrada</th><th className="direita">Recebido</th><th className="direita">%</th><th className="direita">vs média</th></tr></thead>
+              <tbody>
+                {fatiasRenda.map((f) => (
+                  <tr key={f.id}>
+                    <td><i className="ponto" style={{ background: f.cor }} />{f.nome}</td>
+                    <td className="direita forte">{fmt(f.valor)}</td>
+                    <td className="direita muted">{renda ? Math.round((f.valor / renda) * 100) : 0}%</td>
+                    <td className="direita" title={mediaRenda[f.id] ? `Média: ${fmt(mediaRenda[f.id])}` : 'Sem meses anteriores'}><Variacao atual={f.valor} media={mediaRenda[f.id]} /></td>
+                  </tr>
+                ))}
+                {fatiasRenda.length === 0 && <tr><td colSpan={4} className="vazio">Nenhuma entrada recebida em {nomeMes(mes)} ainda.</td></tr>}
+              </tbody>
+            </table>
           </div>
         </section>
-        <div className="col-1">
-          <section className="card">
-            <div className="card-head"><h2>Entradas previstas</h2><button className="link" onClick={() => irPara('ajustes')}>Configurar</button></div>
-            {previstas.length === 0 && <p className="vazio">Todas as entradas fixas de {nomeMes(mes)} já foram recebidas.</p>}
-            {previstas.map((t) => (
-              <div className="linha" key={t.id}>
-                <div><div className="forte">{t.nome}</div><div className="sub">{t.dia ? `Costuma cair dia ${t.dia}` : 'Entrada fixa'}{t.valorPrevisto ? ` · ${fmt(t.valorPrevisto)}` : ''}</div></div>
-                <button className="btn peq" onClick={() => abrirModal(`entrada:${t.id}`)}><Icone n="check" s={14} w={2.6} /> Recebi</button>
-              </div>
-            ))}
-          </section>
-          <section className="card">
-            <div className="card-head"><h2>Contas a pagar</h2><button className="link" onClick={() => irPara('contas')}>Ver todas</button></div>
-            {contas.length === 0 && <p className="vazio">Tudo pago em {nomeMes(mes)}.</p>}
-            {contas.slice(0, 5).map(({ c, valor }) => (
-              <div className="linha" key={c.id}>
-                <div><div className="forte">{c.nome}</div><div className="sub amarelo">{c.diaVencimento ? `Vence dia ${c.diaVencimento}` : 'Vencimento a definir'}</div></div>
-                <span className="forte">{fmt(valor)}</span>
-              </div>
-            ))}
-          </section>
-        </div>
+        <section className="card col-1">
+          <div className="card-head"><h2>Entradas previstas</h2><button className="link" onClick={() => irPara('ajustes')}>Configurar</button></div>
+          {previstas.length === 0 && <p className="vazio">Todas as entradas fixas de {nomeMes(mes)} já foram recebidas.</p>}
+          {previstas.map((t) => (
+            <div className="linha" key={t.id}>
+              <div><div className="forte">{t.nome}</div><div className="sub">{t.dia ? `Costuma cair dia ${t.dia}` : 'Entrada fixa'}{t.valorPrevisto ? ` · ${fmt(t.valorPrevisto)}` : ''}</div></div>
+              <button className="btn peq" onClick={() => abrirModal(`entrada:${t.id}`)}><Icone n="check" s={14} w={2.8} /> Recebi</button>
+            </div>
+          ))}
+        </section>
       </div>
+
+      <section className="card">
+        <div className="card-head"><h2>Últimos 6 meses</h2><span className="sub">Renda x despesas</span></div>
+        <BarrasMensais dados={historico} atual={mes} />
+      </section>
     </>
   )
 }

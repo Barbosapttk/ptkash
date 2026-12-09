@@ -12,6 +12,9 @@ export const COR_GRUPO: Record<Grupo, string> = {
   Diversos: '#e24d8b',
 }
 
+/** Cores dos tipos de entrada, na ordem em que aparecem em Ajustes (validadas para fundo escuro). */
+export const COR_RENDA = ['#00a888', '#338ced', '#d28e05', '#e24d8b', '#9887ef', '#eb6263']
+
 export interface Fatia { id: string; nome: string; valor: number; cor: string }
 
 /** Rosca com o total no centro; passar o mouse mostra a fatia no centro. */
