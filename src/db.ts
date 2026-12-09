@@ -28,7 +28,7 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor, tipo_id: r.tipoId ?? null })),
     orcamentos: m(orc, (o) => `${o.mes}|${o.categoria_id}`, (o) => o),
     desejos: m(e.desejos, (d) => d.id, (d) => ({ id: d.id, nome: d.nome, preco: d.preco, guardado: d.guardado, prioridade: d.prioridade, comprado: d.comprado })),
-    planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, data: p.data ?? null, custo: p.custo ?? null, feito: p.feito })),
+    planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, prazo: p.prazo, data: p.data ?? null, hora: p.hora ?? null, obs: p.obs ?? null, criado_em: p.criadoEm, feito: p.feito })),
   }
 }
 
@@ -50,7 +50,7 @@ export async function carregar(): Promise<Estado> {
     rendas: ren.map((r) => ({ id: r.id as string, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor), tipoId: (r.tipo_id as string) ?? undefined })),
     orcamentos,
     desejos: des.map((d) => ({ id: d.id as string, nome: d.nome as string, preco: Number(d.preco), guardado: Number(d.guardado), prioridade: d.prioridade as 'alta' | 'media' | 'baixa', comprado: !!d.comprado })),
-    planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, data: (p.data as string) ?? undefined, custo: n(p.custo), feito: !!p.feito })),
+    planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, prazo: ((p.prazo as string) ?? 'mes') as Estado['planos'][0]['prazo'], data: (p.data as string) ?? undefined, hora: (p.hora as string) ?? undefined, obs: (p.obs as string) ?? undefined, criadoEm: (p.criado_em as string) ?? '', feito: !!p.feito })),
   }
 }
 

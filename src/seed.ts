@@ -1,3 +1,4 @@
+import { hojeISO } from './util'
 import type { Categoria, Estado, Grupo, Lancamento, Renda, TipoEntrada } from './types'
 
 // Categorias e tipos de entrada da planilha de controle financeiro.
@@ -130,20 +131,22 @@ const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().
 /** Atualiza dados salvos por versões anteriores do app para o formato atual. */
 export function migrar(e: Record<string, unknown> & Partial<Estado>): Estado {
   const s = { ...(e as unknown as Estado) }
-  if ((e.versao as number) === 2) return s
-  // categorias da planilha que faltavam
-  const ids = new Set((s.categorias ?? []).map((c) => c.id))
-  s.categorias = [...(s.categorias ?? []), ...CATEGORIAS.filter((c) => !ids.has(c.id))]
-  // tipos de entrada e ligação das entradas antigas pelo nome
-  const tipos = [...(s.tiposEntrada ?? TIPOS_ENTRADA)]
-  s.rendas = (s.rendas ?? []).map((r) => {
-    if (r.tipoId) return r
-    let t = tipos.find((x) => normal(x.nome) === normal(r.descricao))
-    if (!t) { t = { id: `t-${normal(r.descricao).replace(/[^a-z0-9]+/g, '-')}`, nome: r.descricao, fixa: false }; tipos.push(t) }
-    return { ...r, tipoId: t.id }
-  })
-  s.tiposEntrada = tipos
+  if ((e.versao as number) !== 2) {
+    // versão 1: categorias da planilha que faltavam
+    const ids = new Set((s.categorias ?? []).map((c) => c.id))
+    s.categorias = [...(s.categorias ?? []), ...CATEGORIAS.filter((c) => !ids.has(c.id))]
+    // tipos de entrada e ligação das entradas antigas pelo nome
+    const tipos = [...(s.tiposEntrada ?? TIPOS_ENTRADA)]
+    s.rendas = (s.rendas ?? []).map((r) => {
+      if (r.tipoId) return r
+      let t = tipos.find((x) => normal(x.nome) === normal(r.descricao))
+      if (!t) { t = { id: `t-${normal(r.descricao).replace(/[^a-z0-9]+/g, '-')}`, nome: r.descricao, fixa: false }; tipos.push(t) }
+      return { ...r, tipoId: t.id }
+    })
+    s.tiposEntrada = tipos
+  }
   s.recorrentes = s.recorrentes ?? []
+  s.planos = (s.planos ?? []).map((p) => (p.prazo ? p : { id: p.id, titulo: p.titulo, prazo: p.data ? 'data' : 'mes', data: p.data, criadoEm: p.data ?? hojeISO(), feito: !!p.feito }))
   s.orcamentos = s.orcamentos ?? {}
   s.versao = 2
   return s

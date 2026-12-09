@@ -32,7 +32,9 @@ export interface Conta {
   faturasPagas: string[] // meses YYYY-MM já pagos (tipo fatura)
 }
 export interface Desejo { id: string; nome: string; preco: number; guardado: number; prioridade: 'alta' | 'media' | 'baixa'; comprado: boolean }
-export interface Plano { id: string; titulo: string; data?: string; custo?: number; feito: boolean }
+/** Tarefa ou compromisso: algo a fazer numa data marcada ou dentro de um período (semana, mês, ano). */
+export type Prazo = 'data' | 'semana' | 'mes' | 'ano'
+export interface Plano { id: string; titulo: string; prazo: Prazo; data?: string; hora?: string; obs?: string; criadoEm: string; feito: boolean }
 
 export interface Estado {
   versao: 2

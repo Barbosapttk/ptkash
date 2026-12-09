@@ -41,7 +41,7 @@ export function Lancamentos() {
         </div>
       </Topo>
       <div className="cols">
-        <section className="card col-2">
+        <section className="card" style={{ flex: '1 1 100%', minWidth: 0 }}>
           <div className="card-head">
             <h2>Despesas do mês · {fmt(soma(itens))}</h2>
             <label className="sr" htmlFor="f-grupo">Filtrar por grupo</label>
@@ -52,7 +52,7 @@ export function Lancamentos() {
           </div>
           <p className="sub" style={{ margin: 0 }}>Compras no cartão aparecem no mês da fatura; compras parceladas aparecem uma parcela por mês.</p>
           <div className="tabela-wrap">
-            <table style={{ minWidth: 700 }}>
+            <table style={{ minWidth: 620 }}>
               <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Pagamento</th><th>Nota</th><th className="direita">Valor</th><th><span className="sr">Ações</span></th></tr></thead>
               <tbody>
                 {itens.length === 0 && <tr><td colSpan={7} className="vazio">Nenhuma despesa em {nomeMes(mes)}.</td></tr>}
@@ -78,7 +78,7 @@ export function Lancamentos() {
             </table>
           </div>
         </section>
-        <section className="card col-1">
+        <section className="card" style={{ flex: '1 1 100%', minWidth: 0 }}>
           <div className="card-head"><h2>Entradas · {fmt(soma(rendas))}</h2><button className="link" onClick={() => abrirModal('entrada')}>+ Nova entrada</button></div>
           {rendas.length === 0 && <p className="vazio">Nenhuma entrada em {nomeMes(mes)}.</p>}
           {rendas.map((r) => (

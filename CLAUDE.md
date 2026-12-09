@@ -21,6 +21,9 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 - Entradas são ligadas a um **tipo de entrada** (Salário, Comissão...). Tipos marcados como fixos aparecem como "previstos" todo mês até serem recebidos.
 - Orçamento por categoria está fora da tela por enquanto; o painel mostra o gasto real e a média dos meses anteriores.
 - Categorias, tipos de entrada, cartões (limite, fechamento, vencimento) e recorrentes são configurados em Ajustes.
+- Planos tem duas partes: **A fazer** (tarefas e compromissos, sem valor: data marcada, esta semana, este mês ou este ano; é a parte que vai para o Google Agenda) e **Quero comprar** (itens com preço).
+- Resumos por período maior (ano) ficam para uma aba futura; por enquanto tudo é mês a mês.
+- Nenhum texto pode sair da área do seu cartão, inclusive com zoom do navegador: testar em larguras de 1440, 1280, 1024 e 860px.
 - Dados de novembro/2026 (planilha) são para teste; dezembro/2026 é o mês de teste; uso real a partir de janeiro/2027.
 - Valores em reais, formato brasileiro (`R$ 1.234,56`), datas `dd/mm/aaaa` na tela.
 

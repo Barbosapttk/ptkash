@@ -3,6 +3,13 @@ alter table public.lancamentos add column parcelas smallint not null default 1 c
 alter table public.cartoes add column limite numeric(12,2) check (limite >= 0);
 alter table public.rendas add column tipo_id text;
 
+-- Planos viram tarefas/compromissos: data marcada ou período (semana, mês, ano); sem custo.
+alter table public.planos drop column custo;
+alter table public.planos add column prazo text not null default 'mes' check (prazo in ('data','semana','mes','ano'));
+alter table public.planos add column hora text;
+alter table public.planos add column obs text;
+alter table public.planos add column criado_em date not null default current_date;
+
 create table public.tipos_entrada (
   id text not null, user_id uuid not null default auth.uid() references auth.users on delete cascade,
   nome text not null, fixa boolean not null default false,

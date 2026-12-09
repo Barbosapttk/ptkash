@@ -174,12 +174,46 @@ tr.grupo td { background: var(--surf2); font-weight: 700; font-size: 12px; text-
 .abas { display: flex; gap: 4px; flex-wrap: wrap; background: var(--surf); border: 1px solid var(--line); border-radius: 12px; padding: 4px; align-self: flex-start; }
 .abas button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--mut); font-weight: 600; cursor: pointer; }
 .abas button.on { background: var(--txt); color: var(--black); }
-.cfg-linha { display: grid; grid-template-columns: minmax(0, 1fr) 170px 70px 34px; gap: 10px; align-items: center; }
+.cfg-linha { display: grid; grid-template-columns: minmax(0, 1fr) 170px 34px; gap: 10px; align-items: center; }
 .cfg-linha .input { height: 38px; font-size: 14px; }
-@media (max-width: 600px) { .cfg-linha { grid-template-columns: minmax(0, 1fr) 34px; } .cfg-linha select, .cfg-linha .sub { display: none; } }
+@media (max-width: 600px) { .cfg-linha { grid-template-columns: minmax(0, 1fr) 34px; } .cfg-linha select { display: none; } }
 .chk { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .chk input { width: 18px; height: 18px; accent-color: var(--red); }
 .cor { width: 30px; height: 30px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .cor.on { border-color: var(--yel); }
 .sub-titulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--mut); margin-top: 4px; }
 code { background: var(--surf2); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+
+/* ---------- v2.1: textos sempre dentro dos cartões, mesmo com zoom ---------- */
+.card, .kpi, .item, .tile, .janela { min-width: 0; }
+.card { container-type: inline-size; }
+.linha > * { min-width: 0; }
+.linha .forte, .linha .sub, td.forte, .cat-nome, .tile .forte { overflow-wrap: anywhere; }
+.kpi .v, .tile .v { font-size: clamp(20px, 2.1vw, 28px); overflow-wrap: anywhere; line-height: 1.15; }
+.card-head > * { min-width: 0; }
+.card-head .sub { text-align: right; }
+.legenda-tab { width: 100%; table-layout: auto; }
+.legenda-tab td, .legenda-tab th { white-space: nowrap; }
+@container (max-width: 620px) { .pizza { grid-template-columns: 1fr; justify-items: center; } .pizza .legenda-tab { max-width: 460px; } }
+@container (max-width: 560px) {
+  .cat-linha { grid-template-columns: minmax(0, 1fr) 96px 56px; }
+  .cat-barra { display: none; }
+}
+@container (max-width: 380px) { .legenda-tab th:nth-child(3), .legenda-tab td:nth-child(3) { display: none; } }
+.barras-eixo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Planos: tarefas */
+.grupo-tarefas { display: flex; flex-direction: column; gap: 8px; }
+details.grupo-tarefas summary { cursor: pointer; list-style: none; }
+details.grupo-tarefas[open] summary { margin-bottom: 8px; }
+.tarefa { flex-direction: row; align-items: center; gap: 12px; padding: 12px 14px; }
+.tarefa.atrasada { border-left: 3px solid var(--red); }
+.tarefa-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tarefa-txt .sub { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.check { width: 28px; height: 28px; flex: none; border-radius: 14px; border: 2px solid var(--mut); background: transparent; color: transparent; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.check:hover { border-color: var(--txt); }
+.check.on { background: var(--txt); border-color: var(--txt); color: var(--black); }
+.main { container-type: inline-size; container-name: main; }
+.kpis.k4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@container main (max-width: 900px) { .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container main (max-width: 460px) { .kpis.k4 { grid-template-columns: minmax(0, 1fr); } }

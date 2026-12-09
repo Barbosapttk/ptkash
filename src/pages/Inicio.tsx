@@ -58,7 +58,7 @@ export function Inicio() {
         </div>
       </Topo>
 
-      <div className="kpis">
+      <div className="kpis k4">
         <div className="kpi" style={{ borderTopColor: '#00a888' }}>
           <span className="label">Renda recebida</span>
           <span className="v">{fmt(renda)}</span>
@@ -83,22 +83,21 @@ export function Inicio() {
 
       <div className="cols">
         <section className="card col-2">
-          <div className="card-head"><h2>Para onde foi o dinheiro</h2><span className="sub">Grupo · gasto no mês · média · variação</span></div>
+          <div className="card-head"><h2>Para onde foi o dinheiro</h2><span className="sub">Comparado com a média dos meses anteriores</span></div>
           <div className="pizza">
             <Rosca fatias={fatias} total={despesas} rotulo="Despesas" />
             <table className="legenda-tab">
-              <thead><tr><th>Grupo</th><th className="direita">{nomeMes(mes).split(' ')[0]}</th><th className="direita">%</th><th className="direita">Média</th><th className="direita">vs média</th></tr></thead>
+              <thead><tr><th>Grupo</th><th className="direita">Gasto</th><th className="direita">%</th><th className="direita">vs média</th></tr></thead>
               <tbody>
-                {porGrupo.filter((x) => x.valor > 0 || x.media > 0).map((x) => (
+                {porGrupo.filter((x) => x.valor > 0).map((x) => (
                   <tr key={x.g}>
                     <td><i className="ponto" style={{ background: COR_GRUPO[x.g] }} />{x.g}</td>
                     <td className="direita forte">{fmt(x.valor)}</td>
                     <td className="direita muted">{despesas ? Math.round((x.valor / despesas) * 100) : 0}%</td>
-                    <td className="direita muted">{x.media ? fmt(x.media) : '—'}</td>
-                    <td className="direita"><Variacao atual={x.valor} media={x.media} /></td>
+                    <td className="direita" title={x.media ? `Média: ${fmt(x.media)}` : 'Sem meses anteriores'}><Variacao atual={x.valor} media={x.media} /></td>
                   </tr>
                 ))}
-                {fatias.length === 0 && <tr><td colSpan={5} className="vazio">Nenhum gasto em {nomeMes(mes)} ainda.</td></tr>}
+                {fatias.length === 0 && <tr><td colSpan={4} className="vazio">Nenhum gasto em {nomeMes(mes)} ainda.</td></tr>}
               </tbody>
             </table>
           </div>

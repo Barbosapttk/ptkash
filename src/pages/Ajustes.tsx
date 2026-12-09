@@ -68,7 +68,6 @@ function Categorias() {
                   <input id={`cn-${c.id}`} className="input" defaultValue={c.nome} onBlur={(e) => e.target.value !== c.nome && renomear(c.id, e.target.value)} />
                   <label className="sr" htmlFor={`cg-${c.id}`}>Grupo de {c.nome}</label>
                   <select id={`cg-${c.id}`} className="input" value={c.grupo} onChange={(e) => mudarGrupo(c.id, e.target.value as Grupo)}>{GRUPOS.map((x) => <option key={x}>{x}</option>)}</select>
-                  <span className="sub" style={{ whiteSpace: 'nowrap' }}>{uso(c.id) ? `${uso(c.id)} gastos` : ''}</span>
                   <button className="icone-btn mini" aria-label={`Excluir ${c.nome}`} onClick={() => excluir(c.id, c.nome)}><Icone n="lixo" s={16} /></button>
                 </div>
               ))}
@@ -110,11 +109,10 @@ function TiposEntrada() {
       <section className="card col-2">
         <div className="card-head"><h2>Tipos de entrada</h2><span className="sub">Entradas do mesmo tipo ficam ligadas entre si</span></div>
         <div className="tabela-wrap">
-          <table style={{ minWidth: 640 }}>
-            <thead><tr><th>Nome</th><th>Fixa (todo mês)</th><th>Valor previsto</th><th>Dia</th><th>Histórico</th><th><span className="sr">Ações</span></th></tr></thead>
+          <table style={{ minWidth: 520 }}>
+            <thead><tr><th>Nome</th><th>Fixa (todo mês)</th><th>Valor previsto</th><th>Dia</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {estado.tiposEntrada.map((t) => {
-                const hist = estado.rendas.filter((r) => r.tipoId === t.id)
                 return (
                   <tr key={t.id}>
                     <td><input className="input" aria-label="Nome" defaultValue={t.nome} onBlur={(e) => e.target.value.trim() && e.target.value !== t.nome && editar(t.id, 'nome', e.target.value.trim())} /></td>
@@ -123,7 +121,6 @@ function TiposEntrada() {
                       onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : undefined; if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} /></td>
                     <td><input className="input mini" style={{ width: 70 }} aria-label={`Dia de ${t.nome}`} type="number" min={1} max={31} defaultValue={t.dia ?? ''}
                       onBlur={(e) => { const n = Number(e.target.value); editar(t.id, 'dia', e.target.value === '' ? undefined : n >= 1 && n <= 31 ? Math.floor(n) : t.dia) }} /></td>
-                    <td className="sub">{hist.length ? `${hist.length} · total ${fmt(hist.reduce((s, r) => s + r.valor, 0))}` : '—'}</td>
                     <td><button className="icone-btn mini" aria-label={`Excluir ${t.nome}`} onClick={() => excluir(t.id, t.nome)}><Icone n="lixo" s={16} /></button></td>
                   </tr>
                 )

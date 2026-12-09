@@ -78,7 +78,7 @@ export function Contas() {
       </div>
       <section className="card" style={{ padding: '8px 20px 12px' }}>
         <div className="tabela-wrap">
-          <table style={{ minWidth: 760 }}>
+          <table style={{ minWidth: 680 }}>
             <thead><tr><th>Conta</th><th>Categoria</th><th>Dia do vencimento</th><th className="direita">Valor</th><th className="direita">Status</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {linhas.map(({ c, lanc, pago, valor }) => (

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useStore } from '../store'
-import type { Desejo } from '../types'
-import { dataBR, fmt, parseValor, uid, valorParaCampo } from '../util'
+import type { Desejo, Plano, Prazo } from '../types'
+import { dataBR, fmt, hojeISO, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, confirmar, toast } from '../components/ui'
 
 const PRIOR: Record<Desejo['prioridade'], string> = { alta: 'Prioridade alta', media: 'Média', baixa: 'Baixa' }
@@ -9,7 +9,6 @@ const PRIOR: Record<Desejo['prioridade'], string> = { alta: 'Prioridade alta', m
 export function Planos() {
   const { estado, atualizar, setRascunho, abrirModal } = useStore()
   const desejos = [...estado.desejos].sort((a, b) => Number(a.comprado) - Number(b.comprado) || 'amb'.indexOf(a.prioridade[0]) - 'amb'.indexOf(b.prioridade[0]))
-  const planos = [...estado.planos].sort((a, b) => Number(a.feito) - Number(b.feito) || (a.data ?? '9').localeCompare(b.data ?? '9'))
 
   // Novo desejo
   const [dNome, setDNome] = useState(''), [dPreco, setDPreco] = useState(''), [dPrior, setDPrior] = useState<Desejo['prioridade']>('media'), [dErro, setDErro] = useState('')
@@ -33,26 +32,68 @@ export function Planos() {
     toast('Confira o valor e a forma de pagamento e salve o gasto')
   }
 
-  // Novo plano
-  const [pTit, setPTit] = useState(''), [pData, setPData] = useState(''), [pCusto, setPCusto] = useState(''), [pErro, setPErro] = useState('')
+  // ---------- A fazer: tarefas e compromissos ----------
+  const hoje = hojeISO()
+  const [pTit, setPTit] = useState(''), [pPrazo, setPPrazo] = useState<Prazo>('semana'), [pData, setPData] = useState(''), [pHora, setPHora] = useState(''), [pObs, setPObs] = useState(''), [pErro, setPErro] = useState('')
   function addPlano(e: React.FormEvent) {
     e.preventDefault()
-    const c = pCusto.trim() ? parseValor(pCusto) : undefined
-    if (!pTit.trim()) { setPErro('Escreva o que você quer fazer.'); return }
-    if (c !== undefined && !(c >= 0)) { setPErro('Custo inválido.'); return }
+    if (!pTit.trim()) { setPErro('Escreva o que você precisa fazer.'); return }
+    if (pPrazo === 'data' && !pData) { setPErro('Escolha a data.'); return }
     setPErro('')
-    atualizar((s) => ({ ...s, planos: [...s.planos, { id: uid(), titulo: pTit.trim(), data: pData || undefined, custo: c, feito: false }] }))
-    setPTit(''); setPData(''); setPCusto('')
+    atualizar((s) => ({ ...s, planos: [...s.planos, { id: uid(), titulo: pTit.trim(), prazo: pPrazo, data: pPrazo === 'data' ? pData : undefined, hora: pPrazo === 'data' && pHora ? pHora : undefined, obs: pObs.trim() || undefined, criadoEm: hoje, feito: false }] }))
+    setPTit(''); setPData(''); setPHora(''); setPObs('')
   }
   const remover = async (tipo: 'desejos' | 'planos', id: string, nome: string) => {
     if (await confirmar(`Remover "${nome}"?`)) atualizar((s) => ({ ...s, [tipo]: (s[tipo] as { id: string }[]).filter((x) => x.id !== id) }))
   }
+  const alternar = (id: string) => atualizar((s) => ({ ...s, planos: s.planos.map((x) => (x.id === id ? { ...x, feito: !x.feito } : x)) }))
+  const pendentes = estado.planos.filter((p) => !p.feito)
+  const grupos: [string, Plano[]][] = [
+    ['Com data marcada', pendentes.filter((p) => p.prazo === 'data').sort((a, b) => `${a.data}${a.hora ?? ''}`.localeCompare(`${b.data}${b.hora ?? ''}`))],
+    ['Esta semana', pendentes.filter((p) => p.prazo === 'semana')],
+    ['Este mês', pendentes.filter((p) => p.prazo === 'mes')],
+    ['Este ano', pendentes.filter((p) => p.prazo === 'ano')],
+  ]
+  const feitos = estado.planos.filter((p) => p.feito)
 
   return (
     <>
       <header className="topo"><div><div className="sub">O que vem pela frente</div><h1>Planos</h1></div></header>
       <div className="cols">
-        <section className="col-1" style={{ flexBasis: 420 }}>
+        <section className="col-2">
+          <h2>A fazer</h2>
+          <form className="card" onSubmit={addPlano} aria-label="Nova tarefa ou compromisso">
+            <div className="campo"><label className="label" htmlFor="p-tit">O que precisa fazer</label>
+              <input id="p-tit" className="input" placeholder="Ex.: atualizar documento no cartório, marcar cabeleireiro" value={pTit} onChange={(e) => setPTit(e.target.value)} /></div>
+            <div className="campo"><span className="label">Quando</span>
+              <div className="pills" role="group" aria-label="Quando">
+                {PRAZOS.map(([id, nome]) => <button type="button" key={id} className={`pill${pPrazo === id ? ' on' : ''}`} onClick={() => setPPrazo(id)}>{nome}</button>)}
+              </div></div>
+            {pPrazo === 'data' && (
+              <div className="grid2">
+                <div className="campo"><label className="label" htmlFor="p-data">Data</label><input id="p-data" type="date" className="input" value={pData} onChange={(e) => setPData(e.target.value)} /></div>
+                <div className="campo"><label className="label" htmlFor="p-hora">Horário (opcional)</label><input id="p-hora" type="time" className="input" value={pHora} onChange={(e) => setPHora(e.target.value)} /></div>
+              </div>
+            )}
+            <div className="campo"><label className="label" htmlFor="p-obs">Observação (opcional)</label><input id="p-obs" className="input" value={pObs} onChange={(e) => setPObs(e.target.value)} /></div>
+            {pErro && <div className="erro" role="alert">{pErro}</div>}
+            <button className="btn claro" type="submit" style={{ alignSelf: 'flex-start' }}>Adicionar</button>
+          </form>
+          {pendentes.length === 0 && <p className="vazio">Nada pendente.</p>}
+          {grupos.filter(([, xs]) => xs.length).map(([titulo, xs]) => (
+            <div key={titulo} className="grupo-tarefas">
+              <div className="sub-titulo">{titulo}</div>
+              {xs.map((p) => <Tarefa key={p.id} p={p} hoje={hoje} onAlternar={() => alternar(p.id)} onRemover={() => remover('planos', p.id, p.titulo)} />)}
+            </div>
+          ))}
+          {feitos.length > 0 && (
+            <details className="grupo-tarefas">
+              <summary className="sub-titulo">Feitos ({feitos.length})</summary>
+              {feitos.map((p) => <Tarefa key={p.id} p={p} hoje={hoje} onAlternar={() => alternar(p.id)} onRemover={() => remover('planos', p.id, p.titulo)} />)}
+            </details>
+          )}
+        </section>
+        <section className="col-1">
           <h2>Quero comprar</h2>
           <form className="card" onSubmit={addDesejo} aria-label="Novo item para comprar">
             <div className="grid2">
@@ -89,37 +130,38 @@ export function Planos() {
             )
           })}
         </section>
-        <section className="col-1" style={{ flexBasis: 420 }}>
-          <h2>Quero fazer</h2>
-          <form className="card" onSubmit={addPlano} aria-label="Novo plano">
-            <div className="campo"><label className="label" htmlFor="p-tit">Plano ou compromisso</label><input id="p-tit" className="input" value={pTit} onChange={(e) => setPTit(e.target.value)} /></div>
-            <div className="grid2">
-              <div className="campo"><label className="label" htmlFor="p-data">Data (opcional)</label><input id="p-data" type="date" className="input" value={pData} onChange={(e) => setPData(e.target.value)} /></div>
-              <div className="campo"><label className="label" htmlFor="p-custo">Custo previsto</label><input id="p-custo" className="input" inputMode="decimal" placeholder="0,00" value={pCusto} onChange={(e) => setPCusto(e.target.value)} /></div>
-            </div>
-            {pErro && <div className="erro" role="alert">{pErro}</div>}
-            <button className="btn claro" type="submit">Adicionar plano</button>
-          </form>
-          {planos.length === 0 && <p className="vazio">Nenhum plano ainda.</p>}
-          {planos.map((p) => (
-            <div key={p.id} className={`item${p.feito ? ' feito' : ''}`} style={p.data && !p.feito ? { borderLeft: '3px solid var(--yel)' } : undefined}>
-              <div className="forte" style={{ fontSize: 16, textDecoration: p.feito ? 'line-through' : undefined }}>{p.titulo}</div>
-              <div className="sub" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <Icone n="cal" s={16} /> {p.data ? dataBR(p.data) : 'Sem data ainda'}{p.custo ? ` · custo previsto ${fmt(p.custo)}` : ''}
-              </div>
-              <div className="linha">
-                {p.data ? <span className="tag">Vai para o Google Agenda na etapa 4</span> : <span />}
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className={`btn peq${p.feito ? ' claro' : ''}`} onClick={() => atualizar((s) => ({ ...s, planos: s.planos.map((x) => (x.id === p.id ? { ...x, feito: !x.feito } : x)) }))}>
-                    <Icone n="check" s={14} w={2.6} /> {p.feito ? 'Feito' : 'Marcar feito'}
-                  </button>
-                  <button className="icone-btn" style={{ width: 34, height: 34 }} aria-label={`Remover ${p.titulo}`} onClick={() => remover('planos', p.id, p.titulo)}><Icone n="lixo" s={16} /></button>
-                </div>
-              </div>
-            </div>
-          ))}
-        </section>
       </div>
     </>
+  )
+}
+
+const PRAZOS: [Prazo, string][] = [['data', 'Data marcada'], ['semana', 'Esta semana'], ['mes', 'Este mês'], ['ano', 'Este ano']]
+
+/** Último dia do período em que a tarefa foi criada (domingo da semana, fim do mês ou do ano). */
+function limite(p: Plano) {
+  if (p.prazo === 'data') return p.data ?? ''
+  const d = new Date(`${p.criadoEm}T12:00:00`)
+  if (p.prazo === 'semana') d.setDate(d.getDate() + ((7 - d.getDay()) % 7))
+  else if (p.prazo === 'mes') d.setMonth(d.getMonth() + 1, 0)
+  else d.setMonth(12, 0)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function Tarefa({ p, hoje, onAlternar, onRemover }: { p: Plano; hoje: string; onAlternar: () => void; onRemover: () => void }) {
+  const ate = limite(p)
+  const atrasada = !p.feito && ate !== '' && ate < hoje
+  return (
+    <div className={`item tarefa${p.feito ? ' feito' : ''}${atrasada ? ' atrasada' : ''}`}>
+      <button className={`check${p.feito ? ' on' : ''}`} aria-label={p.feito ? `Desmarcar ${p.titulo}` : `Marcar ${p.titulo} como feito`} aria-pressed={p.feito} onClick={onAlternar}><Icone n="check" s={14} w={2.8} /></button>
+      <div className="tarefa-txt">
+        <div className="forte" style={{ textDecoration: p.feito ? 'line-through' : undefined }}>{p.titulo}</div>
+        <div className="sub">
+          {p.prazo === 'data' ? <><Icone n="cal" s={14} /> {dataBR(p.data!)}{p.hora ? ` às ${p.hora}` : ''}</> : <>até {dataBR(ate)}</>}
+          {atrasada && <span className="vermelho"> · atrasada</span>}
+          {p.obs ? ` · ${p.obs}` : ''}
+        </div>
+      </div>
+      <button className="icone-btn mini" aria-label={`Remover ${p.titulo}`} onClick={onRemover}><Icone n="lixo" s={16} /></button>
+    </div>
   )
 }
