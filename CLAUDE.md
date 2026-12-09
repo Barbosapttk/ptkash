@@ -1,0 +1,27 @@
+# PTKash — instruções para o Claude
+
+App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédito, contas a pagar, orçamento por categoria e planos. Tudo em português do Brasil.
+
+## Onde está cada coisa
+- **Produção:** https://ptkash.vercel.app — projeto Vercel `ptkash`; cada push na `main` publica sozinho.
+- **Código:** GitHub `Barbosapttk/ptkash`. Pasta local: `C:\Users\patri\Documents\Projetos Claude\PTKash`.
+- **Banco:** Supabase, projeto "PTKash" (`twmcsppxjlbnynebauoh`, região São Paulo). Esquema em `supabase/migrations/`.
+- **Backups dos dados:** `C:\Users\patri\Documents\Projetos Claude\Backups\PTKash`.
+- Detalhes técnicos: `ARQUITETURA.md`. Decisões e próximos passos: `docs/`.
+
+## Nunca mexer
+- Supabase "ELO COMERCIAL" (`sdbqqsfgfnqtofdbagdk`), Vercel "elo-comercial" e o repositório ELO-Comercial: são o sistema de trabalho em produção.
+- Supabase "ELO COMERCIAL Teste": pausado para liberar a vaga do plano gratuito. Não reativar.
+
+## Regras do projeto
+- Versão desktop é a principal; o celular (iPhone) vem depois, como app web instalável.
+- Visual: tema escuro (fundo grafite `#1C1D21`), vermelho `#D62828` para ações, branco e preto para contraste, amarelo `#F5C518` só em detalhes. Fontes: Inter e Space Grotesk.
+- Por enquanto o app roda **sem login** (dados no navegador). O login com Supabase já existe em Ajustes e será ativado numa etapa futura.
+- Compras no cartão contam nas despesas do mês da compra, na categoria delas. Pagar a fatura **não** soma de novo.
+- Dados de novembro/2026 (planilha) são para teste; dezembro/2026 é o mês de teste; uso real a partir de janeiro/2027.
+- Valores em reais, formato brasileiro (`R$ 1.234,56`), datas `dd/mm/aaaa` na tela.
+
+## Como trabalhar
+- `npm install` e `npm run dev` para rodar localmente; `npm run build` antes de publicar (o build roda a checagem de tipos).
+- Mudança no banco: criar uma nova migração em `supabase/migrations/` e aplicar no projeto "PTKash"; manter RLS em toda tabela nova.
+- Mensagens de commit em português.

@@ -27,3 +27,4 @@ Para apontar para outro projeto, crie um `.env.local` com `VITE_SUPABASE_URL` e 
 - `src/store.tsx` — estado do app; cada mudança é enviada ao Supabase só com as diferenças (`src/db.ts`)
 - `src/seed.ts` — categorias padrão e dados de teste da planilha de novembro/2026
 - `supabase/migrations/` — esquema do banco
+- `CLAUDE.md`, `ARQUITETURA.md`, `docs/` — instruções, arquitetura e decisões
