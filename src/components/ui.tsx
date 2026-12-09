@@ -18,6 +18,10 @@ const PATHS = {
   bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   lixo: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   x: <path d="M6 6l12 12M18 6 6 18" />,
+  entrada: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M4 19h16" /></>,
+  saida: <><path d="M12 15V4M7 9l5-5 5 5" /><path d="M4 19h16" /></>,
+  repetir: <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>,
+  editar: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />,
 }
 export type NomeIcone = keyof typeof PATHS
 export function Icone({ n, s = 20, w = 1.8, cor = 'currentColor' }: { n: NomeIcone; s?: number; w?: number; cor?: string }) {
@@ -113,6 +117,23 @@ export function Confirmacao() {
           <button className="btn" autoFocus onClick={() => fim(false)}>Cancelar</button>
           <button className="btn red" onClick={() => fim(true)}>Confirmar</button>
         </div>
+      </div>
+    </div>
+  )
+}
+
+/** Janela sobre a tela (formulários rápidos). Fecha com Esc ou clicando fora. */
+export function Janela({ titulo, onFechar, children, largura = 520 }: { titulo: string; onFechar: () => void; children: ReactNode; largura?: number }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key === 'Escape' && onFechar()
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [onFechar])
+  return (
+    <div className="modal-fundo" onMouseDown={onFechar}>
+      <div className="janela" role="dialog" aria-modal="true" aria-label={titulo} style={{ maxWidth: largura }} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="linha"><h2>{titulo}</h2><button className="icone-btn" aria-label="Fechar" onClick={onFechar}><Icone n="x" s={18} /></button></div>
+        {children}
       </div>
     </div>
   )

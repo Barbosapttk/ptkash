@@ -1,0 +1,84 @@
+import { useState } from 'react'
+import type { Grupo } from '../types'
+import { fmt } from '../util'
+
+// Cores por grupo (validadas para fundo escuro e daltonismo). A cor segue o grupo, nunca a posição.
+export const COR_GRUPO: Record<Grupo, string> = {
+  Moradia: '#eb6263',
+  'Vida diária': '#338ced',
+  Entretenimento: '#d28e05',
+  Economias: '#00a888',
+  Obrigações: '#9887ef',
+  Diversos: '#e24d8b',
+}
+
+export interface Fatia { id: string; nome: string; valor: number; cor: string }
+
+/** Rosca com o total no centro; passar o mouse mostra a fatia no centro. */
+export function Rosca({ fatias, total, rotulo }: { fatias: Fatia[]; total: number; rotulo: string }) {
+  const [ativa, setAtiva] = useState<string | null>(null)
+  const R = 80, r = 54, C = 100
+  const soma = fatias.reduce((s, f) => s + f.valor, 0) || 1
+  const gap = fatias.length > 1 ? 0.012 : 0 // pequeno espaço entre as fatias
+  let a0 = -Math.PI / 2
+  const arcos = fatias.map((f) => {
+    const ang = (f.valor / soma) * Math.PI * 2
+    const ini = a0 + gap / 2, fim = a0 + ang - gap / 2
+    a0 += ang
+    const p = (a: number, raio: number) => `${C + raio * Math.cos(a)} ${C + raio * Math.sin(a)}`
+    const grande = fim - ini > Math.PI ? 1 : 0
+    const d = fatias.length === 1
+      ? `M ${C} ${C - R} A ${R} ${R} 0 1 1 ${C - 0.01} ${C - R} L ${C - 0.01} ${C - r} A ${r} ${r} 0 1 0 ${C} ${C - r} Z`
+      : `M ${p(ini, R)} A ${R} ${R} 0 ${grande} 1 ${p(fim, R)} L ${p(fim, r)} A ${r} ${r} 0 ${grande} 0 ${p(ini, r)} Z`
+    return { f, d }
+  })
+  const sel = fatias.find((f) => f.id === ativa)
+  return (
+    <svg viewBox="0 0 200 200" className="rosca" role="img" aria-label={`${rotulo}: ${fmt(total)}`}>
+      {fatias.length === 0 && <circle cx={C} cy={C} r={(R + r) / 2} fill="none" stroke="var(--surf2)" strokeWidth={R - r} />}
+      {arcos.map(({ f, d }) => (
+        <path key={f.id} d={d} fill={f.cor} opacity={ativa && ativa !== f.id ? 0.35 : 1}
+          onMouseEnter={() => setAtiva(f.id)} onMouseLeave={() => setAtiva(null)} style={{ transition: 'opacity .15s', cursor: 'default' }}>
+          <title>{`${f.nome}: ${fmt(f.valor)} (${Math.round((f.valor / soma) * 100)}%)`}</title>
+        </path>
+      ))}
+      <text x={C} y={C - 8} textAnchor="middle" className="rosca-rot">{sel ? sel.nome : rotulo}</text>
+      <text x={C} y={C + 14} textAnchor="middle" className="rosca-val">{fmt(sel ? sel.valor : total)}</text>
+      {sel && <text x={C} y={C + 32} textAnchor="middle" className="rosca-rot">{Math.round((sel.valor / soma) * 100)}%</text>}
+    </svg>
+  )
+}
+
+export interface PontoMes { mes: string; rotulo: string; renda: number; despesa: number }
+
+/** Barras lado a lado por mês: renda x despesas. Uma escala só. */
+export function BarrasMensais({ dados, atual }: { dados: PontoMes[]; atual: string }) {
+  const [hover, setHover] = useState<string | null>(null)
+  const max = Math.max(1, ...dados.flatMap((d) => [d.renda, d.despesa]))
+  const H = 150
+  return (
+    <div className="barras">
+      <div className="barras-area" style={{ height: H }}>
+        {[0.5, 1].map((g) => <div key={g} className="barras-grade" style={{ bottom: `${g * 100}%` }} />)}
+        {dados.map((d) => (
+          <div key={d.mes} className={`barras-col${d.mes === atual ? ' atual' : ''}`} onMouseEnter={() => setHover(d.mes)} onMouseLeave={() => setHover(null)}>
+            <div className="barras-par">
+              <div className="barra-v renda" style={{ height: `${(d.renda / max) * 100}%` }} />
+              <div className="barra-v despesa" style={{ height: `${(d.despesa / max) * 100}%` }} />
+            </div>
+            {hover === d.mes && (
+              <div className="dica" role="tooltip">
+                <strong>{d.rotulo}</strong>
+                <span><i className="ponto renda" />Renda {fmt(d.renda)}</span>
+                <span><i className="ponto despesa" />Despesas {fmt(d.despesa)}</span>
+                <span className="muted">Sobrou {fmt(d.renda - d.despesa)}</span>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="barras-eixo">{dados.map((d) => <span key={d.mes} className={d.mes === atual ? 'forte' : ''}>{d.rotulo}</span>)}</div>
+      <div className="legenda"><span><i className="ponto renda" />Renda</span><span><i className="ponto despesa" />Despesas</span></div>
+    </div>
+  )
+}

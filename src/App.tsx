@@ -1,6 +1,9 @@
+import logo from './assets/logo.webp'
 import { useEffect } from 'react'
 import { useStore, type Pagina } from './store'
 import { Confirmacao, Icone, Toast, type NomeIcone } from './components/ui'
+import { LancarGasto } from './components/LancarGasto'
+import { NovaEntrada } from './components/NovaEntrada'
 import { Inicio } from './pages/Inicio'
 import { Lancamentos } from './pages/Lancamentos'
 import { Cartoes } from './pages/Cartoes'
@@ -18,19 +21,18 @@ const MENU: [Pagina, NomeIcone, string][] = [
 ]
 
 export default function App() {
-  const { pagina, irPara, pronto, erroCarga, nuvem, modo } = useStore()
+  const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
-  const novoGasto = () => {
-    irPara('inicio')
-    setTimeout(() => document.getElementById('g-valor')?.focus(), 50)
-  }
 
   return (
     <div className="app">
       <aside className="side">
-        <div className="marca"><i />PTKash</div>
-        <button className="btn red" onClick={novoGasto}><Icone n="plus" s={18} w={2.4} /> Novo gasto</button>
+        <img className="logo" src={logo} alt="PTKash" />
+        <div className="acoes-side">
+          <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /> Novo gasto</button>
+          <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /> Nova entrada</button>
+        </div>
         <nav className="nav" aria-label="Menu principal">
           {MENU.map(([id, ic, nome]) => (
             <button key={id} className={pagina === id ? 'on' : ''} aria-current={pagina === id ? 'page' : undefined} onClick={() => irPara(id)}>
@@ -58,6 +60,8 @@ export default function App() {
           </>
         )}
       </main>
+      {pronto && modal === 'gasto' && <LancarGasto onFechar={() => abrirModal(null)} />}
+      {pronto && modal?.startsWith('entrada') && <NovaEntrada tipoInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       <Toast />
       <Confirmacao />
     </div>

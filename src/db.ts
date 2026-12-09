@@ -11,7 +11,7 @@ const n = (v: unknown) => (v === null || v === undefined ? undefined : Number(v)
 
 // ---------- Estado <-> linhas das tabelas ----------
 // Cada coleção vira um mapa chave -> linha, para comparar antes/depois e mandar só o que mudou.
-export const TABELAS = ['categorias', 'cartoes', 'contas', 'lancamentos', 'rendas', 'orcamentos', 'desejos', 'planos'] as const
+export const TABELAS = ['categorias', 'tipos_entrada', 'cartoes', 'recorrentes', 'contas', 'lancamentos', 'rendas', 'orcamentos', 'desejos', 'planos'] as const
 export type Tabela = (typeof TABELAS)[number]
 
 export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, Linha>> {
@@ -20,10 +20,12 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
   const orc = Object.entries(e.orcamentos).flatMap(([mes, cats]) => Object.entries(cats).map(([categoria_id, valor]) => ({ mes, categoria_id, valor })))
   return {
     categorias: m(e.categorias, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, grupo: c.grupo })),
-    cartoes: m(e.cartoes, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, cor: c.cor, dia_fechamento: c.diaFechamento ?? null, dia_vencimento: c.diaVencimento ?? null })),
+    tipos_entrada: m(e.tiposEntrada, (t) => t.id, (t) => ({ id: t.id, nome: t.nome, fixa: t.fixa, valor_previsto: t.valorPrevisto ?? null, dia: t.dia ?? null })),
+    cartoes: m(e.cartoes, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, cor: c.cor, limite: c.limite ?? null, dia_fechamento: c.diaFechamento ?? null, dia_vencimento: c.diaVencimento ?? null })),
+    recorrentes: m(e.recorrentes, (x) => x.id, (x) => ({ id: x.id, cartao_id: x.cartaoId, descricao: x.descricao, valor: x.valor, categoria_id: x.categoriaId, inicio: x.inicio, fim: x.fim ?? null })),
     contas: m(e.contas, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, valor: c.valor, dia_vencimento: c.diaVencimento ?? null, tipo: c.tipo, categoria_id: c.categoriaId ?? null, cartao_id: c.cartaoId ?? null, faturas_pagas: c.faturasPagas })),
-    lancamentos: m(e.lancamentos, (l) => l.id, (l) => ({ id: l.id, data: l.data, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId, pagamento: l.pagamento, cartao_id: l.cartaoId ?? null, foto_id: l.fotoId ?? null, conta_id: l.contaId ?? null })),
-    rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor })),
+    lancamentos: m(e.lancamentos, (l) => l.id, (l) => ({ id: l.id, data: l.data, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId, pagamento: l.pagamento, cartao_id: l.cartaoId ?? null, parcelas: l.parcelas ?? 1, foto_id: l.fotoId ?? null, conta_id: l.contaId ?? null })),
+    rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor, tipo_id: r.tipoId ?? null })),
     orcamentos: m(orc, (o) => `${o.mes}|${o.categoria_id}`, (o) => o),
     desejos: m(e.desejos, (d) => d.id, (d) => ({ id: d.id, nome: d.nome, preco: d.preco, guardado: d.guardado, prioridade: d.prioridade, comprado: d.comprado })),
     planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, data: p.data ?? null, custo: p.custo ?? null, feito: p.feito })),
@@ -34,16 +36,18 @@ export async function carregar(): Promise<Estado> {
   const res = await Promise.all(TABELAS.map((t) => supabase.from(t).select('*')))
   const erro = res.find((r) => r.error)?.error
   if (erro) throw new Error(erro.message)
-  const [cat, car, con, lan, ren, orc, des, pla] = res.map((r) => (r.data ?? []) as Linha[])
+  const [cat, tip, car, rec, con, lan, ren, orc, des, pla] = res.map((r) => (r.data ?? []) as Linha[])
   const orcamentos: Estado['orcamentos'] = {}
   for (const o of orc) (orcamentos[o.mes as string] ??= {})[o.categoria_id as string] = Number(o.valor)
   return {
-    versao: 1,
+    versao: 2,
     categorias: cat.map((c) => ({ id: c.id as string, nome: c.nome as string, grupo: c.grupo as Estado['categorias'][0]['grupo'] })),
-    cartoes: car.map((c) => ({ id: c.id as string, nome: c.nome as string, cor: c.cor as string, diaFechamento: n(c.dia_fechamento), diaVencimento: n(c.dia_vencimento) })),
+    tiposEntrada: tip.map((t) => ({ id: t.id as string, nome: t.nome as string, fixa: !!t.fixa, valorPrevisto: n(t.valor_previsto), dia: n(t.dia) })),
+    recorrentes: rec.map((x) => ({ id: x.id as string, cartaoId: x.cartao_id as string, descricao: x.descricao as string, valor: Number(x.valor), categoriaId: x.categoria_id as string, inicio: x.inicio as string, fim: (x.fim as string) ?? undefined })),
+    cartoes: car.map((c) => ({ id: c.id as string, nome: c.nome as string, cor: c.cor as string, limite: n(c.limite), diaFechamento: n(c.dia_fechamento), diaVencimento: n(c.dia_vencimento) })),
     contas: con.map((c) => ({ id: c.id as string, nome: c.nome as string, valor: Number(c.valor), diaVencimento: n(c.dia_vencimento), tipo: c.tipo as 'despesa' | 'fatura', categoriaId: (c.categoria_id as string) ?? undefined, cartaoId: (c.cartao_id as string) ?? undefined, faturasPagas: (c.faturas_pagas as string[]) ?? [] })),
-    lancamentos: lan.map((l) => ({ id: l.id as string, data: l.data as string, valor: Number(l.valor), descricao: l.descricao as string, categoriaId: l.categoria_id as string, pagamento: l.pagamento as Estado['lancamentos'][0]['pagamento'], cartaoId: (l.cartao_id as string) ?? undefined, fotoId: (l.foto_id as string) ?? undefined, contaId: (l.conta_id as string) ?? undefined })),
-    rendas: ren.map((r) => ({ id: r.id as string, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor) })),
+    lancamentos: lan.map((l) => ({ id: l.id as string, data: l.data as string, valor: Number(l.valor), descricao: l.descricao as string, categoriaId: l.categoria_id as string, pagamento: l.pagamento as Estado['lancamentos'][0]['pagamento'], cartaoId: (l.cartao_id as string) ?? undefined, parcelas: n(l.parcelas), fotoId: (l.foto_id as string) ?? undefined, contaId: (l.conta_id as string) ?? undefined })),
+    rendas: ren.map((r) => ({ id: r.id as string, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor), tipoId: (r.tipo_id as string) ?? undefined })),
     orcamentos,
     desejos: des.map((d) => ({ id: d.id as string, nome: d.nome as string, preco: Number(d.preco), guardado: Number(d.guardado), prioridade: d.prioridade as 'alta' | 'media' | 'baixa', comprado: !!d.comprado })),
     planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, data: (p.data as string) ?? undefined, custo: n(p.custo), feito: !!p.feito })),

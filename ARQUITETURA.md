@@ -24,11 +24,14 @@ Navegador (React)
 | `public/` | Ícones e manifesto (app instalável no PC) |
 
 ## Modelo de dados
-- **lancamentos** — cada gasto: data, valor, descrição, categoria, forma de pagamento (pix, débito, dinheiro, cartão), cartão, foto da nota, conta fixa de origem.
-- **rendas** — entradas de dinheiro.
+- **lancamentos** — cada gasto: data, valor total, descrição, categoria, forma de pagamento (pix, débito, dinheiro, cartão), cartão, número de parcelas, foto da nota, conta fixa de origem.
+- **Despesas do mês** (`itensDoMes` em `src/store.tsx`): compras à vista no mês da compra; compras no cartão no mês da fatura, uma parcela por mês; recorrentes do cartão em todo mês ativo.
+- **tipos_entrada** — Salário, Comissão etc.; `fixa` = esperada todo mês (aparece em "Entradas previstas").
+- **recorrentes** — cobranças fixas de um cartão (assinaturas), de `inicio` até `fim`.
+- **rendas** — entradas de dinheiro, ligadas a um tipo de entrada.
 - **categorias** — com grupo (Moradia, Vida diária, Entretenimento, Economias, Obrigações, Diversos), igual à planilha.
-- **orcamentos** — valor orçado por mês e categoria. Mês sem orçamento herda o do último mês anterior.
-- **cartoes** — dias de fechamento e vencimento. Compra depois do fechamento vai para a fatura do mês seguinte.
+- **orcamentos** — reservado para o futuro (fora da tela por enquanto).
+- **cartoes** — limite, dias de fechamento e vencimento. O limite usado soma as parcelas das faturas a partir do mês atual que ainda não foram pagas. Compra depois do fechamento vai para a fatura do mês seguinte.
 - **contas** — contas fixas. Tipo `despesa`: ao marcar como paga, vira um lançamento. Tipo `fatura`: só marca a fatura como paga (as compras já foram contadas).
 - **desejos** e **planos** — o que quer comprar e o que quer fazer.
 

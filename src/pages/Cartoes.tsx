@@ -1,43 +1,45 @@
 import { useState } from 'react'
-import { faturaDoMes, soma, useStore } from '../store'
-import { dataBR, fmt, nomeMes } from '../util'
+import { faturaDoMes, limiteUsado, parcelamentosAtivos, porCategoria, soma, useStore } from '../store'
+import { dataBR, fmt, hojeISO, mesDe, nomeMes } from '../util'
 import { Icone, Topo, VerFoto } from '../components/ui'
 
 export function Cartoes() {
-  const { estado, mes, atualizar } = useStore()
+  const { estado, mes, irPara, abrirModal } = useStore()
   const [sel, setSel] = useState(estado.cartoes[0]?.id ?? '')
   const [foto, setFoto] = useState<string | null>(null)
   const cartao = estado.cartoes.find((c) => c.id === sel)
   const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c.nome]))
-  const compras = cartao ? faturaDoMes(estado, cartao.id, mes).sort((a, b) => b.data.localeCompare(a.data)) : []
-  const porCat: Record<string, number> = {}
-  for (const l of compras) porCat[l.categoriaId] = (porCat[l.categoriaId] ?? 0) + l.valor
-  const cat = Object.entries(porCat).sort((a, b) => b[1] - a[1])
+  const hoje = mesDe(hojeISO())
+  const itens = cartao ? faturaDoMes(estado, cartao.id, mes).sort((a, b) => b.data.localeCompare(a.data)) : []
+  const cat = Object.entries(porCategoria(itens)).sort((a, b) => b[1] - a[1])
   const maior = Math.max(1, ...cat.map((x) => x[1]))
-
-  function mudarDia(campo: 'diaFechamento' | 'diaVencimento', texto: string) {
-    const n = Number(texto)
-    const v = texto === '' ? undefined : n >= 1 && n <= 31 ? Math.floor(n) : null
-    if (v === null || !cartao) return
-    atualizar((s) => ({ ...s, cartoes: s.cartoes.map((c) => (c.id === cartao.id ? { ...c, [campo]: v } : c)) }))
-  }
+  const parcelamentos = cartao ? parcelamentosAtivos(estado, cartao.id, mes) : []
+  const recorrentes = cartao ? estado.recorrentes.filter((r) => r.cartaoId === cartao.id && (!r.fim || r.fim >= mes)) : []
 
   return (
     <>
-      <Topo sub="Cartões de crédito · fatura do mês" />
+      <Topo sub="Cartões de crédito · fatura do mês">
+        <button className="btn" onClick={() => irPara('ajustes')}><Icone n="ajustes" s={18} /> Configurar cartões</button>
+      </Topo>
       <div className="tiles">
         {estado.cartoes.map((c) => {
           const total = soma(faturaDoMes(estado, c.id, mes))
+          const usado = limiteUsado(estado, c.id, hoje)
+          const pct = c.limite ? Math.min(100, (usado / c.limite) * 100) : 0
           return (
             <button key={c.id} className={`tile${sel === c.id ? ' on' : ''}`} style={{ background: c.cor }} onClick={() => setSel(c.id)} aria-pressed={sel === c.id}>
               <span className="linha" style={{ width: '100%' }}><span className="forte">{c.nome}</span><Icone n="card" s={22} /></span>
               <span>
                 <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>Fatura de {nomeMes(mes)}</span>
                 <span className="v" style={{ display: 'block' }}>{fmt(total)}</span>
-                <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>
-                  Fecha dia {c.diaFechamento ?? '—'} · Vence dia {c.diaVencimento ?? '—'}
-                </span>
+                <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>Fecha dia {c.diaFechamento ?? '—'} · Vence dia {c.diaVencimento ?? '—'}</span>
               </span>
+              {c.limite ? (
+                <span className="limite">
+                  <span className="limite-barra"><span style={{ width: `${pct}%` }} /></span>
+                  <span className="linha" style={{ fontSize: 12 }}><span>Usado {fmt(usado)}</span><span className="forte">Disponível {fmt(Math.max(0, c.limite - usado))}</span></span>
+                </span>
+              ) : <span style={{ fontSize: 12, opacity: 0.85 }}>Limite não cadastrado</span>}
             </button>
           )
         })}
@@ -50,37 +52,44 @@ export function Cartoes() {
               {cat.length === 0 && <p className="vazio">Nenhuma compra nesta fatura.</p>}
               {cat.map(([id, v], i) => (
                 <div key={id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <div className="linha"><span>{cats[id] ?? id}</span><span className="forte">{fmt(v)}</span></div>
+                  <div className="linha"><span>{cats[id] ?? 'Sem categoria'}</span><span className="forte">{fmt(v)}</span></div>
                   <div className="barra"><div className={i === 0 ? 'red' : ''} style={{ width: `${(v / maior) * 100}%` }} /></div>
                 </div>
               ))}
-              <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Cada compra conta nas despesas do mês em que foi feita, na categoria dela. Pagar a fatura não soma de novo.</p>
             </section>
             <section className="card">
-              <h2>Datas do {cartao.nome}</h2>
-              <div className="grid2">
-                <div className="campo"><label className="label" htmlFor="c-fecha">Dia que fecha</label>
-                  <input id="c-fecha" key={`f-${cartao.id}`} type="number" min={1} max={31} className="input" placeholder="—" defaultValue={cartao.diaFechamento ?? ''} onBlur={(e) => mudarDia('diaFechamento', e.target.value)} /></div>
-                <div className="campo"><label className="label" htmlFor="c-vence">Dia que vence</label>
-                  <input id="c-vence" key={`v-${cartao.id}`} type="number" min={1} max={31} className="input" placeholder="—" defaultValue={cartao.diaVencimento ?? ''} onBlur={(e) => mudarDia('diaVencimento', e.target.value)} /></div>
-              </div>
-              <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Com o dia de fechamento, compras feitas depois dele vão para a fatura do mês seguinte.</p>
+              <div className="card-head"><h2>Parcelamentos ativos</h2></div>
+              {parcelamentos.length === 0 && <p className="vazio">Nenhuma compra parcelada em andamento.</p>}
+              {parcelamentos.map((p) => (
+                <div key={p.l.id} className="item-mini">
+                  <div className="linha"><span className="forte">{p.l.descricao}</span><span className="tag">{Math.max(1, p.atual)}/{p.n}</span></div>
+                  <div className="linha sub"><span>{p.n}x de {fmt(p.valorParcela)} · total {fmt(p.l.valor)}</span><span>até {nomeMes(p.ultimoMes)}</span></div>
+                  <div className="barra"><div className="yel" style={{ width: `${(Math.max(0, p.atual - 1) / p.n) * 100}%` }} /></div>
+                </div>
+              ))}
+            </section>
+            <section className="card">
+              <div className="card-head"><h2>Recorrentes no cartão</h2><button className="link" onClick={() => irPara('ajustes')}>Gerenciar</button></div>
+              {recorrentes.length === 0 && <p className="vazio">Nenhuma assinatura ou compra fixa cadastrada. Cadastre em Ajustes → Cartões.</p>}
+              {recorrentes.map((r) => (
+                <div className="linha" key={r.id}><div><div className="forte">{r.descricao}</div><div className="sub">{cats[r.categoriaId] ?? ''} · desde {nomeMes(r.inicio)}</div></div><span className="forte">{fmt(r.valor)}/mês</span></div>
+              ))}
             </section>
           </div>
           <section className="card col-2">
-            <h2>Compras da fatura · {fmt(soma(compras))}</h2>
+            <div className="card-head"><h2>Fatura de {nomeMes(mes)} · {fmt(soma(itens))}</h2><button className="link" onClick={() => abrirModal('gasto')}>+ Nova compra</button></div>
             <div className="tabela-wrap">
               <table style={{ minWidth: 520 }}>
                 <thead><tr><th>Data</th><th>Onde</th><th>Categoria</th><th>Nota</th><th className="direita">Valor</th></tr></thead>
                 <tbody>
-                  {compras.length === 0 && <tr><td colSpan={5} className="vazio">Nenhuma compra nesta fatura ainda. Lance um gasto escolhendo “{cartao.nome}”.</td></tr>}
-                  {compras.map((l) => (
-                    <tr key={l.id}>
-                      <td>{dataBR(l.data)}</td>
-                      <td className="forte">{l.descricao}</td>
-                      <td className="muted">{cats[l.categoriaId]}</td>
-                      <td>{l.fotoId ? <button className="icone-btn" style={{ width: 34, height: 34 }} aria-label="Ver foto da nota" onClick={() => setFoto(l.fotoId!)}><Icone n="receipt" s={18} cor="var(--yel)" /></button> : <span className="muted">—</span>}</td>
-                      <td className="direita forte">{fmt(l.valor)}</td>
+                  {itens.length === 0 && <tr><td colSpan={5} className="vazio">Nenhuma compra nesta fatura ainda.</td></tr>}
+                  {itens.map((x) => (
+                    <tr key={x.chave}>
+                      <td>{x.origem === 'recorrente' ? 'Todo mês' : dataBR(x.data)}</td>
+                      <td className="forte">{x.descricao}{x.parcelas && x.parcelas > 1 && <span className="tag" style={{ marginLeft: 8 }}>{x.parcela}/{x.parcelas}</span>}{x.origem === 'recorrente' && <span className="tag" style={{ marginLeft: 8 }}>recorrente</span>}</td>
+                      <td className="muted">{cats[x.categoriaId]}</td>
+                      <td>{x.fotoId ? <button className="icone-btn mini" aria-label="Ver foto da nota" onClick={() => setFoto(x.fotoId!)}><Icone n="receipt" s={18} cor="var(--yel)" /></button> : <span className="muted">—</span>}</td>
+                      <td className="direita forte">{fmt(x.valor)}</td>
                     </tr>
                   ))}
                 </tbody>

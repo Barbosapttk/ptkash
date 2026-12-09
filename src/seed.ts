@@ -1,7 +1,7 @@
-import type { Categoria, Estado, Grupo, Lancamento } from './types'
+import type { Categoria, Estado, Grupo, Lancamento, Renda, TipoEntrada } from './types'
 
-// Dados de teste: planilha de novembro/2026.
-// Cada categoria com valor vira um lançamento único do mês ("Total de novembro").
+// Categorias e tipos de entrada da planilha de controle financeiro.
+// Dados de teste: planilha de novembro/2026 (cada categoria com valor vira um lançamento "Total de novembro").
 
 const cat = (id: string, nome: string, grupo: Grupo): Categoria => ({ id, nome, grupo })
 
@@ -15,7 +15,9 @@ export const CATEGORIAS: Categoria[] = [
   cat('tv', 'TV a cabo', 'Moradia'),
   cat('internet', 'Internet', 'Moradia'),
   cat('eletro', 'Eletrodomésticos', 'Moradia'),
+  cat('jardinagem', 'Jardinagem', 'Moradia'),
   cat('manutencao', 'Manutenção', 'Moradia'),
+  cat('melhorias', 'Melhorias', 'Moradia'),
   cat('moradia-outros', 'Outros (moradia)', 'Moradia'),
   cat('supermercado', 'Supermercado', 'Vida diária'),
   cat('suprimentos', 'Suprimentos pessoais', 'Vida diária'),
@@ -27,12 +29,18 @@ export const CATEGORIAS: Categoria[] = [
   cat('petshop', 'PetShop', 'Vida diária'),
   cat('academia', 'Academia', 'Vida diária'),
   cat('cinema', 'Filmes / cinema', 'Entretenimento'),
+  cat('musica', 'Música', 'Entretenimento'),
   cat('games', 'Games', 'Entretenimento'),
   cat('shows', 'Shows', 'Entretenimento'),
   cat('livros', 'Livros', 'Entretenimento'),
   cat('hobbies', 'Hobbies', 'Entretenimento'),
+  cat('fotografia', 'Fotografia', 'Entretenimento'),
+  cat('esportes', 'Esportes', 'Entretenimento'),
   cat('passeios', 'Passeios', 'Entretenimento'),
-  cat('viagem', 'Viagem / férias', 'Entretenimento'),
+  cat('brinquedos', 'Brinquedos', 'Entretenimento'),
+  cat('ferias', 'Férias', 'Entretenimento'),
+  cat('viagem', 'Viagem', 'Entretenimento'),
+  cat('teatro', 'Teatro', 'Entretenimento'),
   cat('mac', 'Mac', 'Entretenimento'),
   cat('fundo-emergencia', 'Fundo de emergência', 'Economias'),
   cat('carro', 'Carro', 'Economias'),
@@ -40,6 +48,19 @@ export const CATEGORIAS: Categoria[] = [
   cat('cheque-especial', 'Cheque especial', 'Obrigações'),
   cat('fatura-importada', 'Fatura de cartão (importada da planilha)', 'Obrigações'),
   cat('diversos', 'Outros', 'Diversos'),
+]
+
+const tipo = (id: string, nome: string, fixa: boolean, valorPrevisto?: number, dia?: number): TipoEntrada => ({ id, nome, fixa, valorPrevisto, dia })
+export const TIPOS_ENTRADA: TipoEntrada[] = [
+  tipo('salario', 'Salário', true, 3987.85, 5),
+  tipo('comissao', 'Comissão', false),
+  tipo('juros', 'Renda de juros', false),
+  tipo('dividendos', 'Dividendos', false),
+  tipo('tiktok', 'TikTok Shop', false),
+  tipo('reembolsos', 'Reembolsos', false),
+  tipo('transf-mp', 'Transferência MP', false),
+  tipo('restante', 'Restante do mês passado', false),
+  tipo('outras', 'Outras entradas', false),
 ]
 
 const NOV = '2026-11'
@@ -59,36 +80,30 @@ const valoresNov: [string, number, Partial<Lancamento>?][] = [
   ['fatura-importada', 1906.42, { pagamento: 'cartao', cartaoId: 'itau', descricao: 'Fatura Itaú de novembro (planilha)' }],
   ['fatura-importada', 429.22, { pagamento: 'cartao', cartaoId: 'mp', descricao: 'Fatura Mercado Pago de novembro (planilha)' }],
 ]
+const rendasNov: Renda[] = [
+  { id: 'r1', data: `${NOV}-05`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
+  { id: 'r2', data: `${NOV}-10`, descricao: 'Comissão', valor: 2695.01, tipoId: 'comissao' },
+  { id: 'r3', data: `${NOV}-15`, descricao: 'TikTok Shop', valor: 7.47, tipoId: 'tiktok' },
+  { id: 'r4', data: `${NOV}-15`, descricao: 'Dividendos', valor: 0.02, tipoId: 'dividendos' },
+  { id: 'r5', data: `${NOV}-01`, descricao: 'Restante do mês passado', valor: 48.09, tipoId: 'restante' },
+]
 
 export function estadoInicial(): Estado {
   const lancamentos: Lancamento[] = valoresNov.map(([categoriaId, valor, extra], i) => ({
-    id: `seed-${i}`,
-    data: `${NOV}-01`,
-    valor,
-    descricao: `Total de novembro (planilha)`,
-    categoriaId,
-    pagamento: 'pix',
-    ...extra,
+    id: `seed-${i}`, data: `${NOV}-01`, valor, descricao: 'Total de novembro (planilha)', categoriaId, pagamento: 'pix', ...extra,
   }))
-  const orcNov: Record<string, number> = {}
-  for (const l of lancamentos) orcNov[l.categoriaId] = (orcNov[l.categoriaId] ?? 0) + l.valor
-
   return {
-    versao: 1,
+    versao: 2,
     categorias: CATEGORIAS,
     lancamentos,
-    rendas: [
-      { id: 'r1', data: `${NOV}-05`, descricao: 'Salário', valor: 3987.85 },
-      { id: 'r2', data: `${NOV}-10`, descricao: 'Comissão', valor: 2695.01 },
-      { id: 'r3', data: `${NOV}-15`, descricao: 'TikTok Shop', valor: 7.47 },
-      { id: 'r4', data: `${NOV}-15`, descricao: 'Dividendos', valor: 0.02 },
-      { id: 'r5', data: `${NOV}-01`, descricao: 'Restante do mês passado', valor: 48.09 },
-    ],
-    orcamentos: { [NOV]: orcNov },
+    tiposEntrada: TIPOS_ENTRADA,
+    rendas: rendasNov,
+    orcamentos: {},
     cartoes: [
       { id: 'itau', nome: 'Cartão Itaú', cor: '#7A1C1C' },
       { id: 'mp', nome: 'Cartão Mercado Pago', cor: '#2F3238' },
     ],
+    recorrentes: [],
     contas: [
       { id: 'c-aluguel', nome: 'Aluguel', valor: 1000, tipo: 'despesa', categoriaId: 'aluguel', faturasPagas: [] },
       { id: 'c-luz', nome: 'Conta de luz', valor: 302.85, tipo: 'despesa', categoriaId: 'luz', faturasPagas: [] },
@@ -104,14 +119,32 @@ export function estadoInicial(): Estado {
   }
 }
 
-/** Estrutura de um usuário novo: categorias, cartões e contas fixas, sem lançamentos. */
+/** Estrutura de um usuário novo: categorias, tipos de entrada, cartões e contas fixas, sem lançamentos. */
 export function estadoBase(): Estado {
   const e = estadoInicial()
-  return {
-    ...e,
-    lancamentos: [],
-    rendas: [],
-    orcamentos: {},
-    contas: e.contas.map((c) => ({ ...c, faturasPagas: [] })),
-  }
+  return { ...e, lancamentos: [], rendas: [], contas: e.contas.map((c) => ({ ...c, faturasPagas: [] })) }
+}
+
+const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
+
+/** Atualiza dados salvos por versões anteriores do app para o formato atual. */
+export function migrar(e: Record<string, unknown> & Partial<Estado>): Estado {
+  const s = { ...(e as unknown as Estado) }
+  if ((e.versao as number) === 2) return s
+  // categorias da planilha que faltavam
+  const ids = new Set((s.categorias ?? []).map((c) => c.id))
+  s.categorias = [...(s.categorias ?? []), ...CATEGORIAS.filter((c) => !ids.has(c.id))]
+  // tipos de entrada e ligação das entradas antigas pelo nome
+  const tipos = [...(s.tiposEntrada ?? TIPOS_ENTRADA)]
+  s.rendas = (s.rendas ?? []).map((r) => {
+    if (r.tipoId) return r
+    let t = tipos.find((x) => normal(x.nome) === normal(r.descricao))
+    if (!t) { t = { id: `t-${normal(r.descricao).replace(/[^a-z0-9]+/g, '-')}`, nome: r.descricao, fixa: false }; tipos.push(t) }
+    return { ...r, tipoId: t.id }
+  })
+  s.tiposEntrada = tipos
+  s.recorrentes = s.recorrentes ?? []
+  s.orcamentos = s.orcamentos ?? {}
+  s.versao = 2
+  return s
 }

@@ -5,17 +5,22 @@ export const GRUPOS: Grupo[] = ['Moradia', 'Vida diária', 'Entretenimento', 'Ec
 export interface Categoria { id: string; nome: string; grupo: Grupo }
 export interface Lancamento {
   id: string
-  data: string // YYYY-MM-DD
-  valor: number
+  data: string // YYYY-MM-DD (data da compra)
+  valor: number // valor total da compra
   descricao: string
   categoriaId: string
   pagamento: Pagamento
   cartaoId?: string
+  parcelas?: number // compras no cartão: 1 a 24 (padrão 1)
   fotoId?: string
   contaId?: string
 }
-export interface Renda { id: string; data: string; descricao: string; valor: number }
-export interface Cartao { id: string; nome: string; cor: string; diaFechamento?: number; diaVencimento?: number }
+/** Tipo de entrada de dinheiro (Salário, Comissão...). As entradas do mesmo tipo ficam ligadas entre si. */
+export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number }
+export interface Renda { id: string; data: string; descricao: string; valor: number; tipoId?: string }
+export interface Cartao { id: string; nome: string; cor: string; limite?: number; diaFechamento?: number; diaVencimento?: number }
+/** Compra que se repete todo mês no cartão (assinatura, mensalidade). */
+export interface Recorrente { id: string; cartaoId: string; descricao: string; valor: number; categoriaId: string; inicio: string; fim?: string }
 export interface Conta {
   id: string
   nome: string
@@ -30,15 +35,33 @@ export interface Desejo { id: string; nome: string; preco: number; guardado: num
 export interface Plano { id: string; titulo: string; data?: string; custo?: number; feito: boolean }
 
 export interface Estado {
-  versao: 1
+  versao: 2
   categorias: Categoria[]
   lancamentos: Lancamento[]
+  tiposEntrada: TipoEntrada[]
   rendas: Renda[]
-  orcamentos: Record<string, Record<string, number>> // mês -> categoria -> valor
+  orcamentos: Record<string, Record<string, number>> // guardado para o futuro; fora da tela por enquanto
   cartoes: Cartao[]
+  recorrentes: Recorrente[]
   contas: Conta[]
   desejos: Desejo[]
   planos: Plano[]
+}
+
+/** Uma linha de despesa já atribuída a um mês: compra à vista, parcela de cartão ou recorrente do cartão. */
+export interface ItemDespesa {
+  chave: string
+  data: string
+  descricao: string
+  categoriaId: string
+  valor: number
+  origem: 'direto' | 'parcela' | 'recorrente'
+  cartaoId?: string
+  parcela?: number // 1..n
+  parcelas?: number
+  lancamentoId?: string
+  recorrenteId?: string
+  fotoId?: string
 }
 
 export const NOME_PAGAMENTO: Record<Pagamento, string> = { pix: 'Pix', debito: 'Débito', dinheiro: 'Dinheiro', cartao: 'Cartão' }

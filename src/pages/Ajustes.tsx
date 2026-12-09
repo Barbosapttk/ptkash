@@ -1,10 +1,253 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import type { Estado } from '../types'
-import { hojeISO } from '../util'
-import { confirmar, toast } from '../components/ui'
+import { migrar } from '../seed'
+import { GRUPOS, type Estado, type Grupo } from '../types'
+import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
+import { Icone, confirmar, toast } from '../components/ui'
+import { COR_GRUPO } from '../components/graficos'
+
+type Aba = 'categorias' | 'entradas' | 'cartoes' | 'dados'
+const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['dados', 'Dados e backup']]
 
 export function Ajustes() {
+  const [aba, setAba] = useState<Aba>('categorias')
+  return (
+    <>
+      <header className="topo"><div><div className="sub">Configurações do PTKash</div><h1>Ajustes</h1></div></header>
+      <div className="abas" role="tablist" aria-label="Seções de ajustes">
+        {ABAS.map(([id, nome]) => <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)}>{nome}</button>)}
+      </div>
+      {aba === 'categorias' && <Categorias />}
+      {aba === 'entradas' && <TiposEntrada />}
+      {aba === 'cartoes' && <CartoesConfig />}
+      {aba === 'dados' && <Dados />}
+    </>
+  )
+}
+
+// ---------- Categorias ----------
+function Categorias() {
+  const { estado, atualizar } = useStore()
+  const [nome, setNome] = useState('')
+  const [grupo, setGrupo] = useState<Grupo>('Vida diária')
+  const uso = (id: string) => estado.lancamentos.filter((l) => l.categoriaId === id).length
+
+  const renomear = (id: string, novo: string) => { if (novo.trim()) atualizar((s) => ({ ...s, categorias: s.categorias.map((c) => (c.id === id ? { ...c, nome: novo.trim() } : c)) })) }
+  const mudarGrupo = (id: string, g: Grupo) => atualizar((s) => ({ ...s, categorias: s.categorias.map((c) => (c.id === id ? { ...c, grupo: g } : c)) }))
+  async function excluir(id: string, n: string) {
+    if (id === 'diversos') { toast('"Outros" não pode ser excluída: é para onde vão os gastos de categorias excluídas'); return }
+    const u = uso(id)
+    if (!(await confirmar(u ? `Excluir "${n}"? Os ${u} gastos dessa categoria passam para "Outros".` : `Excluir a categoria "${n}"?`))) return
+    atualizar((s) => ({
+      ...s,
+      categorias: s.categorias.filter((c) => c.id !== id),
+      lancamentos: s.lancamentos.map((l) => (l.categoriaId === id ? { ...l, categoriaId: 'diversos' } : l)),
+      recorrentes: s.recorrentes.map((r) => (r.categoriaId === id ? { ...r, categoriaId: 'diversos' } : r)),
+      contas: s.contas.map((c) => (c.categoriaId === id ? { ...c, categoriaId: 'diversos' } : c)),
+    }))
+  }
+  function adicionar(e: React.FormEvent) {
+    e.preventDefault()
+    if (!nome.trim()) return
+    atualizar((s) => ({ ...s, categorias: [...s.categorias, { id: uid(), nome: nome.trim(), grupo }] }))
+    setNome('')
+    toast('Categoria adicionada')
+  }
+
+  return (
+    <div className="cols">
+      <div className="col-2">
+        {GRUPOS.map((g) => {
+          const cs = estado.categorias.filter((c) => c.grupo === g)
+          return (
+            <section className="card" key={g}>
+              <div className="card-head"><h2><i className="ponto" style={{ background: COR_GRUPO[g] }} />{g}</h2><span className="sub">{cs.length} categorias</span></div>
+              {cs.map((c) => (
+                <div className="cfg-linha" key={c.id}>
+                  <label className="sr" htmlFor={`cn-${c.id}`}>Nome da categoria</label>
+                  <input id={`cn-${c.id}`} className="input" defaultValue={c.nome} onBlur={(e) => e.target.value !== c.nome && renomear(c.id, e.target.value)} />
+                  <label className="sr" htmlFor={`cg-${c.id}`}>Grupo de {c.nome}</label>
+                  <select id={`cg-${c.id}`} className="input" value={c.grupo} onChange={(e) => mudarGrupo(c.id, e.target.value as Grupo)}>{GRUPOS.map((x) => <option key={x}>{x}</option>)}</select>
+                  <span className="sub" style={{ whiteSpace: 'nowrap' }}>{uso(c.id) ? `${uso(c.id)} gastos` : ''}</span>
+                  <button className="icone-btn mini" aria-label={`Excluir ${c.nome}`} onClick={() => excluir(c.id, c.nome)}><Icone n="lixo" s={16} /></button>
+                </div>
+              ))}
+            </section>
+          )
+        })}
+      </div>
+      <form className="card col-1" onSubmit={adicionar} aria-label="Nova categoria" style={{ position: 'sticky', top: 20 }}>
+        <h2>Nova categoria</h2>
+        <div className="campo"><label className="label" htmlFor="nc-nome">Nome</label><input id="nc-nome" className="input" placeholder="Ex.: Farmácia" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
+        <div className="campo"><label className="label" htmlFor="nc-grupo">Grupo</label>
+          <select id="nc-grupo" className="input" value={grupo} onChange={(e) => setGrupo(e.target.value as Grupo)}>{GRUPOS.map((x) => <option key={x}>{x}</option>)}</select></div>
+        <button className="btn claro" type="submit">Adicionar categoria</button>
+        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>As categorias vieram da sua planilha. Renomeie direto no campo (salva ao sair dele), troque o grupo ou exclua.</p>
+      </form>
+    </div>
+  )
+}
+
+// ---------- Tipos de entrada ----------
+function TiposEntrada() {
+  const { estado, atualizar } = useStore()
+  const [nome, setNome] = useState('')
+  const editar = (id: string, campo: 'nome' | 'fixa' | 'valorPrevisto' | 'dia', v: unknown) =>
+    atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.map((t) => (t.id === id ? { ...t, [campo]: v } : t)) }))
+  async function excluir(id: string, n: string) {
+    const u = estado.rendas.filter((r) => r.tipoId === id).length
+    if (!(await confirmar(u ? `Excluir o tipo "${n}"? As ${u} entradas já lançadas continuam, só deixam de estar ligadas a ele.` : `Excluir o tipo "${n}"?`))) return
+    atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.filter((t) => t.id !== id), rendas: s.rendas.map((r) => (r.tipoId === id ? { ...r, tipoId: undefined } : r)) }))
+  }
+  function adicionar(e: React.FormEvent) {
+    e.preventDefault()
+    if (!nome.trim()) return
+    atualizar((s) => ({ ...s, tiposEntrada: [...s.tiposEntrada, { id: uid(), nome: nome.trim(), fixa: false }] }))
+    setNome('')
+  }
+  return (
+    <div className="cols">
+      <section className="card col-2">
+        <div className="card-head"><h2>Tipos de entrada</h2><span className="sub">Entradas do mesmo tipo ficam ligadas entre si</span></div>
+        <div className="tabela-wrap">
+          <table style={{ minWidth: 640 }}>
+            <thead><tr><th>Nome</th><th>Fixa (todo mês)</th><th>Valor previsto</th><th>Dia</th><th>Histórico</th><th><span className="sr">Ações</span></th></tr></thead>
+            <tbody>
+              {estado.tiposEntrada.map((t) => {
+                const hist = estado.rendas.filter((r) => r.tipoId === t.id)
+                return (
+                  <tr key={t.id}>
+                    <td><input className="input" aria-label="Nome" defaultValue={t.nome} onBlur={(e) => e.target.value.trim() && e.target.value !== t.nome && editar(t.id, 'nome', e.target.value.trim())} /></td>
+                    <td><label className="chk"><input type="checkbox" checked={t.fixa} onChange={(e) => editar(t.id, 'fixa', e.target.checked)} /> {t.fixa ? 'Sim' : 'Não'}</label></td>
+                    <td><input className="input mini" aria-label={`Valor previsto de ${t.nome}`} inputMode="decimal" placeholder="0,00" defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
+                      onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : undefined; if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} /></td>
+                    <td><input className="input mini" style={{ width: 70 }} aria-label={`Dia de ${t.nome}`} type="number" min={1} max={31} defaultValue={t.dia ?? ''}
+                      onBlur={(e) => { const n = Number(e.target.value); editar(t.id, 'dia', e.target.value === '' ? undefined : n >= 1 && n <= 31 ? Math.floor(n) : t.dia) }} /></td>
+                    <td className="sub">{hist.length ? `${hist.length} · total ${fmt(hist.reduce((s, r) => s + r.valor, 0))}` : '—'}</td>
+                    <td><button className="icone-btn mini" aria-label={`Excluir ${t.nome}`} onClick={() => excluir(t.id, t.nome)}><Icone n="lixo" s={16} /></button></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <form className="card col-1" onSubmit={adicionar} aria-label="Novo tipo de entrada">
+        <h2>Novo tipo de entrada</h2>
+        <div className="campo"><label className="label" htmlFor="nt-nome">Nome</label><input id="nt-nome" className="input" placeholder="Ex.: Freela" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
+        <button className="btn claro" type="submit">Adicionar tipo</button>
+        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Marque como <strong>fixa</strong> a entrada que cai todo mês (como o salário): ela aparece em "Entradas previstas" na Visão geral até você confirmar o recebimento.</p>
+      </form>
+    </div>
+  )
+}
+
+// ---------- Cartões, limites e recorrentes ----------
+const CORES = ['#7A1C1C', '#2F3238', '#1F3A5F', '#3D2B5C', '#1E4D3A', '#5C4A12']
+function CartoesConfig() {
+  const { estado, atualizar } = useStore()
+  const mesAtual = mesDe(hojeISO())
+  const [novoCartao, setNovoCartao] = useState('')
+  const [rc, setRc] = useState({ cartaoId: estado.cartoes[0]?.id ?? '', descricao: '', valor: '', categoriaId: 'diversos', inicio: mesAtual })
+  const [erroRc, setErroRc] = useState('')
+
+  const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, cartoes: s.cartoes.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
+  const dia = (t: string) => { if (t === '') return undefined; const n = Number(t); return n >= 1 && n <= 31 ? Math.floor(n) : null }
+
+  function adicionarCartao(e: React.FormEvent) {
+    e.preventDefault()
+    if (!novoCartao.trim()) return
+    const id = uid()
+    atualizar((s) => ({
+      ...s,
+      cartoes: [...s.cartoes, { id, nome: novoCartao.trim(), cor: CORES[s.cartoes.length % CORES.length] }],
+      contas: [...s.contas, { id: `c-${id}`, nome: `Fatura ${novoCartao.trim()}`, valor: 0, tipo: 'fatura', cartaoId: id, faturasPagas: [] }],
+    }))
+    setNovoCartao('')
+  }
+  async function excluirCartao(id: string, nome: string) {
+    if (estado.lancamentos.some((l) => l.cartaoId === id)) { toast(`O ${nome} tem compras lançadas e não pode ser excluído`); return }
+    if (!(await confirmar(`Excluir o ${nome}?`))) return
+    atualizar((s) => ({ ...s, cartoes: s.cartoes.filter((c) => c.id !== id), contas: s.contas.filter((c) => c.cartaoId !== id), recorrentes: s.recorrentes.filter((r) => r.cartaoId !== id) }))
+  }
+  function adicionarRecorrente(e: React.FormEvent) {
+    e.preventDefault()
+    const v = parseValor(rc.valor)
+    if (!rc.descricao.trim() || !(v > 0) || !rc.cartaoId) { setErroRc('Preencha cartão, descrição e um valor maior que zero.'); return }
+    setErroRc('')
+    atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio: rc.inicio }] }))
+    setRc({ ...rc, descricao: '', valor: '' })
+    toast('Recorrente adicionada')
+  }
+  async function encerrar(id: string, desc: string) {
+    if (!(await confirmar(`Encerrar "${desc}"? Ela deixa de aparecer a partir de ${nomeMes(mesAtual)}; os meses anteriores ficam como estão.`))) return
+    atualizar((s) => ({ ...s, recorrentes: s.recorrentes.map((r) => (r.id === id ? { ...r, fim: somaMes(mesAtual, -1) } : r)) }))
+  }
+
+  return (
+    <div className="cols">
+      <div className="col-2">
+        {estado.cartoes.map((c) => {
+          const recs = estado.recorrentes.filter((r) => r.cartaoId === c.id && (!r.fim || r.fim >= mesAtual))
+          return (
+            <section className="card" key={c.id} style={{ borderLeft: `4px solid ${c.cor}` }}>
+              <div className="card-head">
+                <input className="input" style={{ maxWidth: 320, fontWeight: 700 }} aria-label="Nome do cartão" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && editar(c.id, 'nome', e.target.value.trim())} />
+                <button className="icone-btn mini" aria-label={`Excluir ${c.nome}`} onClick={() => excluirCartao(c.id, c.nome)}><Icone n="lixo" s={16} /></button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
+                <div className="campo"><label className="label" htmlFor={`l-${c.id}`}>Limite (R$)</label>
+                  <input id={`l-${c.id}`} className="input" inputMode="decimal" placeholder="0,00" defaultValue={c.limite ? valorParaCampo(c.limite) : ''}
+                    onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : undefined; if (v === undefined || v >= 0) editar(c.id, 'limite', v) }} /></div>
+                <div className="campo"><label className="label" htmlFor={`f-${c.id}`}>Dia que fecha</label>
+                  <input id={`f-${c.id}`} className="input" type="number" min={1} max={31} placeholder="—" defaultValue={c.diaFechamento ?? ''} onBlur={(e) => { const d = dia(e.target.value); if (d !== null) editar(c.id, 'diaFechamento', d) }} /></div>
+                <div className="campo"><label className="label" htmlFor={`v-${c.id}`}>Dia que vence</label>
+                  <input id={`v-${c.id}`} className="input" type="number" min={1} max={31} placeholder="—" defaultValue={c.diaVencimento ?? ''} onBlur={(e) => { const d = dia(e.target.value); if (d !== null) editar(c.id, 'diaVencimento', d) }} /></div>
+                <div className="campo"><span className="label">Cor</span>
+                  <div className="pills">{CORES.map((cor) => <button type="button" key={cor} className={`cor${c.cor === cor ? ' on' : ''}`} style={{ background: cor }} aria-label={`Cor ${cor}`} aria-pressed={c.cor === cor} onClick={() => editar(c.id, 'cor', cor)} />)}</div></div>
+              </div>
+              <div className="sub-titulo">Cobranças recorrentes neste cartão</div>
+              {recs.length === 0 && <p className="sub" style={{ margin: 0 }}>Nenhuma. Use o formulário ao lado para cadastrar assinaturas e compras fixas.</p>}
+              {recs.map((r) => (
+                <div className="linha" key={r.id}>
+                  <div><div className="forte">{r.descricao}</div><div className="sub">{estado.categorias.find((x) => x.id === r.categoriaId)?.nome} · desde {nomeMes(r.inicio)}</div></div>
+                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="forte">{fmt(r.valor)}/mês</span><button className="btn peq" onClick={() => encerrar(r.id, r.descricao)}>Encerrar</button></div>
+                </div>
+              ))}
+              <p className="sub" style={{ margin: 0 }}>Parcelamentos são lançados no "Novo gasto", escolhendo o cartão e o número de parcelas.</p>
+            </section>
+          )
+        })}
+      </div>
+      <div className="col-1">
+        <form className="card" onSubmit={adicionarRecorrente} aria-label="Nova cobrança recorrente">
+          <h2>Nova cobrança recorrente</h2>
+          <div className="campo"><label className="label" htmlFor="rc-c">Cartão</label>
+            <select id="rc-c" className="input" value={rc.cartaoId} onChange={(e) => setRc({ ...rc, cartaoId: e.target.value })}>{estado.cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
+          <div className="campo"><label className="label" htmlFor="rc-d">Descrição</label><input id="rc-d" className="input" placeholder="Ex.: Netflix, Spotify" value={rc.descricao} onChange={(e) => setRc({ ...rc, descricao: e.target.value })} /></div>
+          <div className="grid2">
+            <div className="campo"><label className="label" htmlFor="rc-v">Valor por mês</label><input id="rc-v" className="input" inputMode="decimal" placeholder="0,00" value={rc.valor} onChange={(e) => setRc({ ...rc, valor: e.target.value })} /></div>
+            <div className="campo"><label className="label" htmlFor="rc-i">A partir de</label><input id="rc-i" className="input" type="month" value={rc.inicio} onChange={(e) => setRc({ ...rc, inicio: e.target.value || mesAtual })} /></div>
+          </div>
+          <div className="campo"><label className="label" htmlFor="rc-cat">Categoria</label>
+            <select id="rc-cat" className="input" value={rc.categoriaId} onChange={(e) => setRc({ ...rc, categoriaId: e.target.value })}>
+              {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
+            </select></div>
+          {erroRc && <div className="erro" role="alert">{erroRc}</div>}
+          <button className="btn claro" type="submit">Adicionar recorrente</button>
+        </form>
+        <form className="card" onSubmit={adicionarCartao} aria-label="Novo cartão">
+          <h2>Novo cartão</h2>
+          <div className="campo"><label className="label" htmlFor="ncart">Nome</label><input id="ncart" className="input" placeholder="Ex.: Cartão Nubank" value={novoCartao} onChange={(e) => setNovoCartao(e.target.value)} /></div>
+          <button className="btn" type="submit">Adicionar cartão</button>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+// ---------- Dados e backup ----------
+function Dados() {
   const { estado, substituir, restaurarTeste, atualizar, email, sair, modo, abrirLogin } = useStore()
   const arq = useRef<HTMLInputElement>(null)
   const [erro, setErro] = useState('')
@@ -12,7 +255,6 @@ export function Ajustes() {
     try { await navigator.clipboard.writeText(JSON.stringify(estado)); toast('Backup copiado. Cole num arquivo de texto para guardar.') }
     catch { setErro('O navegador não deixou copiar. Use "Baixar backup".') }
   }
-
   function exportar() {
     const blob = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
@@ -23,32 +265,30 @@ export function Ajustes() {
   }
   async function importar(f: File) {
     try {
-      const e = JSON.parse(await f.text()) as Estado
-      if (e?.versao !== 1 || !Array.isArray(e.lancamentos)) throw new Error()
+      const e = JSON.parse(await f.text()) as { versao?: number; lancamentos?: unknown }
+      if (!(e?.versao === 1 || e?.versao === 2) || !Array.isArray(e.lancamentos)) throw new Error()
       if (!(await confirmar('Substituir todos os dados atuais pelos do arquivo?'))) return
-      substituir(e)
+      substituir(migrar(e as never) as Estado)
       toast('Backup importado')
     } catch {
       setErro('Esse arquivo não é um backup válido do PTKash.')
     }
   }
-
   return (
-    <>
-      <header className="topo"><div><div className="sub">Dados e testes</div><h1>Ajustes</h1></div></header>
-      <section className="card" style={{ maxWidth: 720 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 760 }}>
+      <section className="card">
         <h2>Onde os dados estão</h2>
         {modo === 'local' ? (<>
-          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Você está usando o PTKash <strong style={{ color: 'var(--txt)' }}>sem conta</strong>: tudo fica salvo só neste navegador, neste computador. Para usar no iPhone também, será preciso entrar com uma conta (etapa futura).</p>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Você está usando o PTKash <strong style={{ color: 'var(--txt)' }}>sem conta</strong>: tudo fica salvo só neste navegador, neste computador.</p>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={abrirLogin}>Entrar / criar conta</button>
         </>) : (<>
-          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Conectado como <strong style={{ color: 'var(--txt)' }}>{email}</strong>. Os dados e as fotos das notas ficam na nuvem e aparecem iguais em qualquer aparelho em que você entrar.</p>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Conectado como <strong style={{ color: 'var(--txt)' }}>{email}</strong>. Os dados ficam na nuvem.</p>
           <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={sair}>Sair da conta</button>
         </>)}
       </section>
-      <section className="card" style={{ maxWidth: 720 }}>
+      <section className="card">
         <h2>Backup</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Baixe um arquivo com todos os lançamentos, contas e planos (as fotos das notas não vão junto).</p>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Guarde o arquivo em <code>Projetos Claude\Backups\PTKash</code>. As fotos das notas não vão no backup.</p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn claro" onClick={exportar}>Baixar backup</button>
           <button className="btn" onClick={copiar}>Copiar backup</button>
@@ -57,21 +297,21 @@ export function Ajustes() {
         </div>
         {erro && <div className="erro" role="alert">{erro}</div>}
       </section>
-      <section className="card" style={{ maxWidth: 720 }}>
+      <section className="card">
         <h2>Dados de teste</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Volta tudo para os números da planilha de novembro/2026, apagando o que você lançou nos testes (inclusive planos e categorias criadas).</p>
-        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar tudo o que foi lançado e voltar aos dados de novembro?')) { restaurarTeste(); toast('Dados de teste restaurados') } }}>Restaurar dados de novembro</button>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Volta tudo para os números da planilha de novembro/2026, apagando o que foi lançado nos testes (inclusive categorias, cartões e planos alterados).</p>
+        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar tudo e voltar aos dados de novembro?')) { restaurarTeste(); toast('Dados de teste restaurados') } }}>Restaurar dados de novembro</button>
       </section>
-      <section className="card" style={{ maxWidth: 720 }}>
+      <section className="card">
         <h2>Começar para valer</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Apaga todos os gastos e entradas lançados, para começar do zero (por exemplo, em janeiro). Mantém categorias, cartões, contas fixas, orçamentos e planos.</p>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Apaga todos os gastos e entradas lançados. Mantém categorias, tipos de entrada, cartões (com limites e recorrentes), contas fixas e planos.</p>
         <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => {
-          if (await confirmar('Apagar TODOS os gastos e entradas? Categorias, cartões, contas fixas, orçamentos e planos continuam.')) {
+          if (await confirmar('Apagar TODOS os gastos e entradas? As configurações continuam.')) {
             atualizar((s) => ({ ...s, lancamentos: [], rendas: [], contas: s.contas.map((c) => ({ ...c, faturasPagas: [] })) }))
             toast('Lançamentos apagados')
           }
         }}>Apagar lançamentos e começar do zero</button>
       </section>
-    </>
+    </div>
   )
 }

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { Estado, Lancamento } from './types'
-import { estadoBase, estadoInicial } from './seed'
+import type { Estado, ItemDespesa, Lancamento } from './types'
+import { estadoBase, estadoInicial, migrar } from './seed'
 import { hojeISO, mesDe, mesFatura, somaMes } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
@@ -12,6 +12,7 @@ const CHAVE_LOCAL = 'ptkash:estado:v1'
 export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'planos' | 'ajustes'
 export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
+export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
 
 interface Ctx {
   estado: Estado
@@ -31,6 +32,8 @@ interface Ctx {
   irPara: (p: Pagina) => void
   rascunho: Rascunho | null
   setRascunho: (r: Rascunho | null) => void
+  modal: Modal
+  abrirModal: (m: Modal) => void
   salvarFoto: (id: string, b: Blob) => Promise<void>
   lerFoto: (id: string) => Promise<Blob | undefined>
   apagarFoto: (id: string) => Promise<void>
@@ -56,6 +59,7 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
   const [mes, setMes] = useState(mesDe(hojeISO()))
   const [pagina, irPara] = useState<Pagina>('inicio')
   const [rascunho, setRascunho] = useState<Rascunho | null>(null)
+  const [modal, abrirModal] = useState<Modal>(null)
 
   const aplicar = useCallback((proximo: Estado) => {
     const anterior = atual.current
@@ -71,7 +75,7 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
 
   useEffect(() => {
     let vivo = true
-    const fonte = local ? get<Estado>(CHAVE_LOCAL).then((e) => (e?.versao === 1 ? e : null)) : carregar()
+    const fonte = local ? get<{ versao?: number }>(CHAVE_LOCAL).then((e) => (e && (e.versao === 1 || e.versao === 2) ? migrar(e as never) : null)) : carregar()
     fonte
       .then((salvo) => {
         if (!vivo) return
@@ -107,8 +111,8 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
 
   const v = useMemo<Ctx>(() => ({
     estado, pronto, erroCarga, nuvem, email: session?.user.email ?? '', modo: local ? 'local' : 'nuvem', sair, abrirLogin, atualizar, substituir, restaurarTeste,
-    mes, setMes, pagina, irPara, rascunho, setRascunho, salvarFoto, lerFoto, apagarFoto,
-  }), [estado, pronto, erroCarga, nuvem, session?.user.email, local, sair, abrirLogin, atualizar, substituir, restaurarTeste, mes, pagina, rascunho, salvarFoto, lerFoto, apagarFoto])
+    mes, setMes, pagina, irPara, rascunho, setRascunho, modal, abrirModal, salvarFoto, lerFoto, apagarFoto,
+  }), [estado, pronto, erroCarga, nuvem, session?.user.email, local, sair, abrirLogin, atualizar, substituir, restaurarTeste, mes, pagina, rascunho, modal, salvarFoto, lerFoto, apagarFoto])
   return <C.Provider value={v}>{children}</C.Provider>
 }
 
@@ -119,30 +123,107 @@ export function useStore() {
 }
 
 // ---------- Cálculos derivados ----------
+// Regra: compra à vista conta no mês da compra; compra no cartão conta no mês da fatura
+// (cada parcela na fatura do seu mês); recorrentes do cartão contam em toda fatura enquanto ativas.
 
-export function gastosDoMes(e: Estado, mes: string) {
-  return e.lancamentos.filter((l) => mesDe(l.data) === mes)
+export const soma = (xs: { valor: number }[]) => Math.round(xs.reduce((s, x) => s + x.valor, 0) * 100) / 100
+const r2 = (n: number) => Math.round(n * 100) / 100
+
+/** Valor de cada parcela; a última absorve os centavos que sobram. */
+export function valorParcela(total: number, n: number, i: number) {
+  const base = Math.floor((total / n) * 100) / 100
+  return i === n - 1 ? r2(total - base * (n - 1)) : base
 }
+
+/** Mês da fatura em que cai a parcela i (0 = primeira) de uma compra. */
+export function mesDaParcela(e: Estado, l: Lancamento, i: number) {
+  const c = e.cartoes.find((x) => x.id === l.cartaoId)
+  return somaMes(mesFatura(l.data, c?.diaFechamento), i)
+}
+
+export function itensDoMes(e: Estado, mes: string): ItemDespesa[] {
+  const out: ItemDespesa[] = []
+  for (const l of e.lancamentos) {
+    if (l.pagamento !== 'cartao') {
+      if (mesDe(l.data) === mes) out.push({ chave: l.id, data: l.data, descricao: l.descricao, categoriaId: l.categoriaId, valor: l.valor, origem: 'direto', lancamentoId: l.id, fotoId: l.fotoId })
+      continue
+    }
+    const n = Math.max(1, l.parcelas ?? 1)
+    const primeiro = mesDaParcela(e, l, 0)
+    const i = diffMeses(primeiro, mes)
+    if (i >= 0 && i < n) out.push({ chave: `${l.id}#${i}`, data: l.data, descricao: l.descricao, categoriaId: l.categoriaId, valor: valorParcela(l.valor, n, i), origem: n > 1 ? 'parcela' : 'direto', cartaoId: l.cartaoId, parcela: i + 1, parcelas: n, lancamentoId: l.id, fotoId: l.fotoId })
+  }
+  for (const rc of e.recorrentes) {
+    if (rc.inicio <= mes && (!rc.fim || rc.fim >= mes)) out.push({ chave: `rec-${rc.id}-${mes}`, data: `${mes}-01`, descricao: rc.descricao, categoriaId: rc.categoriaId, valor: rc.valor, origem: 'recorrente', cartaoId: rc.cartaoId, recorrenteId: rc.id })
+  }
+  return out
+}
+export function diffMeses(de: string, ate: string) {
+  const [a1, m1] = de.split('-').map(Number), [a2, m2] = ate.split('-').map(Number)
+  return (a2 - a1) * 12 + (m2 - m1)
+}
+
 export function rendasDoMes(e: Estado, mes: string) {
   return e.rendas.filter((r) => mesDe(r.data) === mes)
 }
-export const soma = (xs: { valor: number }[]) => Math.round(xs.reduce((s, x) => s + x.valor, 0) * 100) / 100
-
-/** Orçamento do mês; se o mês não tiver, usa o último mês anterior que tiver. */
-export function orcamentoDoMes(e: Estado, mes: string): { valores: Record<string, number>; herdadoDe?: string } {
-  if (e.orcamentos[mes]) return { valores: e.orcamentos[mes] }
-  const anteriores = Object.keys(e.orcamentos).filter((m) => m < mes).sort()
-  const ult = anteriores[anteriores.length - 1]
-  return ult ? { valores: e.orcamentos[ult], herdadoDe: ult } : { valores: {} }
-}
-
-export function compraDoCartaoNaFatura(e: Estado, l: Lancamento, cartaoId: string, mes: string) {
-  if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId) return false
-  const c = e.cartoes.find((x) => x.id === cartaoId)
-  return mesFatura(l.data, c?.diaFechamento) === mes
-}
 export function faturaDoMes(e: Estado, cartaoId: string, mes: string) {
-  return e.lancamentos.filter((l) => compraDoCartaoNaFatura(e, l, cartaoId, mes))
+  return itensDoMes(e, mes).filter((x) => x.cartaoId === cartaoId)
+}
+
+/** Total por categoria no mês. */
+export function porCategoria(itens: ItemDespesa[]) {
+  const m: Record<string, number> = {}
+  for (const x of itens) m[x.categoriaId] = r2((m[x.categoriaId] ?? 0) + x.valor)
+  return m
+}
+
+/** Meses anteriores a `mes` que têm algum lançamento (os mais recentes primeiro, até `n`). */
+export function mesesAnterioresComDados(e: Estado, mes: string, n = 3) {
+  const todos = new Set<string>()
+  for (const l of e.lancamentos) for (let i = 0; i < Math.max(1, l.parcelas ?? 1); i++) todos.add(l.pagamento === 'cartao' ? mesDaParcela(e, l, i) : mesDe(l.data))
+  return [...todos].filter((m) => m < mes).sort().reverse().slice(0, n)
+}
+
+/** Média mensal por categoria nos meses anteriores com dados. */
+export function mediaPorCategoria(e: Estado, mes: string) {
+  const meses = mesesAnterioresComDados(e, mes)
+  const total: Record<string, number> = {}
+  for (const m of meses) for (const [k, v] of Object.entries(porCategoria(itensDoMes(e, m)))) total[k] = (total[k] ?? 0) + v
+  const media: Record<string, number> = {}
+  for (const [k, v] of Object.entries(total)) media[k] = r2(v / meses.length)
+  return { media, meses }
+}
+
+/** Quanto do limite do cartão está comprometido: faturas a partir do mês atual que não foram pagas. */
+export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
+  const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
+  const pagas = new Set(conta?.faturasPagas ?? [])
+  let usado = 0
+  for (const l of e.lancamentos) {
+    if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId) continue
+    const n = Math.max(1, l.parcelas ?? 1)
+    for (let i = 0; i < n; i++) {
+      const m = mesDaParcela(e, l, i)
+      if (m >= mesAtual && !pagas.has(m)) usado += valorParcela(l.valor, n, i)
+    }
+  }
+  if (!pagas.has(mesAtual)) usado += soma(e.recorrentes.filter((r) => r.cartaoId === cartaoId && r.inicio <= mesAtual && (!r.fim || r.fim >= mesAtual)))
+  return r2(usado)
+}
+
+/** Compras parceladas que ainda têm parcelas a partir de `mes`. */
+export function parcelamentosAtivos(e: Estado, cartaoId: string, mes: string) {
+  return e.lancamentos.filter((l) => l.pagamento === 'cartao' && l.cartaoId === cartaoId && (l.parcelas ?? 1) > 1).map((l) => {
+    const n = l.parcelas!
+    const atual = diffMeses(mesDaParcela(e, l, 0), mes) + 1
+    return { l, n, atual, valorParcela: valorParcela(l.valor, n, 0), restante: r2(l.valor - soma(Array.from({ length: Math.min(Math.max(atual - 1, 0), n) }, (_, i) => ({ valor: valorParcela(l.valor, n, i) })))), ultimoMes: mesDaParcela(e, l, n - 1) }
+  }).filter((x) => x.atual <= x.n)
+}
+
+/** Entradas fixas previstas para o mês que ainda não foram recebidas. */
+export function entradasPrevistas(e: Estado, mes: string) {
+  const recebidas = new Set(rendasDoMes(e, mes).map((r) => r.tipoId))
+  return e.tiposEntrada.filter((t) => t.fixa && !recebidas.has(t.id))
 }
 
 export const mesAnterior = (m: string) => somaMes(m, -1)

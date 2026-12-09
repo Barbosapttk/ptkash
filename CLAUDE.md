@@ -17,7 +17,10 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 - Versão desktop é a principal; o celular (iPhone) vem depois, como app web instalável.
 - Visual: tema escuro (fundo grafite `#1C1D21`), vermelho `#D62828` para ações, branco e preto para contraste, amarelo `#F5C518` só em detalhes. Fontes: Inter e Space Grotesk.
 - Por enquanto o app roda **sem login** (dados no navegador). O login com Supabase já existe em Ajustes e será ativado numa etapa futura.
-- Compras no cartão contam nas despesas do mês da compra, na categoria delas. Pagar a fatura **não** soma de novo.
+- Compras no cartão contam nas despesas **do mês da fatura** (como na planilha). Compra parcelada: cada parcela conta no mês da sua fatura. Cobranças recorrentes do cartão entram em toda fatura enquanto ativas. Pagar a fatura **não** soma de novo.
+- Entradas são ligadas a um **tipo de entrada** (Salário, Comissão...). Tipos marcados como fixos aparecem como "previstos" todo mês até serem recebidos.
+- Orçamento por categoria está fora da tela por enquanto; o painel mostra o gasto real e a média dos meses anteriores.
+- Categorias, tipos de entrada, cartões (limite, fechamento, vencimento) e recorrentes são configurados em Ajustes.
 - Dados de novembro/2026 (planilha) são para teste; dezembro/2026 é o mês de teste; uso real a partir de janeiro/2027.
 - Valores em reais, formato brasileiro (`R$ 1.234,56`), datas `dd/mm/aaaa` na tela.
 

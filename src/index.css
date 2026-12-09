@@ -114,3 +114,72 @@ tr.grupo td { background: var(--surf2); font-weight: 700; font-size: 12px; text-
 .modal img { max-width: 100%; max-height: 75vh; object-fit: contain; border-radius: 8px; }
 .toast { position: fixed; bottom: 24px; right: 24px; background: var(--txt); color: var(--black); font-weight: 600; padding: 12px 16px; border-radius: 10px; z-index: 60; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* ---------- v2: logo, janelas, painel ---------- */
+.logo { width: 100%; max-width: 220px; height: auto; align-self: center; margin: -6px 0 -4px; }
+.acoes-side { display: flex; flex-direction: column; gap: 8px; }
+@media (max-width: 820px) { .logo { max-width: 140px; align-self: flex-start; } .acoes-side { flex-direction: row; } }
+.verde { color: #3ecf8e; }
+.input.grande { font-family: var(--display); font-size: 22px; font-weight: 700; height: 52px; }
+.icone-btn.mini { width: 34px; height: 34px; }
+.janela { background: var(--surf); border: 1px solid var(--line); border-top: 3px solid var(--red); border-radius: 16px; padding: 22px; width: 100%; max-height: calc(100vh - 48px); overflow-y: auto; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); animation: subir .16s ease-out; }
+@keyframes subir { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .janela { animation: none; } }
+
+.kpi .v { font-size: 28px; }
+.ponto { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; vertical-align: -1px; flex: none; }
+.ponto.renda { background: #00a888; }
+.ponto.despesa { background: #eb6263; }
+
+.pizza { display: grid; grid-template-columns: minmax(180px, 240px) minmax(0, 1fr); gap: 24px; align-items: center; }
+@media (max-width: 760px) { .pizza { grid-template-columns: 1fr; justify-items: center; } }
+.rosca { width: 100%; max-width: 240px; height: auto; }
+.rosca path { stroke: var(--surf); stroke-width: 1.5; }
+.rosca-rot { fill: var(--mut); font-size: 11px; font-family: Inter, sans-serif; }
+.rosca-val { fill: var(--txt); font-size: 17px; font-weight: 700; font-family: var(--display); }
+.legenda-tab td, .legenda-tab th { padding: 8px 8px; }
+.legenda-tab td:first-child { white-space: nowrap; }
+
+.barras { display: flex; flex-direction: column; gap: 8px; }
+.barras-area { position: relative; display: flex; align-items: flex-end; gap: 10px; border-bottom: 1px solid var(--line); }
+.barras-grade { position: absolute; left: 0; right: 0; border-top: 1px dashed #34373d; }
+.barras-col { position: relative; flex: 1; height: 100%; display: flex; align-items: flex-end; justify-content: center; border-radius: 6px; }
+.barras-col:hover, .barras-col.atual { background: rgba(255, 255, 255, 0.04); }
+.barras-par { display: flex; align-items: flex-end; gap: 3px; height: 100%; width: 100%; justify-content: center; }
+.barra-v { width: min(14px, 40%); border-radius: 4px 4px 0 0; min-height: 2px; }
+.barra-v.renda { background: #00a888; }
+.barra-v.despesa { background: #eb6263; }
+.barras-eixo { display: flex; gap: 10px; }
+.barras-eixo span { flex: 1; text-align: center; font-size: 12px; color: var(--mut); }
+.barras-eixo span.forte { color: var(--txt); }
+.legenda { display: flex; gap: 16px; font-size: 12px; color: var(--mut); }
+.dica { position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%); background: var(--black); border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font-size: 12px; display: flex; flex-direction: column; gap: 3px; white-space: nowrap; z-index: 5; pointer-events: none; }
+
+.cat-lista { display: flex; flex-direction: column; gap: 10px; }
+.cat-linha { display: grid; grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 110px 64px; gap: 12px; align-items: center; font-size: 13.5px; }
+@media (max-width: 600px) { .cat-linha { grid-template-columns: minmax(0, 1fr) 96px; } .cat-barra, .cat-linha > span:last-child { display: none; } }
+.cat-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-barra { position: relative; height: 10px; background: var(--surf2); border-radius: 5px; }
+.cat-barra > div { height: 10px; border-radius: 5px; }
+.marca-media { display: inline-block; width: 2px; height: 14px; background: var(--txt); border-radius: 1px; vertical-align: -3px; margin-right: 6px; }
+.cat-barra .marca-media { position: absolute; top: -2px; margin: 0; transform: translateX(-1px); }
+
+.tile { gap: 14px; }
+.limite { display: flex; flex-direction: column; gap: 6px; }
+.limite-barra { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.limite-barra > span { display: block; height: 6px; background: var(--yel); border-radius: 3px; }
+.item-mini { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+.item-mini:last-child { border-bottom: 0; padding-bottom: 0; }
+
+.abas { display: flex; gap: 4px; flex-wrap: wrap; background: var(--surf); border: 1px solid var(--line); border-radius: 12px; padding: 4px; align-self: flex-start; }
+.abas button { min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: var(--mut); font-weight: 600; cursor: pointer; }
+.abas button.on { background: var(--txt); color: var(--black); }
+.cfg-linha { display: grid; grid-template-columns: minmax(0, 1fr) 170px 70px 34px; gap: 10px; align-items: center; }
+.cfg-linha .input { height: 38px; font-size: 14px; }
+@media (max-width: 600px) { .cfg-linha { grid-template-columns: minmax(0, 1fr) 34px; } .cfg-linha select, .cfg-linha .sub { display: none; } }
+.chk { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.chk input { width: 18px; height: 18px; accent-color: var(--red); }
+.cor { width: 30px; height: 30px; border-radius: 8px; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.cor.on { border-color: var(--yel); }
+.sub-titulo { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--mut); margin-top: 4px; }
+code { background: var(--surf2); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }

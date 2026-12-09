@@ -1,3 +1,4 @@
+import logo from '../assets/logo.webp'
 import { useState } from 'react'
 import { supabase } from '../db'
 
@@ -39,7 +40,7 @@ export function Entrar({ onVoltar }: { onVoltar: () => void }) {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <form className="card topo-red" style={{ width: '100%', maxWidth: 400 }} onSubmit={enviar}>
-        <div className="marca" style={{ padding: 0 }}><i />PTKash</div>
+        <img src={logo} alt="PTKash" style={{ width: '100%', maxWidth: 300, alignSelf: 'center' }} />
         <h1 style={{ fontSize: 24 }}>{modo === 'entrar' ? 'Entrar' : 'Criar sua conta'}</h1>
         <div className="campo"><label className="label" htmlFor="e-email">E-mail</label>
           <input id="e-email" type="email" autoComplete="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>

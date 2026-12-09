@@ -7,6 +7,12 @@
 - Banco no Supabase criado (projeto "PTKash"); a vaga do plano gratuito foi liberada pausando o "ELO COMERCIAL Teste".
 - App publicado no Vercel; nome definido como **PTKash** (ptkash.vercel.app).
 - Login deixado para depois: por enquanto o app funciona sem conta.
+- Logo oficial do PTKash aplicado (menu, login e ícones).
+- Compras no cartão passam a contar no mês da fatura, com parcelamento (até 24x) e cobranças recorrentes por cartão; limite do cartão com usado/disponível.
+- Entradas ligadas por tipo; tipos fixos (Salário) aparecem como previstos todo mês.
+- Orçamento saiu da tela; a Visão geral virou um painel com gráfico de rosca por grupo, histórico de 6 meses e média dos meses anteriores.
+- Ajustes com Categorias (todas as da planilha), Tipos de entrada, Cartões e Dados.
+- Banco (modo com conta): migração `20261209190000_parcelas_recorrentes_entradas.sql` — aplicar no Supabase junto com a publicação.
 
 ## Próximos passos
 1. Carregar os dados de dezembro/2026 (mês de teste).

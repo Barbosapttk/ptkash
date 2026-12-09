@@ -7,7 +7,7 @@ import { Icone, confirmar, toast } from '../components/ui'
 const PRIOR: Record<Desejo['prioridade'], string> = { alta: 'Prioridade alta', media: 'Média', baixa: 'Baixa' }
 
 export function Planos() {
-  const { estado, atualizar, setRascunho, irPara } = useStore()
+  const { estado, atualizar, setRascunho, abrirModal } = useStore()
   const desejos = [...estado.desejos].sort((a, b) => Number(a.comprado) - Number(b.comprado) || 'amb'.indexOf(a.prioridade[0]) - 'amb'.indexOf(b.prioridade[0]))
   const planos = [...estado.planos].sort((a, b) => Number(a.feito) - Number(b.feito) || (a.data ?? '9').localeCompare(b.data ?? '9'))
 
@@ -29,7 +29,7 @@ export function Planos() {
   function comprei(d: Desejo) {
     atualizar((s) => ({ ...s, desejos: s.desejos.map((x) => (x.id === d.id ? { ...x, comprado: true } : x)) }))
     setRascunho({ valor: valorParaCampo(d.preco), descricao: d.nome, categoriaId: 'diversos' })
-    irPara('inicio')
+    abrirModal('gasto')
     toast('Confira o valor e a forma de pagamento e salve o gasto')
   }
 
