@@ -3,7 +3,11 @@ import type { Session } from '@supabase/supabase-js'
 import type { Estado, Lancamento } from './types'
 import { estadoBase, estadoInicial } from './seed'
 import { hojeISO, mesDe, mesFatura, somaMes } from './util'
+import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
+
+// Sem login, os dados ficam salvos neste computador (IndexedDB do navegador).
+const CHAVE_LOCAL = 'ptkash:estado:v1'
 
 export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'planos' | 'ajustes'
 export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string }
@@ -15,7 +19,9 @@ interface Ctx {
   erroCarga: string
   nuvem: StatusNuvem
   email: string
+  modo: 'local' | 'nuvem'
   sair: () => void
+  abrirLogin: () => void
   atualizar: (fn: (e: Estado) => Estado) => void
   substituir: (e: Estado) => void
   restaurarTeste: () => void
@@ -37,8 +43,9 @@ function mesComDados(e: Estado) {
   return meses.length && meses[meses.length - 1] < hoje ? meses[meses.length - 1] : hoje
 }
 
-export function StoreProvider({ session, children }: { session: Session; children: ReactNode }) {
-  const uid = session.user.id
+export function StoreProvider({ session, abrirLogin, children }: { session: Session | null; abrirLogin: () => void; children: ReactNode }) {
+  const uid = session?.user.id ?? ''
+  const local = !session
   const [estado, setEstado] = useState<Estado>(estadoBase)
   const atual = useRef<Estado>(estadoBase())
   const fila = useRef<Promise<void>>(Promise.resolve())
@@ -57,16 +64,20 @@ export function StoreProvider({ session, children }: { session: Session; childre
     pendentes.current++
     setNuvem('salvando')
     fila.current = fila.current
-      .then(() => sincronizar(anterior, proximo, uid))
+      .then(() => (local ? set(CHAVE_LOCAL, proximo) : sincronizar(anterior, proximo, uid)))
       .then(() => { if (--pendentes.current === 0) setNuvem('salvo') })
       .catch((err) => { pendentes.current--; console.error(err); setNuvem('erro') })
-  }, [uid])
+  }, [uid, local])
 
   useEffect(() => {
     let vivo = true
-    carregar()
-      .then((e) => {
+    const fonte = local ? get<Estado>(CHAVE_LOCAL).then((e) => (e?.versao === 1 ? e : null)) : carregar()
+    fonte
+      .then((salvo) => {
         if (!vivo) return
+        // Sem login e sem nada salvo: começa com os dados de teste de novembro.
+        if (!salvo) { const e = estadoInicial(); atual.current = e; setEstado(e); setMes(mesComDados(e)); setPronto(true); aplicar(e); return }
+        const e = salvo
         atual.current = e
         setEstado(e)
         setMes(mesComDados(e))
@@ -76,16 +87,16 @@ export function StoreProvider({ session, children }: { session: Session; childre
       })
       .catch((err) => vivo && setErroCarga(err instanceof Error ? err.message : String(err)))
     return () => { vivo = false }
-  }, [aplicar])
+  }, [aplicar, local])
 
   const atualizar = useCallback((fn: (e: Estado) => Estado) => aplicar(fn(atual.current)), [aplicar])
   const substituir = useCallback((e: Estado) => { aplicar(e); setMes(mesComDados(e)) }, [aplicar])
   const restaurarTeste = useCallback(() => { const e = estadoInicial(); aplicar(e); setMes(mesComDados(e)) }, [aplicar])
   const sair = useCallback(() => { supabase.auth.signOut() }, [])
 
-  const salvarFoto = useCallback((id: string, b: Blob) => enviarFoto(uid, id, b), [uid])
-  const lerFoto = useCallback((id: string) => baixarFoto(uid, id), [uid])
-  const apagarFoto = useCallback((id: string) => removerFoto(uid, id), [uid])
+  const salvarFoto = useCallback(async (id: string, b: Blob) => { if (local) await set(`ptkash:foto:${id}`, b); else await enviarFoto(uid, id, b) }, [uid, local])
+  const lerFoto = useCallback(async (id: string) => (local ? get<Blob>(`ptkash:foto:${id}`) : baixarFoto(uid, id)), [uid, local])
+  const apagarFoto = useCallback(async (id: string) => { if (local) await del(`ptkash:foto:${id}`); else await removerFoto(uid, id) }, [uid, local])
 
   // Avisa antes de fechar a aba se ainda há algo sendo salvo.
   useEffect(() => {
@@ -95,9 +106,9 @@ export function StoreProvider({ session, children }: { session: Session; childre
   }, [])
 
   const v = useMemo<Ctx>(() => ({
-    estado, pronto, erroCarga, nuvem, email: session.user.email ?? '', sair, atualizar, substituir, restaurarTeste,
+    estado, pronto, erroCarga, nuvem, email: session?.user.email ?? '', modo: local ? 'local' : 'nuvem', sair, abrirLogin, atualizar, substituir, restaurarTeste,
     mes, setMes, pagina, irPara, rascunho, setRascunho, salvarFoto, lerFoto, apagarFoto,
-  }), [estado, pronto, erroCarga, nuvem, session.user.email, sair, atualizar, substituir, restaurarTeste, mes, pagina, rascunho, salvarFoto, lerFoto, apagarFoto])
+  }), [estado, pronto, erroCarga, nuvem, session?.user.email, local, sair, abrirLogin, atualizar, substituir, restaurarTeste, mes, pagina, rascunho, salvarFoto, lerFoto, apagarFoto])
   return <C.Provider value={v}>{children}</C.Provider>
 }
 

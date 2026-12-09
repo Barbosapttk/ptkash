@@ -9,7 +9,7 @@ const TRADUZ: Record<string, string> = {
 }
 const traduz = (m: string) => TRADUZ[m] ?? (m.includes('Password should be') ? 'A senha precisa ter pelo menos 6 caracteres.' : m)
 
-export function Entrar() {
+export function Entrar({ onVoltar }: { onVoltar: () => void }) {
   const [modo, setModo] = useState<'entrar' | 'criar'>('entrar')
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
@@ -39,7 +39,7 @@ export function Entrar() {
   return (
     <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
       <form className="card topo-red" style={{ width: '100%', maxWidth: 400 }} onSubmit={enviar}>
-        <div className="marca" style={{ padding: 0 }}><i />Minhas Finanças</div>
+        <div className="marca" style={{ padding: 0 }}><i />PTKash</div>
         <h1 style={{ fontSize: 24 }}>{modo === 'entrar' ? 'Entrar' : 'Criar sua conta'}</h1>
         <div className="campo"><label className="label" htmlFor="e-email">E-mail</label>
           <input id="e-email" type="email" autoComplete="email" required className="input" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
@@ -51,6 +51,7 @@ export function Entrar() {
         <button type="button" className="link" style={{ alignSelf: 'center' }} onClick={() => { setModo(modo === 'entrar' ? 'criar' : 'entrar'); setErro(''); setAviso('') }}>
           {modo === 'entrar' ? 'Primeiro acesso? Criar conta' : 'Já tenho conta. Entrar'}
         </button>
+        <button type="button" className="btn" onClick={onVoltar}>Voltar e continuar sem conta</button>
       </form>
     </div>
   )

@@ -7,17 +7,20 @@ import { StoreProvider } from './store'
 import { supabase } from './db'
 import { Entrar } from './components/Entrar'
 
+// Sem login o PTKash funciona no modo local (dados neste computador).
+// O login (dados na nuvem) fica disponível em Ajustes, para uma etapa futura.
 function Raiz() {
   const [session, setSession] = useState<Session | null | undefined>(undefined)
+  const [login, setLogin] = useState(false)
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data } = supabase.auth.onAuthStateChange((_ev, s) => setSession(s))
+    supabase.auth.getSession().then(({ data }) => setSession(data.session)).catch(() => setSession(null))
+    const { data } = supabase.auth.onAuthStateChange((_ev, s) => { setSession(s); if (s) setLogin(false) })
     return () => data.subscription.unsubscribe()
   }, [])
   if (session === undefined) return <p className="muted" style={{ padding: 32 }}>Carregando…</p>
-  if (!session) return <Entrar />
+  if (!session && login) return <Entrar onVoltar={() => setLogin(false)} />
   return (
-    <StoreProvider key={session.user.id} session={session}>
+    <StoreProvider key={session?.user.id ?? 'local'} session={session} abrirLogin={() => setLogin(true)}>
       <App />
     </StoreProvider>
   )

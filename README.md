@@ -1,10 +1,15 @@
-# Minhas Finanças
+# PTKash
 
 App pessoal de finanças: gastos com foto da nota, cartões de crédito, contas a pagar, orçamento por categoria e planos.
 
 - **Frontend:** React + Vite + TypeScript
-- **Dados e login:** Supabase (projeto "Minhas Financas", região São Paulo). Tabelas com RLS: cada usuário só vê os próprios dados. Fotos das notas no bucket privado `notas`.
+- **Dados e login:** Supabase (projeto "Minhas Financas" (a renomear para PTKash), região São Paulo). Tabelas com RLS: cada usuário só vê os próprios dados. Fotos das notas no bucket privado `notas`.
 - **Hospedagem:** Vercel (deploy automático a cada push na `main`).
+
+## Modos
+
+- **Sem conta (padrão por enquanto):** os dados ficam no navegador do computador (IndexedDB). Na primeira abertura, carrega os dados de teste de novembro/2026.
+- **Com conta:** em Ajustes → Entrar / criar conta. Dados e fotos vão para o Supabase.
 
 ## Rodar no computador
 

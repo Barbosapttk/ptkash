@@ -5,7 +5,7 @@ import { hojeISO } from '../util'
 import { confirmar, toast } from '../components/ui'
 
 export function Ajustes() {
-  const { estado, substituir, restaurarTeste, atualizar, email, sair } = useStore()
+  const { estado, substituir, restaurarTeste, atualizar, email, sair, modo, abrirLogin } = useStore()
   const arq = useRef<HTMLInputElement>(null)
   const [erro, setErro] = useState('')
   async function copiar() {
@@ -17,7 +17,7 @@ export function Ajustes() {
     const blob = new Blob([JSON.stringify(estado, null, 2)], { type: 'application/json' })
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `minhas-financas-backup-${hojeISO()}.json`
+    a.download = `ptkash-backup-${hojeISO()}.json`
     a.click()
     URL.revokeObjectURL(a.href)
   }
@@ -29,7 +29,7 @@ export function Ajustes() {
       substituir(e)
       toast('Backup importado')
     } catch {
-      setErro('Esse arquivo não é um backup válido do Minhas Finanças.')
+      setErro('Esse arquivo não é um backup válido do PTKash.')
     }
   }
 
@@ -37,9 +37,14 @@ export function Ajustes() {
     <>
       <header className="topo"><div><div className="sub">Dados e testes</div><h1>Ajustes</h1></div></header>
       <section className="card" style={{ maxWidth: 720 }}>
-        <h2>Sua conta</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Conectado como <strong style={{ color: 'var(--txt)' }}>{email}</strong>. Os dados e as fotos das notas ficam guardados na nuvem (Supabase) e aparecem iguais em qualquer aparelho em que você entrar.</p>
-        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={sair}>Sair da conta</button>
+        <h2>Onde os dados estão</h2>
+        {modo === 'local' ? (<>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Você está usando o PTKash <strong style={{ color: 'var(--txt)' }}>sem conta</strong>: tudo fica salvo só neste navegador, neste computador. Para usar no iPhone também, será preciso entrar com uma conta (etapa futura).</p>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={abrirLogin}>Entrar / criar conta</button>
+        </>) : (<>
+          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Conectado como <strong style={{ color: 'var(--txt)' }}>{email}</strong>. Os dados e as fotos das notas ficam na nuvem e aparecem iguais em qualquer aparelho em que você entrar.</p>
+          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={sair}>Sair da conta</button>
+        </>)}
       </section>
       <section className="card" style={{ maxWidth: 720 }}>
         <h2>Backup</h2>

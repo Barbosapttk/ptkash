@@ -18,7 +18,7 @@ const MENU: [Pagina, NomeIcone, string][] = [
 ]
 
 export default function App() {
-  const { pagina, irPara, pronto, erroCarga, nuvem } = useStore()
+  const { pagina, irPara, pronto, erroCarga, nuvem, modo } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
   const novoGasto = () => {
@@ -29,7 +29,7 @@ export default function App() {
   return (
     <div className="app">
       <aside className="side">
-        <div className="marca"><i />Minhas Finanças</div>
+        <div className="marca"><i />PTKash</div>
         <button className="btn red" onClick={novoGasto}><Icone n="plus" s={18} w={2.4} /> Novo gasto</button>
         <nav className="nav" aria-label="Menu principal">
           {MENU.map(([id, ic, nome]) => (
@@ -42,7 +42,7 @@ export default function App() {
           <div className="aviso-side"><Icone n="cal" s={18} cor="var(--yel)" /><span>Google Agenda: conecta na etapa 4</span></div>
           <div className="aviso-side" role="status" style={nuvem === 'erro' ? { borderColor: 'var(--red)', color: 'var(--red-txt)' } : undefined}>
             <i style={{ width: 8, height: 8, borderRadius: 4, flex: 'none', background: nuvem === 'salvo' ? '#3ecf8e' : nuvem === 'salvando' ? 'var(--yel)' : 'var(--red)' }} />
-            {nuvem === 'salvo' ? 'Tudo salvo na nuvem' : nuvem === 'salvando' ? 'Salvando…' : 'Erro ao salvar. Recarregue a página.'}
+            {nuvem === 'salvo' ? (modo === 'local' ? 'Salvo neste computador' : 'Tudo salvo na nuvem') : nuvem === 'salvando' ? 'Salvando…' : (modo === 'local' ? 'Erro ao salvar neste navegador.' : 'Erro ao salvar. Recarregue a página.')}
           </div>
         </div>
       </aside>
