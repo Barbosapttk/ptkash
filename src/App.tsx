@@ -4,6 +4,7 @@ import { useStore, type Pagina } from './store'
 import { Confirmacao, Icone, Toast, type NomeIcone } from './components/ui'
 import { LancarGasto } from './components/LancarGasto'
 import { NovaEntrada } from './components/NovaEntrada'
+import { PrimeiroAcesso, precisaPrimeiroAcesso } from './components/PrimeiroAcesso'
 import { Inicio } from './pages/Inicio'
 import { Lancamentos } from './pages/Lancamentos'
 import { Cartoes } from './pages/Cartoes'
@@ -21,9 +22,11 @@ const MENU: [Pagina, NomeIcone, string][] = [
 ]
 
 export default function App() {
-  const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal } = useStore()
+  const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado } = useStore()
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
+
+  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><Toast /><Confirmacao /></>
 
   return (
     <div className="app">

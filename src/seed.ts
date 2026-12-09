@@ -123,7 +123,7 @@ export function estadoInicial(): Estado {
 /** Estrutura de um usuário novo: categorias, tipos de entrada, cartões e contas fixas, sem lançamentos. */
 export function estadoBase(): Estado {
   const e = estadoInicial()
-  return { ...e, lancamentos: [], rendas: [], contas: e.contas.map((c) => ({ ...c, faturasPagas: [] })) }
+  return { ...e, configurado: false, lancamentos: [], rendas: [], contas: e.contas.map((c) => ({ ...c, faturasPagas: [] })) }
 }
 
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()

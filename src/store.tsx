@@ -40,10 +40,12 @@ interface Ctx {
 }
 const C = createContext<Ctx | null>(null)
 
+/** Mês que o app abre: o atual; se ele ainda não tem nada e só há dados antigos (ex.: teste de novembro), o último mês com dados. */
 function mesComDados(e: Estado) {
-  const meses = [...e.lancamentos.map((l) => mesDe(l.data)), ...e.rendas.map((r) => mesDe(r.data))].sort()
   const hoje = mesDe(hojeISO())
-  return meses.length && meses[meses.length - 1] < hoje ? meses[meses.length - 1] : hoje
+  if (itensDoMes(e, hoje).length || rendasDoMes(e, hoje).length) return hoje
+  const meses = [...e.lancamentos.filter((l) => !l.anterior).map((l) => mesDe(l.data)), ...e.rendas.map((r) => mesDe(r.data))].filter((m) => m < hoje).sort()
+  return meses.length ? meses[meses.length - 1] : hoje
 }
 
 export function StoreProvider({ session, abrirLogin, children }: { session: Session | null; abrirLogin: () => void; children: ReactNode }) {
@@ -79,8 +81,8 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
     fonte
       .then((salvo) => {
         if (!vivo) return
-        // Sem login e sem nada salvo: começa com os dados de teste de novembro.
-        if (!salvo) { const e = estadoInicial(); atual.current = e; setEstado(e); setMes(mesComDados(e)); setPronto(true); aplicar(e); return }
+        // Sem login e sem nada salvo: usuário novo, começa pelo assistente de primeiro acesso.
+        if (!salvo) { const e = estadoBase(); atual.current = e; setEstado(e); setMes(mesComDados(e)); setPronto(true); aplicar(e); return }
         const e = salvo
         atual.current = e
         setEstado(e)
@@ -95,7 +97,7 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
 
   const atualizar = useCallback((fn: (e: Estado) => Estado) => aplicar(fn(atual.current)), [aplicar])
   const substituir = useCallback((e: Estado) => { aplicar(e); setMes(mesComDados(e)) }, [aplicar])
-  const restaurarTeste = useCallback(() => { const e = estadoInicial(); aplicar(e); setMes(mesComDados(e)) }, [aplicar])
+  const restaurarTeste = useCallback(() => { const e = { ...estadoInicial(), configurado: true }; aplicar(e); setMes(mesComDados(e)) }, [aplicar])
   const sair = useCallback(() => { supabase.auth.signOut() }, [])
 
   const salvarFoto = useCallback(async (id: string, b: Blob) => { if (local) await set(`ptkash:foto:${id}`, b); else await enviarFoto(uid, id, b) }, [uid, local])
@@ -180,7 +182,10 @@ export function porCategoria(itens: ItemDespesa[]) {
 /** Meses anteriores a `mes` que têm algum lançamento (os mais recentes primeiro, até `n`). */
 export function mesesAnterioresComDados(e: Estado, mes: string, n = 3) {
   const todos = new Set<string>()
-  for (const l of e.lancamentos) for (let i = 0; i < Math.max(1, l.parcelas ?? 1); i++) todos.add(l.pagamento === 'cartao' ? mesDaParcela(e, l, i) : mesDe(l.data))
+  // Conta só meses em que o app foi de fato usado (gasto ou entrada lançados naquele mês);
+  // parcelas que apenas "caem" no mês ou parcelamentos anteriores ao app não contam.
+  for (const l of e.lancamentos) if (!l.anterior) todos.add(l.pagamento === 'cartao' ? mesDaParcela(e, l, 0) : mesDe(l.data))
+  for (const r of e.rendas) todos.add(mesDe(r.data))
   return [...todos].filter((m) => m < mes).sort().reverse().slice(0, n)
 }
 

@@ -14,6 +14,7 @@ export interface Lancamento {
   parcelas?: number // compras no cartão: 1 a 24 (padrão 1)
   fotoId?: string
   contaId?: string
+  anterior?: boolean // parcelamento que já existia antes de começar a usar o app (cadastrado no primeiro acesso)
 }
 /** Tipo de entrada de dinheiro (Salário, Comissão...). As entradas do mesmo tipo ficam ligadas entre si. */
 export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number }
@@ -38,6 +39,7 @@ export interface Plano { id: string; titulo: string; prazo: Prazo; data?: string
 
 export interface Estado {
   versao: 2
+  configurado?: boolean // false = mostrar o assistente de primeiro acesso
   categorias: Categoria[]
   lancamentos: Lancamento[]
   tiposEntrada: TipoEntrada[]

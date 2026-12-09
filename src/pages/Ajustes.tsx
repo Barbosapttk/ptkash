@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
-import { migrar } from '../seed'
+import { estadoBase, migrar } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { Icone, confirmar, toast } from '../components/ui'
@@ -293,6 +293,11 @@ function Dados() {
           <input ref={arq} type="file" accept="application/json,.json" className="sr" aria-label="Arquivo de backup" onChange={(e) => e.target.files?.[0] && importar(e.target.files[0])} />
         </div>
         {erro && <div className="erro" role="alert">{erro}</div>}
+      </section>
+      <section className="card">
+        <h2>Configuração inicial</h2>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Abre de novo o passo a passo de primeiro acesso (entradas, cartões, cobranças, contas fixas e categorias). Começa do zero: apaga lançamentos e configurações atuais.</p>
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Refazer a configuração inicial? Tudo o que foi lançado e configurado será apagado.')) substituir(estadoBase()) }}>Refazer configuração inicial</button>
       </section>
       <section className="card">
         <h2>Dados de teste</h2>
