@@ -25,3 +25,8 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 - `npm install` e `npm run dev` para rodar localmente; `npm run build` antes de publicar (o build roda a checagem de tipos).
 - Mudança no banco: criar uma nova migração em `supabase/migrations/` e aplicar no projeto "PTKash"; manter RLS em toda tabela nova.
 - Mensagens de commit em português.
+
+## Commits e publicação
+- Fazer commit e push **só quando o Patrick pedir**. Push na `main` publica direto em produção (ptkash.vercel.app), então rodar `npm run build` sem erros antes.
+- O código pode ser alterado por dois caminhos: pelo chat do Claude (que envia direto ao GitHub) e pelo Claude Code no VS Code, na pasta local. Antes de mexer na pasta local, fazer **Pull** para trazer o que foi enviado pelo chat; depois do trabalho local, commit + **Push** para o GitHub ficar igual.
+- Ao terminar, dizer o que foi enviado (resumo do commit) e se o Vercel publicou.
