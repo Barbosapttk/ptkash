@@ -17,6 +17,8 @@ Navegador (React)
 | `src/db.ts` | Cliente Supabase, conversão estado ⇄ linhas das tabelas, sincronização por diferença, fotos no Storage |
 | `src/seed.ts` | Categorias padrão, cartões, contas fixas e os dados de teste de novembro/2026 |
 | `src/types.ts` | Tipos: Lancamento, Renda, Categoria, Cartao, Conta, Desejo, Plano |
+| `src/ocr.ts` | Leitura da nota pela foto: OCR (tesseract.js, carregado só quando usado) e extração de valor, data, local e categoria |
+| `src/pages/Resumo.tsx` | Resumo do ano |
 | `src/util.ts` | Formatação de moeda e datas, leitura de valores digitados, compressão das fotos |
 | `src/pages/` | Telas: Inicio (visão geral), Lancamentos, Cartoes, Contas, Planos, Ajustes |
 | `src/components/` | Formulário de gasto, login, ícones, avisos e confirmações |

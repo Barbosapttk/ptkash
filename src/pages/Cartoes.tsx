@@ -80,9 +80,9 @@ export function Cartoes() {
             <div className="card-head"><h2>Fatura de {nomeMes(mes)} · {fmt(soma(itens))}</h2><button className="link" onClick={() => abrirModal('gasto')}>+ Nova compra</button></div>
             <div className="tabela-wrap">
               <table style={{ minWidth: 520 }}>
-                <thead><tr><th>Data</th><th>Onde</th><th>Categoria</th><th>Nota</th><th className="direita">Valor</th></tr></thead>
+                <thead><tr><th>Data</th><th>Onde</th><th>Categoria</th><th>Nota</th><th className="direita">Valor</th><th><span className="sr">Ações</span></th></tr></thead>
                 <tbody>
-                  {itens.length === 0 && <tr><td colSpan={5} className="vazio">Nenhuma compra nesta fatura ainda.</td></tr>}
+                  {itens.length === 0 && <tr><td colSpan={6} className="vazio">Nenhuma compra nesta fatura ainda.</td></tr>}
                   {itens.map((x) => (
                     <tr key={x.chave}>
                       <td>{x.origem === 'recorrente' ? 'Todo mês' : dataBR(x.data)}</td>
@@ -90,6 +90,7 @@ export function Cartoes() {
                       <td className="muted">{cats[x.categoriaId]}</td>
                       <td>{x.fotoId ? <button className="icone-btn mini" aria-label="Ver foto da nota" onClick={() => setFoto(x.fotoId!)}><Icone n="receipt" s={18} cor="var(--yel)" /></button> : <span className="muted">—</span>}</td>
                       <td className="direita forte">{fmt(x.valor)}</td>
+                      <td className="direita">{x.lancamentoId ? <button className="icone-btn mini" aria-label={`Editar ${x.descricao}`} onClick={() => abrirModal(`gasto:${x.lancamentoId}`)}><Icone n="editar" s={16} /></button> : <button className="icone-btn mini" aria-label={`Editar recorrente ${x.descricao} em Ajustes`} onClick={() => irPara('ajustes')}><Icone n="editar" s={16} /></button>}</td>
                     </tr>
                   ))}
                 </tbody>

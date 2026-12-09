@@ -1,12 +1,15 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { itensDoMes, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, NOME_PAGAMENTO } from '../types'
 import { dataBR, fmt, nomeMes } from '../util'
 import { Icone, Topo, VerFoto, confirmar } from '../components/ui'
 
+const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
 export function Lancamentos() {
   const { estado, mes, atualizar, apagarFoto, abrirModal, irPara } = useStore()
   const [grupo, setGrupo] = useState('')
+  const [busca, setBusca] = useState('')
   const [foto, setFoto] = useState<string | null>(null)
   const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c]))
   const cartoes = Object.fromEntries(estado.cartoes.map((c) => [c.id, c.nome]))
@@ -16,6 +19,20 @@ export function Lancamentos() {
     .filter((x) => !grupo || (cats[x.categoriaId]?.grupo ?? 'Diversos') === grupo)
     .sort((a, b) => b.data.localeCompare(a.data))
   const rendas = rendasDoMes(estado, mes).sort((a, b) => b.data.localeCompare(a.data))
+
+  // Busca em todos os meses: descrição, categoria, cartão, tipo de entrada ou valor (ex.: "mercado", "itaú", "200").
+  const termo = normal(busca.trim())
+  const resultados = useMemo(() => {
+    if (!termo) return null
+    const valorBusca = termo.replace(/r\$|\s/g, '').replace(/\./g, '').replace(',', '.')
+    const bate = (...campos: (string | false | undefined)[]) => campos.some((c) => c && normal(c).includes(termo))
+    const bateValor = (v: number) => /^\d+(\.\d+)?$/.test(valorBusca) && (v.toFixed(2).startsWith(valorBusca) || String(v).startsWith(valorBusca))
+    const gastos = estado.lancamentos.filter((l) => bate(l.descricao, cats[l.categoriaId]?.nome, l.cartaoId && cartoes[l.cartaoId]) || bateValor(l.valor))
+      .map((l) => ({ id: l.id, tipo: 'gasto' as const, data: l.data, descricao: l.descricao, detalhe: cats[l.categoriaId]?.nome ?? 'Sem categoria', pagamento: l.pagamento === 'cartao' ? `${cartoes[l.cartaoId!] ?? 'Cartão'}${(l.parcelas ?? 1) > 1 ? ` · ${l.parcelas}x` : ''}` : NOME_PAGAMENTO[l.pagamento], valor: l.valor }))
+    const entradas = estado.rendas.filter((r) => bate(r.descricao, r.tipoId && tipos[r.tipoId]) || bateValor(r.valor))
+      .map((r) => ({ id: r.id, tipo: 'entrada' as const, data: r.data, descricao: (r.tipoId && tipos[r.tipoId]) || r.descricao, detalhe: 'Entrada', pagamento: '—', valor: r.valor }))
+    return [...gastos, ...entradas].sort((a, b) => b.data.localeCompare(a.data))
+  }, [termo, estado, cats, cartoes, tipos])
 
   async function apagarCompra(id: string) {
     const l = estado.lancamentos.find((x) => x.id === id)
@@ -31,67 +48,103 @@ export function Lancamentos() {
     if (!r || !(await confirmar(`Apagar a entrada "${r.descricao}" de ${fmt(r.valor)}?`))) return
     atualizar((s) => ({ ...s, rendas: s.rendas.filter((x) => x.id !== id) }))
   }
+  const editar = (tipo: 'gasto' | 'entrada', id: string) => abrirModal(tipo === 'gasto' ? `gasto:${id}` : `editar-entrada:${id}`)
 
   return (
     <>
       <Topo sub="Lançamentos do mês">
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /> Nova entrada</button>
-          <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /> Novo gasto</button>
+        <div className="busca">
+          <Icone n="lupa" s={18} />
+          <label className="sr" htmlFor="busca">Buscar em todos os meses</label>
+          <input id="busca" type="search" placeholder="Buscar em todos os meses" value={busca} onChange={(e) => setBusca(e.target.value)} />
+          {busca && <button className="icone-btn mini sem-borda" aria-label="Limpar busca" onClick={() => setBusca('')}><Icone n="x" s={16} /></button>}
         </div>
       </Topo>
-      <div className="cols">
-        <section className="card" style={{ flex: '1 1 100%', minWidth: 0 }}>
+
+      {resultados ? (
+        <section className="card">
           <div className="card-head">
-            <h2>Despesas do mês · {fmt(soma(itens))}</h2>
-            <label className="sr" htmlFor="f-grupo">Filtrar por grupo</label>
-            <select id="f-grupo" className="input" style={{ width: 200, height: 38 }} value={grupo} onChange={(e) => setGrupo(e.target.value)}>
-              <option value="">Todos os grupos</option>
-              {GRUPOS.map((g) => <option key={g}>{g}</option>)}
-            </select>
+            <h2>{resultados.length} {resultados.length === 1 ? 'resultado' : 'resultados'} para "{busca.trim()}"</h2>
+            <span className="sub">Gastos {fmt(soma(resultados.filter((r) => r.tipo === 'gasto')))} · Entradas {fmt(soma(resultados.filter((r) => r.tipo === 'entrada')))}</span>
           </div>
-          <p className="sub" style={{ margin: 0 }}>Compras no cartão aparecem no mês da fatura; compras parceladas aparecem uma parcela por mês.</p>
           <div className="tabela-wrap">
             <table style={{ minWidth: 620 }}>
-              <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Pagamento</th><th>Nota</th><th className="direita">Valor</th><th><span className="sr">Ações</span></th></tr></thead>
+              <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Pagamento</th><th className="direita">Valor</th><th><span className="sr">Ações</span></th></tr></thead>
               <tbody>
-                {itens.length === 0 && <tr><td colSpan={7} className="vazio">Nenhuma despesa em {nomeMes(mes)}.</td></tr>}
-                {itens.map((x) => {
-                  const l = x.lancamentoId ? lanc[x.lancamentoId] : undefined
-                  return (
-                    <tr key={x.chave}>
-                      <td>{x.origem === 'recorrente' ? 'Todo mês' : dataBR(x.data)}</td>
-                      <td className="forte">{x.descricao}{x.parcelas && x.parcelas > 1 && <span className="tag" style={{ marginLeft: 8 }}>{x.parcela}/{x.parcelas}</span>}{x.origem === 'recorrente' && <span className="tag" style={{ marginLeft: 8 }}>recorrente</span>}</td>
-                      <td className="muted">{cats[x.categoriaId]?.nome ?? 'Sem categoria'}</td>
-                      <td>{x.cartaoId ? cartoes[x.cartaoId] ?? 'Cartão' : l ? NOME_PAGAMENTO[l.pagamento] : '—'}</td>
-                      <td>{x.fotoId ? <button className="icone-btn mini" aria-label="Ver foto da nota" onClick={() => setFoto(x.fotoId!)}><Icone n="receipt" s={18} cor="var(--yel)" /></button> : <span className="muted">—</span>}</td>
-                      <td className="direita forte">{fmt(x.valor)}</td>
-                      <td className="direita">
-                        {x.lancamentoId
-                          ? <button className="icone-btn mini" aria-label={`Apagar ${x.descricao}`} onClick={() => apagarCompra(x.lancamentoId!)}><Icone n="lixo" s={16} /></button>
-                          : <button className="icone-btn mini" aria-label={`Editar recorrente ${x.descricao} em Ajustes`} onClick={() => irPara('ajustes')}><Icone n="editar" s={16} /></button>}
-                      </td>
-                    </tr>
-                  )
-                })}
+                {resultados.length === 0 && <tr><td colSpan={6} className="vazio">Nada encontrado. Tente outra palavra ou um valor (ex.: 200).</td></tr>}
+                {resultados.map((r) => (
+                  <tr key={`${r.tipo}-${r.id}`}>
+                    <td>{dataBR(r.data)}</td>
+                    <td className="forte">{r.descricao}</td>
+                    <td className="muted">{r.detalhe}</td>
+                    <td>{r.pagamento}</td>
+                    <td className={`direita forte${r.tipo === 'entrada' ? ' verde' : ''}`}>{r.tipo === 'entrada' ? '+ ' : ''}{fmt(r.valor)}</td>
+                    <td className="direita acoes"><button className="icone-btn mini" aria-label={`Editar ${r.descricao}`} onClick={() => editar(r.tipo, r.id)}><Icone n="editar" s={16} /></button></td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         </section>
-        <section className="card" style={{ flex: '1 1 100%', minWidth: 0 }}>
-          <div className="card-head"><h2>Entradas · {fmt(soma(rendas))}</h2><button className="link" onClick={() => abrirModal('entrada')}>+ Nova entrada</button></div>
-          {rendas.length === 0 && <p className="vazio">Nenhuma entrada em {nomeMes(mes)}.</p>}
-          {rendas.map((r) => (
-            <div className="linha" key={r.id}>
-              <div><div className="forte">{(r.tipoId && tipos[r.tipoId]) || r.descricao}</div><div className="sub">{dataBR(r.data)}{r.tipoId && tipos[r.tipoId] && r.descricao !== tipos[r.tipoId] ? ` · ${r.descricao}` : ''}</div></div>
-              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <span className="forte">{fmt(r.valor)}</span>
-                <button className="icone-btn mini" aria-label={`Apagar ${r.descricao}`} onClick={() => apagarRenda(r.id)}><Icone n="lixo" s={16} /></button>
+      ) : (
+        <div className="cols">
+          <section className="card" style={{ flex: '1 1 100%', minWidth: 0 }}>
+            <div className="card-head">
+              <h2>Despesas do mês · {fmt(soma(itens))}</h2>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                <label className="sr" htmlFor="f-grupo">Filtrar por grupo</label>
+                <select id="f-grupo" className="input" style={{ width: 190, height: 38 }} value={grupo} onChange={(e) => setGrupo(e.target.value)}>
+                  <option value="">Todos os grupos</option>
+                  {GRUPOS.map((g) => <option key={g}>{g}</option>)}
+                </select>
+                <button className="btn red peq" onClick={() => abrirModal('gasto')}><Icone n="saida" s={16} /> Novo gasto</button>
               </div>
             </div>
-          ))}
-        </section>
-      </div>
+            <p className="sub" style={{ margin: 0 }}>Compras no cartão aparecem no mês da fatura; compras parceladas aparecem uma parcela por mês.</p>
+            <div className="tabela-wrap">
+              <table style={{ minWidth: 640 }}>
+                <thead><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Pagamento</th><th>Nota</th><th className="direita">Valor</th><th><span className="sr">Ações</span></th></tr></thead>
+                <tbody>
+                  {itens.length === 0 && <tr><td colSpan={7} className="vazio">Nenhuma despesa em {nomeMes(mes)}.</td></tr>}
+                  {itens.map((x) => {
+                    const l = x.lancamentoId ? lanc[x.lancamentoId] : undefined
+                    return (
+                      <tr key={x.chave}>
+                        <td>{x.origem === 'recorrente' ? 'Todo mês' : dataBR(x.data)}</td>
+                        <td className="forte">{x.descricao}{x.parcelas && x.parcelas > 1 && <span className="tag" style={{ marginLeft: 8 }}>{x.parcela}/{x.parcelas}</span>}{x.origem === 'recorrente' && <span className="tag" style={{ marginLeft: 8 }}>recorrente</span>}</td>
+                        <td className="muted">{cats[x.categoriaId]?.nome ?? 'Sem categoria'}</td>
+                        <td>{x.cartaoId ? cartoes[x.cartaoId] ?? 'Cartão' : l ? NOME_PAGAMENTO[l.pagamento] : '—'}</td>
+                        <td>{x.fotoId ? <button className="icone-btn mini" aria-label="Ver foto da nota" onClick={() => setFoto(x.fotoId!)}><Icone n="receipt" s={18} cor="var(--yel)" /></button> : <span className="muted">—</span>}</td>
+                        <td className="direita forte">{fmt(x.valor)}</td>
+                        <td className="direita acoes">
+                          {x.lancamentoId ? <>
+                            <button className="icone-btn mini" aria-label={`Editar ${x.descricao}`} onClick={() => editar('gasto', x.lancamentoId!)}><Icone n="editar" s={16} /></button>
+                            <button className="icone-btn mini" aria-label={`Apagar ${x.descricao}`} onClick={() => apagarCompra(x.lancamentoId!)}><Icone n="lixo" s={16} /></button>
+                          </> : <button className="icone-btn mini" aria-label={`Editar recorrente ${x.descricao} em Ajustes`} onClick={() => irPara('ajustes')}><Icone n="editar" s={16} /></button>}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <section className="card" style={{ flex: '1 1 100%', minWidth: 0 }}>
+            <div className="card-head"><h2>Entradas · {fmt(soma(rendas))}</h2><button className="btn peq" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={16} /> Nova entrada</button></div>
+            {rendas.length === 0 && <p className="vazio">Nenhuma entrada em {nomeMes(mes)}.</p>}
+            {rendas.map((r) => (
+              <div className="linha" key={r.id}>
+                <div><div className="forte">{(r.tipoId && tipos[r.tipoId]) || r.descricao}</div><div className="sub">{dataBR(r.data)}{r.tipoId && tipos[r.tipoId] && r.descricao !== tipos[r.tipoId] ? ` · ${r.descricao}` : ''}</div></div>
+                <div className="acoes" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span className="forte">{fmt(r.valor)}</span>
+                  <button className="icone-btn mini" aria-label={`Editar ${r.descricao}`} onClick={() => editar('entrada', r.id)}><Icone n="editar" s={16} /></button>
+                  <button className="icone-btn mini" aria-label={`Apagar ${r.descricao}`} onClick={() => apagarRenda(r.id)}><Icone n="lixo" s={16} /></button>
+                </div>
+              </div>
+            ))}
+          </section>
+        </div>
+      )}
       {foto && <VerFoto fotoId={foto} onFechar={() => setFoto(null)} />}
     </>
   )

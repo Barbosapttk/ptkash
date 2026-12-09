@@ -270,3 +270,30 @@ details.grupo-tarefas[open] summary { margin-bottom: 8px; }
 @media (prefers-reduced-motion: reduce) { .btn.atualizar.nova { animation: none; } }
 .cols.alinhar { align-items: stretch; }
 .legenda-tab td.vazio { white-space: normal; }
+
+/* Busca e ações nas linhas */
+.busca { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 6px 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surf); color: var(--mut); width: min(340px, 100%); }
+.busca:focus-within { border-color: var(--mut); color: var(--txt); }
+.busca input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; font-size: 14px; outline: none; }
+.busca input::-webkit-search-cancel-button { display: none; }
+.icone-btn.sem-borda { border: 0; background: transparent; }
+td.acoes { white-space: nowrap; }
+td.acoes .icone-btn + .icone-btn { margin-left: 6px; }
+.foto-atual { padding: 10px 12px; border: 1px dashed var(--line); border-radius: 10px; }
+.foto-atual .sub { display: inline-flex; gap: 8px; align-items: center; }
+.leitura { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; font-size: 13px; line-height: 1.45; background: var(--surf2); border-left: 3px solid var(--mut); }
+.leitura.ok { border-left-color: #3ecf8e; }
+.leitura.falhou { border-left-color: var(--yel); }
+.leitura > span { flex: 1; min-width: 0; }
+.leitura-barra { display: block; height: 4px; margin-top: 6px; border-radius: 2px; background: var(--bg); overflow: hidden; }
+.leitura-barra > span { display: block; height: 4px; background: var(--yel); transition: width .2s; }
+
+/* Resumo do ano */
+tr.clicavel { cursor: pointer; }
+tr.clicavel:hover td { background: rgba(255, 255, 255, 0.03); }
+tr.total td { font-weight: 700; border-top: 2px solid var(--line); border-bottom: 0; }
+.destaque { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; background: var(--bg); border-radius: 10px; min-width: 0; }
+.destaque .forte { overflow-wrap: anywhere; }
+.cat-linha.resumo { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 120px; }
+@container (max-width: 560px) { .cat-linha.resumo { grid-template-columns: minmax(0, 1fr) 110px; } }
+.card > .rosca { align-self: center; max-width: 200px; }

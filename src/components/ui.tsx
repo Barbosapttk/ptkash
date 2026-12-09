@@ -22,6 +22,9 @@ const PATHS = {
   saida: <><path d="M12 15V4M7 9l5-5 5 5" /><path d="M4 19h16" /></>,
   repetir: <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>,
   editar: <path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4" />,
+  lupa: <><circle cx="11" cy="11" r="6.5" /><path d="M20 20l-4.2-4.2" /></>,
+  ano: <><rect x="3" y="4.5" width="18" height="16" rx="2" /><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 14h2M11 14h2M14.5 14h2M7.5 17h2M11 17h2" /></>,
+  leitura: <><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3" /><path d="M8 10h8M8 14h5" /></>,
 }
 export type NomeIcone = keyof typeof PATHS
 export function Icone({ n, s = 20, w = 1.8, cor = 'currentColor' }: { n: NomeIcone; s?: number; w?: number; cor?: string }) {

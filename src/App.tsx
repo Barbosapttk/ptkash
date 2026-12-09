@@ -12,6 +12,7 @@ import { Cartoes } from './pages/Cartoes'
 import { Contas } from './pages/Contas'
 import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
+import { Resumo } from './pages/Resumo'
 
 const MENU: [Pagina, NomeIcone, string][] = [
   ['inicio', 'home', 'Visão geral'],
@@ -19,6 +20,7 @@ const MENU: [Pagina, NomeIcone, string][] = [
   ['cartoes', 'card', 'Cartões'],
   ['contas', 'cal', 'Contas a pagar'],
   ['planos', 'flag', 'Planos'],
+  ['resumo', 'ano', 'Resumo do ano'],
   ['ajustes', 'ajustes', 'Ajustes'],
 ]
 
@@ -61,12 +63,15 @@ export default function App() {
             {pagina === 'cartoes' && <Cartoes />}
             {pagina === 'contas' && <Contas />}
             {pagina === 'planos' && <Planos />}
+            {pagina === 'resumo' && <Resumo />}
             {pagina === 'ajustes' && <Ajustes />}
           </>
         )}
       </main>
-      {pronto && modal === 'gasto' && <LancarGasto onFechar={() => abrirModal(null)} />}
-      {pronto && modal?.startsWith('entrada') && <NovaEntrada tipoInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
+      {/* modal: 'gasto' | 'gasto:<id do lançamento>' | 'entrada' | 'entrada:<tipo>' | 'editar-entrada:<id da entrada>' */}
+      {pronto && modal?.startsWith('gasto') && <LancarGasto key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
+      {pronto && modal?.startsWith('entrada') && <NovaEntrada key={modal} tipoInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
+      {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       <Toast />
       <Confirmacao />
     </div>

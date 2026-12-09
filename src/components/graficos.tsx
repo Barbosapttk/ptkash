@@ -17,6 +17,9 @@ export const COR_RENDA = ['#00a888', '#338ced', '#d28e05', '#e24d8b', '#9887ef',
 
 export interface Fatia { id: string; nome: string; valor: number; cor: string }
 
+/** Fonte do valor central: diminui para caber no furo da rosca (≈ 96 unidades de largura). */
+const tamanhoValor = (t: string) => Math.min(17, 96 / (t.length * 0.58))
+
 /** Rosca com o total no centro; passar o mouse mostra a fatia no centro. */
 export function Rosca({ fatias, total, rotulo }: { fatias: Fatia[]; total: number; rotulo: string }) {
   const [ativa, setAtiva] = useState<string | null>(null)
@@ -46,7 +49,7 @@ export function Rosca({ fatias, total, rotulo }: { fatias: Fatia[]; total: numbe
         </path>
       ))}
       <text x={C} y={C - 8} textAnchor="middle" className="rosca-rot">{sel ? sel.nome : rotulo}</text>
-      <text x={C} y={C + 14} textAnchor="middle" className="rosca-val">{fmt(sel ? sel.valor : total)}</text>
+      <text x={C} y={C + 14} textAnchor="middle" className="rosca-val" style={{ fontSize: tamanhoValor(fmt(sel ? sel.valor : total)) }}>{fmt(sel ? sel.valor : total)}</text>
       {sel && <text x={C} y={C + 32} textAnchor="middle" className="rosca-rot">{Math.round((sel.valor / soma) * 100)}%</text>}
     </svg>
   )

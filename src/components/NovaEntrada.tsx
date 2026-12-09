@@ -6,20 +6,24 @@ import { Janela, toast } from './ui'
 const NOVO = '__novo__'
 
 /** Janela "Nova entrada": dinheiro recebido, ligado a um tipo (Salário, Comissão...). */
-export function NovaEntrada({ onFechar, tipoInicial }: { onFechar: () => void; tipoInicial?: string }) {
+export function NovaEntrada({ onFechar, tipoInicial, editarId }: { onFechar: () => void; tipoInicial?: string; editarId?: string }) {
   const { estado, atualizar, mes } = useStore()
+  const orig = editarId ? estado.rendas.find((r) => r.id === editarId) : undefined
+  const primeiraVez = useRef(true)
   const tipos = [...estado.tiposEntrada].sort((a, b) => Number(b.fixa) - Number(a.fixa))
-  const [tipoId, setTipoId] = useState(tipoInicial ?? tipos[0]?.id ?? NOVO)
+  const [tipoId, setTipoId] = useState(orig?.tipoId ?? tipoInicial ?? tipos[0]?.id ?? NOVO)
   const [novoNome, setNovoNome] = useState('')
-  const [valor, setValor] = useState('')
-  const [data, setData] = useState(mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-01`)
-  const [obs, setObs] = useState('')
+  const [valor, setValor] = useState(orig ? valorParaCampo(orig.valor) : '')
+  const [data, setData] = useState(orig?.data ?? (mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-01`))
+  const [obs, setObs] = useState(orig && orig.descricao !== estado.tiposEntrada.find((t) => t.id === orig.tipoId)?.nome ? orig.descricao : '')
   const [erro, setErro] = useState('')
   const valorRef = useRef<HTMLInputElement>(null)
   const tipo = estado.tiposEntrada.find((t) => t.id === tipoId)
 
   // Valor previsto do tipo já vem preenchido.
   useEffect(() => {
+    // Ao editar, mantém o que já estava preenchido na primeira abertura.
+    if (orig && primeiraVez.current) { primeiraVez.current = false; valorRef.current?.focus(); return }
     setValor(tipo?.valorPrevisto ? valorParaCampo(tipo.valorPrevisto) : '')
     if (tipo?.dia && /^\d{4}-\d{2}/.test(data)) setData(`${data.slice(0, 7)}-${String(Math.min(tipo.dia, 28)).padStart(2, '0')}`)
     valorRef.current?.focus()
@@ -38,14 +42,16 @@ export function NovaEntrada({ onFechar, tipoInicial }: { onFechar: () => void; t
     atualizar((s) => ({
       ...s,
       tiposEntrada: tipoId === NOVO ? [...s.tiposEntrada, { id: idTipo, nome, fixa: false }] : s.tiposEntrada,
-      rendas: [...s.rendas, { id: uid(), data, valor: v, descricao: obs.trim() || nome, tipoId: idTipo }],
+      rendas: orig
+        ? s.rendas.map((r) => (r.id === orig.id ? { ...r, data, valor: v, descricao: obs.trim() || nome, tipoId: idTipo } : r))
+        : [...s.rendas, { id: uid(), data, valor: v, descricao: obs.trim() || nome, tipoId: idTipo }],
     }))
-    toast(`${nome}: ${fmt(v)} recebido`)
+    toast(orig ? 'Entrada atualizada' : `${nome}: ${fmt(v)} recebido`)
     onFechar()
   }
 
   return (
-    <Janela titulo="Nova entrada" onFechar={onFechar}>
+    <Janela titulo={orig ? 'Editar entrada' : 'Nova entrada'} onFechar={onFechar}>
       <form onSubmit={salvar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="campo">
           <span className="label">Tipo de entrada</span>
@@ -65,7 +71,7 @@ export function NovaEntrada({ onFechar, tipoInicial }: { onFechar: () => void; t
           <input id="e-obs" className="input" placeholder="Ex.: salário de dezembro" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
         {tipo?.fixa && <div className="nota">{tipo.nome} é uma entrada fixa: todo mês ela aparece como prevista até você confirmar o recebimento.</div>}
         {erro && <div className="erro" role="alert">{erro}</div>}
-        <button type="submit" className="btn red">Salvar entrada</button>
+        <button type="submit" className="btn red">{orig ? 'Salvar alterações' : 'Salvar entrada'}</button>
       </form>
     </Janela>
   )

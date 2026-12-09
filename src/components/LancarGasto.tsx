@@ -1,22 +1,28 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useStore, valorParcela } from '../store'
 import { GRUPOS, type Pagamento } from '../types'
-import { comprimirFoto, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, uid } from '../util'
-import { Icone, Janela, toast } from './ui'
+import { comprimirFoto, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
+import { Icone, Janela, VerFoto, toast } from './ui'
+import { lerNota } from '../ocr'
 
 // Atalhos de categoria mais usados; o resto fica no seletor.
 const ATALHOS = ['supermercado', 'comer-fora', 'academia', 'gasolina', 'mac']
 
-/** Janela "Novo gasto". */
-export function LancarGasto({ onFechar }: { onFechar: () => void }) {
-  const { estado, atualizar, mes, salvarFoto, rascunho, setRascunho } = useStore()
-  const [valor, setValor] = useState('')
-  const [data, setData] = useState(() => (mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-01`))
-  const [descricao, setDescricao] = useState('')
-  const [categoriaId, setCategoriaId] = useState(estado.categorias.find((c) => c.id === 'supermercado')?.id ?? estado.categorias[0]?.id ?? '')
-  const [pag, setPag] = useState<string>('pix') // 'pix' | 'debito' | 'dinheiro' | 'cartao:<id>'
-  const [parcelas, setParcelas] = useState(1)
+/** Janela "Novo gasto" (ou "Editar gasto", quando recebe o id de um lançamento). */
+export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; editarId?: string }) {
+  const { estado, atualizar, mes, salvarFoto, apagarFoto, rascunho, setRascunho } = useStore()
+  const orig = editarId ? estado.lancamentos.find((l) => l.id === editarId) : undefined
+  const [valor, setValor] = useState(orig ? valorParaCampo(orig.valor) : '')
+  const [data, setData] = useState(() => orig?.data ?? (mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-01`))
+  const [descricao, setDescricao] = useState(orig?.descricao ?? '')
+  const [categoriaId, setCategoriaId] = useState(orig?.categoriaId ?? estado.categorias.find((c) => c.id === 'supermercado')?.id ?? estado.categorias[0]?.id ?? '')
+  const [pag, setPag] = useState<string>(orig ? (orig.pagamento === 'cartao' ? `cartao:${orig.cartaoId}` : orig.pagamento) : 'pix') // 'pix' | 'debito' | 'dinheiro' | 'cartao:<id>'
+  const [parcelas, setParcelas] = useState(orig?.parcelas ?? 1)
   const [foto, setFoto] = useState<File | null>(null)
+  const [fotoAtual, setFotoAtual] = useState(orig?.fotoId)
+  const [verFoto, setVerFoto] = useState(false)
+  const [leitura, setLeitura] = useState<{ estado: 'lendo' | 'ok' | 'falhou'; progresso: number; msg?: string } | null>(null)
+  const tocado = useRef({ valor: !!orig, descricao: !!orig, data: !!orig, categoria: !!orig })
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const arquivo = useRef<HTMLInputElement>(null)
@@ -26,7 +32,7 @@ export function LancarGasto({ onFechar }: { onFechar: () => void }) {
   // Vindo de "Comprei" na tela de planos.
   useEffect(() => {
     if (!rascunho) return
-    if (rascunho.valor) setValor(rascunho.valor)
+    if (rascunho.valor) { setValor(rascunho.valor); tocado.current.valor = true }
     if (rascunho.descricao) setDescricao(rascunho.descricao)
     if (rascunho.categoriaId) setCategoriaId(rascunho.categoriaId)
     setRascunho(null)
@@ -43,6 +49,27 @@ export function LancarGasto({ onFechar }: { onFechar: () => void }) {
   const v = parseValor(valor)
   const primeiraFatura = cartao ? mesFatura(/^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeISO(), cartao.diaFechamento) : ''
 
+  /** Lê a foto e preenche só os campos que você ainda não mexeu. */
+  async function lerFoto(f: File) {
+    setLeitura({ estado: 'lendo', progresso: 0 })
+    try {
+      const img = await comprimirFoto(f, 2000, 0.92)
+      const r = await lerNota(img, (p) => setLeitura({ estado: 'lendo', progresso: p }))
+      const achou: string[] = []
+      if (r.valor && !tocado.current.valor) { setValor(valorParaCampo(r.valor)); achou.push(fmt(r.valor)) }
+      if (r.local && !tocado.current.descricao) { setDescricao(r.local); achou.push(r.local) }
+      if (r.data && !tocado.current.data) { setData(r.data); achou.push(r.data.split('-').reverse().join('/')) }
+      const cat = r.categoriaId && estado.categorias.find((c) => c.id === r.categoriaId)
+      if (cat && !tocado.current.categoria) { setCategoriaId(cat.id); achou.push(cat.nome) }
+      setLeitura(achou.length
+        ? { estado: 'ok', progresso: 1, msg: `Lido da nota: ${achou.join(' · ')}. Confira antes de salvar.` }
+        : { estado: 'falhou', progresso: 1, msg: 'Não consegui ler os dados desta foto. A foto fica anexada; preencha os campos à mão.' })
+    } catch (err) {
+      console.error('Leitura da nota falhou', err)
+      setLeitura({ estado: 'falhou', progresso: 1, msg: 'Não consegui ler a nota agora. A foto fica anexada; preencha os campos à mão.' })
+    }
+  }
+
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
     if (!(v > 0)) { setErro('Digite um valor maior que zero, por exemplo 200,00.'); valorRef.current?.focus(); return }
@@ -51,14 +78,13 @@ export function LancarGasto({ onFechar }: { onFechar: () => void }) {
     setErro('')
     setSalvando(true)
     try {
-      let fotoId: string | undefined
+      let fotoId = fotoAtual
       if (foto) { fotoId = uid(); await salvarFoto(fotoId, await comprimirFoto(foto)) }
+      if (orig?.fotoId && orig.fotoId !== fotoId) apagarFoto(orig.fotoId)
       const pagamento: Pagamento = cartaoId ? 'cartao' : (pag as Pagamento)
-      atualizar((s) => ({
-        ...s,
-        lancamentos: [...s.lancamentos, { id: uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId }],
-      }))
-      toast(cartaoId && parcelas > 1 ? `Compra de ${fmt(v)} em ${parcelas}x salva` : `Gasto de ${fmt(v)} salvo`)
+      const novo = { ...(orig ?? {}), id: orig?.id ?? uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId }
+      atualizar((s) => ({ ...s, lancamentos: orig ? s.lancamentos.map((l) => (l.id === orig.id ? novo : l)) : [...s.lancamentos, novo] }))
+      toast(orig ? 'Gasto atualizado' : cartaoId && parcelas > 1 ? `Compra de ${fmt(v)} em ${parcelas}x salva` : `Gasto de ${fmt(v)} salvo`)
       onFechar()
     } catch (err) {
       setErro(err instanceof Error ? err.message : 'Não consegui salvar a foto.')
@@ -67,22 +93,22 @@ export function LancarGasto({ onFechar }: { onFechar: () => void }) {
   }
 
   return (
-    <Janela titulo="Novo gasto" onFechar={onFechar}>
+    <Janela titulo={orig ? 'Editar gasto' : 'Novo gasto'} onFechar={onFechar}>
       <form onSubmit={salvar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <div className="grid2">
           <div className="campo"><label className="label" htmlFor="g-valor">Valor total (R$)</label>
-            <input id="g-valor" ref={valorRef} className="input grande" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
+            <input id="g-valor" ref={valorRef} className="input grande" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => { tocado.current.valor = true; setValor(e.target.value) }} /></div>
           <div className="campo"><label className="label" htmlFor="g-data">Data da compra</label>
-            <input id="g-data" type="date" className="input" value={data} onChange={(e) => setData(e.target.value)} /></div>
+            <input id="g-data" type="date" className="input" value={data} onChange={(e) => { tocado.current.data = true; setData(e.target.value) }} /></div>
         </div>
         <div className="campo"><label className="label" htmlFor="g-desc">Onde / o quê</label>
-          <input id="g-desc" className="input" placeholder="Ex.: Mercado" value={descricao} onChange={(e) => setDescricao(e.target.value)} /></div>
+          <input id="g-desc" className="input" placeholder="Ex.: Mercado" value={descricao} onChange={(e) => { tocado.current.descricao = true; setDescricao(e.target.value) }} /></div>
         <div className="campo">
           <label className="label" htmlFor="g-cat">Categoria</label>
           <div className="pills">
-            {atalhos.map((c) => <button type="button" key={c.id} className={`pill${categoriaId === c.id ? ' on' : ''}`} onClick={() => setCategoriaId(c.id)}>{c.nome}</button>)}
+            {atalhos.map((c) => <button type="button" key={c.id} className={`pill${categoriaId === c.id ? ' on' : ''}`} onClick={() => { tocado.current.categoria = true; setCategoriaId(c.id) }}>{c.nome}</button>)}
           </div>
-          <select id="g-cat" className="input" value={categoriaId} onChange={(e) => setCategoriaId(e.target.value)}>
+          <select id="g-cat" className="input" value={categoriaId} onChange={(e) => { tocado.current.categoria = true; setCategoriaId(e.target.value) }}>
             {GRUPOS.map((g) => (
               <optgroup key={g} label={g}>
                 {estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
@@ -111,13 +137,33 @@ export function LancarGasto({ onFechar }: { onFechar: () => void }) {
             </div>
           </div>
         )}
-        <input ref={arquivo} id="g-foto" type="file" accept="image/*" capture="environment" className="sr" onChange={(e) => setFoto(e.target.files?.[0] ?? null)} />
-        <button type="button" className="btn foto" onClick={() => arquivo.current?.click()}>
-          <Icone n="cam" /> {foto ? `Foto anexada: ${foto.name}` : 'Anexar foto da nota'}
-        </button>
+        <input ref={arquivo} id="g-foto" type="file" accept="image/*" capture="environment" className="sr" onChange={(e) => { const f = e.target.files?.[0] ?? null; setFoto(f); if (f) lerFoto(f) }} />
+        {fotoAtual && !foto ? (
+          <div className="linha foto-atual">
+            <span className="sub"><Icone n="receipt" s={16} cor="var(--yel)" /> Nota anexada</span>
+            <span style={{ display: 'flex', gap: 8 }}>
+              <button type="button" className="btn peq" onClick={() => setVerFoto(true)}>Ver</button>
+              <button type="button" className="btn peq" onClick={() => arquivo.current?.click()}>Trocar</button>
+              <button type="button" className="btn peq" onClick={() => setFotoAtual(undefined)}>Remover</button>
+            </span>
+          </div>
+        ) : (
+          <button type="button" className="btn foto" onClick={() => arquivo.current?.click()}>
+            <Icone n="cam" /> {foto ? `Foto anexada: ${foto.name}` : 'Fotografar ou anexar a nota (preenche sozinho)'}
+          </button>
+        )}
+        {leitura && (
+          <div className={`leitura ${leitura.estado}`} role="status">
+            <Icone n="leitura" s={18} />
+            {leitura.estado === 'lendo'
+              ? <span>Lendo a nota… {Math.round(leitura.progresso * 100)}%<span className="leitura-barra"><span style={{ width: `${Math.max(4, leitura.progresso * 100)}%` }} /></span></span>
+              : <span>{leitura.msg}</span>}
+          </div>
+        )}
         {erro && <div className="erro" role="alert">{erro}</div>}
-        <button type="submit" className="btn red" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar gasto'}</button>
+        <button type="submit" className="btn red" disabled={salvando || leitura?.estado === 'lendo'}>{salvando ? 'Salvando…' : orig ? 'Salvar alterações' : 'Salvar gasto'}</button>
       </form>
+      {verFoto && fotoAtual && <VerFoto fotoId={fotoAtual} onFechar={() => setVerFoto(false)} />}
     </Janela>
   )
 }
