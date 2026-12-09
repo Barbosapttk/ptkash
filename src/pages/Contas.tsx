@@ -1,0 +1,127 @@
+import { useState } from 'react'
+import { faturaDoMes, soma, useStore } from '../store'
+import { GRUPOS, type Conta } from '../types'
+import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
+import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
+
+export function Contas() {
+  const { estado, mes, atualizar } = useStore()
+  const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c]))
+
+  const linhas = estado.contas.map((c) => {
+    const lanc = c.tipo === 'despesa' ? estado.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes) : undefined
+    const pago = c.tipo === 'fatura' ? c.faturasPagas.includes(mes) : !!lanc
+    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : lanc?.valor ?? c.valor
+    return { c, lanc, pago, valor }
+  }).sort((a, b) => (a.c.diaVencimento ?? 99) - (b.c.diaVencimento ?? 99))
+  const previsto = soma(linhas.map((x) => ({ valor: x.valor })))
+  const pagoTotal = soma(linhas.filter((x) => x.pago).map((x) => ({ valor: x.valor })))
+
+  async function alternar(c: Conta, pago: boolean, lancId?: string) {
+    if (c.tipo === 'fatura') {
+      atualizar((s) => ({ ...s, contas: s.contas.map((x) => x.id === c.id ? { ...x, faturasPagas: pago ? x.faturasPagas.filter((m) => m !== mes) : [...x.faturasPagas, mes] } : x) }))
+      return
+    }
+    if (pago) {
+      if (!(await confirmar(`Desmarcar "${c.nome}"? O gasto lançado quando você marcou como paga também será apagado.`))) return
+      atualizar((s) => ({ ...s, lancamentos: s.lancamentos.filter((l) => l.id !== lancId) }))
+      return
+    }
+    const dia = c.diaVencimento ? String(Math.min(c.diaVencimento, 28)).padStart(2, '0') : null
+    const data = mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-${dia ?? '01'}`
+    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: c.valor, descricao: c.nome, categoriaId: c.categoriaId ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
+    toast(`${c.nome} paga · ${fmt(c.valor)} lançado nas despesas`)
+  }
+  function editar(id: string, campo: 'diaVencimento' | 'valor', texto: string) {
+    let v: number | undefined
+    if (campo === 'diaVencimento') {
+      if (texto === '') v = undefined
+      else { const n = Number(texto); if (!(n >= 1 && n <= 31)) return; v = Math.floor(n) }
+    } else {
+      v = parseValor(texto); if (!(v! >= 0)) return
+    }
+    atualizar((s) => ({ ...s, contas: s.contas.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
+  }
+  async function apagar(c: Conta) {
+    if (!(await confirmar(`Remover a conta fixa "${c.nome}"? Os gastos já lançados continuam.`))) return
+    atualizar((s) => ({ ...s, contas: s.contas.filter((x) => x.id !== c.id) }))
+  }
+
+  // Nova conta fixa
+  const [nNome, setNNome] = useState('')
+  const [nValor, setNValor] = useState('')
+  const [nDia, setNDia] = useState('')
+  const [nCat, setNCat] = useState('diversos')
+  const [nErro, setNErro] = useState('')
+  function nova(e: React.FormEvent) {
+    e.preventDefault()
+    const v = parseValor(nValor), d = nDia === '' ? undefined : Number(nDia)
+    if (!nNome.trim() || !(v > 0)) { setNErro('Preencha o nome e um valor maior que zero.'); return }
+    if (d !== undefined && !(d >= 1 && d <= 31)) { setNErro('O dia de vencimento vai de 1 a 31.'); return }
+    setNErro('')
+    atualizar((s) => ({ ...s, contas: [...s.contas, { id: uid(), nome: nNome.trim(), valor: v, diaVencimento: d, tipo: 'despesa', categoriaId: nCat, faturasPagas: [] }] }))
+    setNNome(''); setNValor(''); setNDia('')
+    toast('Conta fixa adicionada')
+  }
+
+  return (
+    <>
+      <Topo sub="Contas a pagar" />
+      <div className="kpis">
+        <Kpi label="Previsto no mês" valor={fmt(previsto)} nota={`${linhas.length} contas fixas`} />
+        <Kpi label="Já pago" valor={fmt(pagoTotal)} cor="var(--txt)" nota={`${linhas.filter((x) => x.pago).length} de ${linhas.length} pagas`} />
+        <Kpi label="Falta pagar" valor={fmt(Math.round((previsto - pagoTotal) * 100) / 100)} cor="var(--red-txt)" nota="Contas comuns entram nas despesas ao marcar como paga" />
+      </div>
+      <div className="nota" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <Icone n="bell" cor="var(--yel)" />
+        <span>Preencha o dia de vencimento de cada conta. Quando o Google Agenda for conectado (etapa 4), elas viram lembretes automáticos.</span>
+      </div>
+      <section className="card" style={{ padding: '8px 20px 12px' }}>
+        <div className="tabela-wrap">
+          <table style={{ minWidth: 760 }}>
+            <thead><tr><th>Conta</th><th>Categoria</th><th>Dia do vencimento</th><th className="direita">Valor</th><th className="direita">Status</th><th><span className="sr">Ações</span></th></tr></thead>
+            <tbody>
+              {linhas.map(({ c, lanc, pago, valor }) => (
+                <tr key={c.id}>
+                  <td className="forte">{c.nome}</td>
+                  <td className="muted">{c.tipo === 'fatura' ? 'Soma das compras do cartão' : cats[c.categoriaId!]?.nome}</td>
+                  <td>
+                    <label className="sr" htmlFor={`d-${c.id}`}>Dia de vencimento de {c.nome}</label>
+                    <input id={`d-${c.id}`} type="number" min={1} max={31} className="input mini" style={{ textAlign: 'left', width: 90, borderColor: c.diaVencimento ? undefined : 'var(--yel)' }} placeholder="definir"
+                      defaultValue={c.diaVencimento ?? ''} onBlur={(e) => editar(c.id, 'diaVencimento', e.target.value)} />
+                  </td>
+                  <td className="direita">
+                    {c.tipo === 'fatura' || pago ? <span className="forte">{fmt(valor)}</span> : (
+                      <><label className="sr" htmlFor={`v-${c.id}`}>Valor de {c.nome}</label>
+                        <input id={`v-${c.id}`} key={`${c.id}-${c.valor}`} className="input mini" inputMode="decimal" defaultValue={valorParaCampo(c.valor)} onBlur={(e) => editar(c.id, 'valor', e.target.value)} /></>
+                    )}
+                  </td>
+                  <td className="direita">
+                    <button className={`btn peq${pago ? ' claro' : ''}`} onClick={() => alternar(c, pago, lanc?.id)} aria-label={pago ? `Desmarcar ${c.nome}` : `Marcar ${c.nome} como paga`}>
+                      <Icone n="check" s={14} w={2.6} /> {pago ? 'Paga' : 'Marcar como paga'}
+                    </button>
+                  </td>
+                  <td className="direita">{c.tipo === 'despesa' && <button className="icone-btn" style={{ width: 34, height: 34 }} aria-label={`Remover ${c.nome}`} onClick={() => apagar(c)}><Icone n="lixo" s={16} /></button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <form className="card" onSubmit={nova} aria-label="Nova conta fixa" style={{ maxWidth: 760 }}>
+        <h2>Nova conta fixa</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
+          <div className="campo"><label className="label" htmlFor="n-nome">Nome</label><input id="n-nome" className="input" placeholder="Ex.: Telefone" value={nNome} onChange={(e) => setNNome(e.target.value)} /></div>
+          <div className="campo"><label className="label" htmlFor="n-valor">Valor (R$)</label><input id="n-valor" className="input" inputMode="decimal" placeholder="0,00" value={nValor} onChange={(e) => setNValor(e.target.value)} /></div>
+          <div className="campo"><label className="label" htmlFor="n-dia">Dia do vencimento</label><input id="n-dia" type="number" min={1} max={31} className="input" placeholder="—" value={nDia} onChange={(e) => setNDia(e.target.value)} /></div>
+          <div className="campo"><label className="label" htmlFor="n-cat">Categoria</label>
+            <select id="n-cat" className="input" value={nCat} onChange={(e) => setNCat(e.target.value)}>
+              {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
+            </select></div>
+        </div>
+        {nErro && <div className="erro" role="alert">{nErro}</div>}
+        <button className="btn claro" type="submit" style={{ alignSelf: 'flex-start' }}>Adicionar conta</button>
+      </form>
+    </>
+  )
+}

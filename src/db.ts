@@ -1,0 +1,85 @@
+import { createClient } from '@supabase/supabase-js'
+import type { Estado } from './types'
+
+// A chave "publishable" é pública por natureza: quem protege os dados são as regras (RLS) do banco.
+const SUPA_URL = import.meta.env?.VITE_SUPABASE_URL ?? 'https://twmcsppxjlbnynebauoh.supabase.co'
+const SUPA_CHAVE = import.meta.env?.VITE_SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_eGcqvaXiiABarD0HvIm2yg_RIbOXVL6'
+export const supabase = createClient(SUPA_URL, SUPA_CHAVE)
+
+type Linha = Record<string, unknown>
+const n = (v: unknown) => (v === null || v === undefined ? undefined : Number(v))
+
+// ---------- Estado <-> linhas das tabelas ----------
+// Cada coleção vira um mapa chave -> linha, para comparar antes/depois e mandar só o que mudou.
+export const TABELAS = ['categorias', 'cartoes', 'contas', 'lancamentos', 'rendas', 'orcamentos', 'desejos', 'planos'] as const
+export type Tabela = (typeof TABELAS)[number]
+
+export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, Linha>> {
+  const m = <T,>(xs: T[], chave: (x: T) => string, linha: (x: T) => Linha) =>
+    new Map(xs.map((x) => [chave(x), { user_id: uid, ...linha(x) }]))
+  const orc = Object.entries(e.orcamentos).flatMap(([mes, cats]) => Object.entries(cats).map(([categoria_id, valor]) => ({ mes, categoria_id, valor })))
+  return {
+    categorias: m(e.categorias, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, grupo: c.grupo })),
+    cartoes: m(e.cartoes, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, cor: c.cor, dia_fechamento: c.diaFechamento ?? null, dia_vencimento: c.diaVencimento ?? null })),
+    contas: m(e.contas, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, valor: c.valor, dia_vencimento: c.diaVencimento ?? null, tipo: c.tipo, categoria_id: c.categoriaId ?? null, cartao_id: c.cartaoId ?? null, faturas_pagas: c.faturasPagas })),
+    lancamentos: m(e.lancamentos, (l) => l.id, (l) => ({ id: l.id, data: l.data, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId, pagamento: l.pagamento, cartao_id: l.cartaoId ?? null, foto_id: l.fotoId ?? null, conta_id: l.contaId ?? null })),
+    rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor })),
+    orcamentos: m(orc, (o) => `${o.mes}|${o.categoria_id}`, (o) => o),
+    desejos: m(e.desejos, (d) => d.id, (d) => ({ id: d.id, nome: d.nome, preco: d.preco, guardado: d.guardado, prioridade: d.prioridade, comprado: d.comprado })),
+    planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, data: p.data ?? null, custo: p.custo ?? null, feito: p.feito })),
+  }
+}
+
+export async function carregar(): Promise<Estado> {
+  const res = await Promise.all(TABELAS.map((t) => supabase.from(t).select('*')))
+  const erro = res.find((r) => r.error)?.error
+  if (erro) throw new Error(erro.message)
+  const [cat, car, con, lan, ren, orc, des, pla] = res.map((r) => (r.data ?? []) as Linha[])
+  const orcamentos: Estado['orcamentos'] = {}
+  for (const o of orc) (orcamentos[o.mes as string] ??= {})[o.categoria_id as string] = Number(o.valor)
+  return {
+    versao: 1,
+    categorias: cat.map((c) => ({ id: c.id as string, nome: c.nome as string, grupo: c.grupo as Estado['categorias'][0]['grupo'] })),
+    cartoes: car.map((c) => ({ id: c.id as string, nome: c.nome as string, cor: c.cor as string, diaFechamento: n(c.dia_fechamento), diaVencimento: n(c.dia_vencimento) })),
+    contas: con.map((c) => ({ id: c.id as string, nome: c.nome as string, valor: Number(c.valor), diaVencimento: n(c.dia_vencimento), tipo: c.tipo as 'despesa' | 'fatura', categoriaId: (c.categoria_id as string) ?? undefined, cartaoId: (c.cartao_id as string) ?? undefined, faturasPagas: (c.faturas_pagas as string[]) ?? [] })),
+    lancamentos: lan.map((l) => ({ id: l.id as string, data: l.data as string, valor: Number(l.valor), descricao: l.descricao as string, categoriaId: l.categoria_id as string, pagamento: l.pagamento as Estado['lancamentos'][0]['pagamento'], cartaoId: (l.cartao_id as string) ?? undefined, fotoId: (l.foto_id as string) ?? undefined, contaId: (l.conta_id as string) ?? undefined })),
+    rendas: ren.map((r) => ({ id: r.id as string, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor) })),
+    orcamentos,
+    desejos: des.map((d) => ({ id: d.id as string, nome: d.nome as string, preco: Number(d.preco), guardado: Number(d.guardado), prioridade: d.prioridade as 'alta' | 'media' | 'baixa', comprado: !!d.comprado })),
+    planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, data: (p.data as string) ?? undefined, custo: n(p.custo), feito: !!p.feito })),
+  }
+}
+
+/** Manda ao banco só as diferenças entre dois estados. */
+export async function sincronizar(antes: Estado, depois: Estado, uid: string) {
+  const a = paraLinhas(antes, uid), d = paraLinhas(depois, uid)
+  for (const t of TABELAS) {
+    const mudou = [...d[t].entries()].filter(([k, v]) => JSON.stringify(a[t].get(k)) !== JSON.stringify(v)).map(([, v]) => v)
+    const saiu = [...a[t].keys()].filter((k) => !d[t].has(k))
+    const conflito = t === 'orcamentos' ? 'user_id,mes,categoria_id' : 'user_id,id'
+    for (let i = 0; i < mudou.length; i += 500) {
+      const { error } = await supabase.from(t).upsert(mudou.slice(i, i + 500), { onConflict: conflito })
+      if (error) throw new Error(`${t}: ${error.message}`)
+    }
+    if (saiu.length) {
+      const q = t === 'orcamentos'
+        ? supabase.from(t).delete().or(saiu.map((k) => { const [mes, c] = k.split('|'); return `and(mes.eq.${mes},categoria_id.eq.${c})` }).join(','))
+        : supabase.from(t).delete().in('id', saiu)
+      const { error } = await q
+      if (error) throw new Error(`${t}: ${error.message}`)
+    }
+  }
+}
+
+// ---------- Fotos das notas (bucket privado "notas", pasta do usuário) ----------
+export async function enviarFoto(uid: string, id: string, b: Blob) {
+  const { error } = await supabase.storage.from('notas').upload(`${uid}/${id}.jpg`, b, { contentType: 'image/jpeg', upsert: true })
+  if (error) throw new Error(`Não consegui enviar a foto: ${error.message}`)
+}
+export async function baixarFoto(uid: string, id: string) {
+  const { data, error } = await supabase.storage.from('notas').download(`${uid}/${id}.jpg`)
+  return error ? undefined : data
+}
+export async function removerFoto(uid: string, id: string) {
+  await supabase.storage.from('notas').remove([`${uid}/${id}.jpg`])
+}
