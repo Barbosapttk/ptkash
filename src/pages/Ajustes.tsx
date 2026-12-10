@@ -309,8 +309,8 @@ function Dados() {
       </section>
       <section className="card">
         <h2>Dados de teste</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Volta tudo para os números da planilha de novembro/2026, apagando o que foi lançado nos testes (inclusive categorias, cartões e planos alterados).</p>
-        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar tudo e voltar aos dados de novembro?')) { restaurarTeste(); toast('Dados de teste restaurados') } }}>Restaurar dados de novembro</button>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Insere 3 meses de teste: novembro/2026 (planilha) e dezembro/2026 e janeiro/2027 (simulados, com altos e baixos). Apaga o que foi lançado e configurado antes.</p>
+        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar tudo e inserir os dados de teste (novembro, dezembro e janeiro)?')) { restaurarTeste(); toast('Dados de teste inseridos') } }}>Inserir dados de teste</button>
       </section>
       <section className="card">
         <h2>Começar para valer</h2>

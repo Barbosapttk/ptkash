@@ -14,6 +14,7 @@ import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
 import icone from './assets/icone.png'
+import { avisarPronto } from './components/JanelaUnica'
 
 const MENU: [Pagina, NomeIcone, string][] = [
   ['inicio', 'home', 'Visão geral'],
@@ -27,6 +28,7 @@ const MENU: [Pagina, NomeIcone, string][] = [
 
 export default function App() {
   const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado } = useStore()
+  useEffect(() => { if (pronto || erroCarga) avisarPronto() }, [pronto, erroCarga])
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
 

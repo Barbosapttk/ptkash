@@ -312,3 +312,20 @@ td.direita.forte, td.direita .forte { white-space: nowrap; }
 .google-status { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; margin: 6px 0 10px; }
 .google-status > div:first-child { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; }
 .google-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* Título do mês com largura fixa (cabe "Novembro 2027"): a seta da direita não muda de lugar */
+.mesnav-titulo { padding: 0 6px; width: 8em; flex: none; font-size: 28px; }
+.mesnav-titulo .sub { font-size: 13px; }
+.mesnav-titulo h1 { white-space: nowrap; }
+
+/* Tela de abertura */
+.abertura { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; background: #0c0c0f; transition: opacity 0.35s ease; }
+.abertura.saindo { opacity: 0; pointer-events: none; }
+.abertura img { width: min(340px, 60vw); height: auto; animation: abertura-entra 0.7s ease-out both; }
+@keyframes abertura-entra { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .abertura img { animation: none; } .abertura { transition: none; } }
+
+/* Aviso de janela duplicada */
+.outra-janela { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.outra-janela .card { width: 100%; max-width: 460px; text-align: center; align-items: center; gap: 14px; }
+.outra-janela img { width: 180px; height: auto; }

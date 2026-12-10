@@ -41,7 +41,7 @@ export function Topo({ sub, children }: { sub: string; children?: ReactNode }) {
     <header className="topo">
       <div className="mesnav">
         <button className="icone-btn" aria-label="Mês anterior" onClick={() => setMes(somaMes(mes, -1))}><Icone n="left" s={18} /></button>
-        <div style={{ padding: '0 6px', minWidth: 190 }}>
+        <div className="mesnav-titulo">
           <div className="sub">{sub}</div>
           <h1>{nomeMes(mes)}</h1>
         </div>

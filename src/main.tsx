@@ -8,6 +8,7 @@ import { StoreProvider } from './store'
 import { GoogleProvider } from './components/GoogleAgenda'
 import { supabase } from './db'
 import { Entrar } from './components/Entrar'
+import { Abertura, JanelaUnica } from './components/JanelaUnica'
 
 // Sem login o PTKash funciona no modo local (dados neste computador).
 // O login (dados na nuvem) fica disponível em Ajustes, para uma etapa futura.
@@ -19,7 +20,7 @@ function Raiz() {
     const { data } = supabase.auth.onAuthStateChange((_ev, s) => { setSession(s); if (s) setLogin(false) })
     return () => data.subscription.unsubscribe()
   }, [])
-  if (session === undefined) return <p className="muted" style={{ padding: 32 }}>Carregando…</p>
+  if (session === undefined) return null
   if (!session && login) return <Entrar onVoltar={() => setLogin(false)} />
   return (
     <StoreProvider key={session?.user.id ?? 'local'} session={session} abrirLogin={() => setLogin(true)}>
@@ -30,6 +31,7 @@ function Raiz() {
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <Raiz />
+    <Abertura />
+    <JanelaUnica><Raiz /></JanelaUnica>
   </StrictMode>,
 )
