@@ -133,6 +133,11 @@ export function eventosDoEstado(e: Estado, hoje = hojeISO()): EventoPTKash[] {
     if (!k.diaVencimento) continue
     ev.push(diaInteiro(`fatura:${k.id}`, `Vence a fatura do ${k.nome}`, proximo(k.diaVencimento), [VESPERA_9H], { recurrence: mensal(k.diaVencimento), colorId: '11' }))
   }
+  // Dia de planejar o ciclo (dia do salário), 9h
+  if (e.diaCiclo) {
+    const ev1 = horario('ciclo', 'Planejar o ciclo no PTKash', proximo(e.diaCiclo), '09:00', 30, [0])
+    ev.push({ ...ev1, recurrence: mensal(e.diaCiclo), colorId: '5' })
+  }
   // A fazer (só o que não foi feito)
   for (const p of e.planos) {
     if (p.feito) continue

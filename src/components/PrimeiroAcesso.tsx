@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import logo from '../assets/logo.webp'
 import { useStore } from '../store'
+import { CampoDiaCiclo } from './CampoDiaCiclo'
 import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
@@ -100,7 +101,7 @@ function PassoEntradas() {
   return (
     <div className="pa-texto">
       <h2>De onde vem o seu dinheiro?</h2>
-      <p className="muted">Cadastre os tipos de entrada que você recebe. Marque como <strong>fixa</strong> a que cai todo mês, como o salário: ela vai aparecer como "prevista" até você confirmar que recebeu.</p>
+      <p className="muted">Cadastre os tipos de entrada que você recebe. Marque como <strong>fixa</strong> a que você espera todo mês (salário, vendas…) e coloque o valor previsto: ele aparece como "previsto" e você vai lançando o que realmente receber, mesmo que aos poucos.</p>
       {sugestoes.length > 0 && <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{sugestoes.map((t) => <button type="button" key={t.id} className="pill" onClick={() => adicionar(t.nome, t.fixa, t.id)}>+ {t.nome}</button>)}</div>}
       <div className="pa-tabela">
         {estado.tiposEntrada.length === 0 && <p className="vazio">Nenhuma entrada ainda. Use as sugestões ou escreva abaixo.</p>}
@@ -121,6 +122,7 @@ function PassoEntradas() {
         <input className="input" placeholder="Outra entrada (ex.: Freela)" aria-label="Nova entrada" value={nome} onChange={(e) => setNome(e.target.value)} />
         <button className="btn" type="submit">Adicionar</button>
       </form>
+      <div className="pa-ciclo"><CampoDiaCiclo /></div>
     </div>
   )
 }

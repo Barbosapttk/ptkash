@@ -329,3 +329,42 @@ td.direita.forte, td.direita .forte { white-space: nowrap; }
 .outra-janela { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
 .outra-janela .card { width: 100%; max-width: 460px; text-align: center; align-items: center; gap: 14px; }
 .outra-janela img { width: 180px; height: auto; }
+.previsao { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.previsao:last-of-type { border-bottom: 0; }
+.previsao-topo { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.previsao-topo > div { min-width: 0; }
+
+/* Pendências */
+.pend-lista { display: flex; flex-direction: column; gap: 4px; }
+.pend { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.pend:last-child { border-bottom: 0; }
+.pend-topo { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.pend-topo > div { min-width: 0; }
+.pend-valor { text-align: right; }
+.pend-acoes { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.pend-hist summary { cursor: pointer; color: var(--mut); font-size: 13px; }
+.pend-hist ul { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.pend-hist li { display: flex; gap: 16px; justify-content: space-between; font-size: 13px; min-width: 180px; }
+.pend-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 14px; }
+.pend-form .largo { grid-column: 1 / -1; }
+details.card > summary { cursor: pointer; }
+
+/* Planejamento do ciclo */
+.card.planejar { flex-direction: row; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; border-color: rgba(245, 197, 24, 0.35); }
+.card.planejar.feito { border-color: var(--line); }
+.planejar-txt { display: flex; gap: 14px; align-items: flex-start; min-width: 0; flex: 1 1 380px; }
+.planejar-txt > div { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.planejar-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.plan-passos { justify-content: flex-start; margin: 4px 0 8px; }
+.plan-passo { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.plan-passo p { margin: 0; line-height: 1.5; }
+.plan-tabela { display: flex; flex-direction: column; }
+.plan-linha { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.plan-linha:last-child { border-bottom: 0; }
+.plan-linha > div { min-width: 0; }
+.plan-sub { margin: 8px 0 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--mut); }
+.plan-resumo { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.plan-resumo > div { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); min-width: 0; }
+.plan-resumo .forte { font-size: 24px; }
+.plan-rodape { padding: 14px 0 0; margin-top: 4px; }
+.pa-ciclo { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 4px; }

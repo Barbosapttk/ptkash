@@ -9,8 +9,8 @@ import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } 
 // Sem login, os dados ficam salvos neste computador (IndexedDB do navegador).
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
-export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'planos' | 'resumo' | 'ajustes'
-export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string }
+export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'pendencias' | 'planos' | 'resumo' | 'ajustes'
+export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
 
@@ -226,9 +226,56 @@ export function parcelamentosAtivos(e: Estado, cartaoId: string, mes: string) {
 }
 
 /** Entradas fixas previstas para o mês que ainda não foram recebidas. */
-export function entradasPrevistas(e: Estado, mes: string) {
-  const recebidas = new Set(rendasDoMes(e, mes).map((r) => r.tipoId))
-  return e.tiposEntrada.filter((t) => t.fixa && !recebidas.has(t.id))
+// ---------- Ciclo financeiro ----------
+// O ciclo começa no "dia do ciclo" (normalmente o dia do salário) e vai até a véspera do mesmo dia no mês seguinte.
+// Ele é identificado pelo mês em que começa (YYYY-MM). Com dia 1, o ciclo é igual ao mês do calendário.
+const ultimoDiaMes = (mes: string) => new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()
+const diaNoMes = (mes: string, dia: number) => `${mes}-${String(Math.min(dia, ultimoDiaMes(mes))).padStart(2, '0')}`
+export const diaCiclo = (e: Estado) => e.diaCiclo ?? 1
+export function periodoCiclo(e: Estado, ciclo: string) {
+  const inicio = diaNoMes(ciclo, diaCiclo(e))
+  const d = new Date(diaNoMes(somaMes(ciclo, 1), diaCiclo(e)) + 'T12:00:00'); d.setDate(d.getDate() - 1)
+  return { inicio, fim: d.toISOString().slice(0, 10) }
 }
+/** Ciclo em que cai uma data. */
+export function cicloDaData(e: Estado, data: string) {
+  const mes = mesDe(data)
+  return data >= diaNoMes(mes, diaCiclo(e)) ? mes : somaMes(mes, -1)
+}
+export const cicloAtual = (e: Estado) => cicloDaData(e, hojeISO())
+export const dataCurta = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`
+export function nomeCiclo(e: Estado, ciclo: string) {
+  const p = periodoCiclo(e, ciclo)
+  return `${dataCurta(p.inicio)} a ${dataCurta(p.fim)}`
+}
+
+export interface Previsao { tipoId: string; nome: string; dia?: number; previsto?: number; recebido: number; falta: number; completa: boolean }
+/** Entradas previstas do ciclo: quanto se espera de cada tipo e quanto já entrou. Previsão nunca conta como dinheiro recebido. */
+export function previsoesDoCiclo(e: Estado, ciclo: string): Previsao[] {
+  const { inicio, fim } = periodoCiclo(e, ciclo)
+  const plano = e.planejamentos[ciclo]?.entradas ?? {}
+  return e.tiposEntrada
+    .filter((t) => t.fixa || (plano[t.id] ?? 0) > 0)
+    .map((t) => {
+      const previsto = plano[t.id] ?? (t.fixa ? t.valorPrevisto : undefined)
+      const recebido = r2(e.rendas.filter((r) => r.tipoId === t.id && r.data >= inicio && r.data <= fim).reduce((s, r) => s + r.valor, 0))
+      const falta = previsto ? Math.max(0, r2(previsto - recebido)) : 0
+      return { tipoId: t.id, nome: t.nome, dia: t.dia, previsto, recebido, falta, completa: previsto ? recebido >= previsto : recebido > 0 }
+    })
+}
+
+/** Quanto já foi pago (devo) ou recebido (recebo) de uma pendência. */
+export function pagoDaPendencia(e: Estado, id: string) {
+  const p = e.pendencias.find((x) => x.id === id)
+  if (!p) return 0
+  const lista = p.tipo === 'devo' ? e.lancamentos.filter((l) => l.pendenciaId === id) : e.rendas.filter((r) => r.pendenciaId === id)
+  return r2(lista.reduce((s, x) => s + x.valor, 0))
+}
+export const saldoDaPendencia = (e: Estado, id: string) => Math.max(0, r2((e.pendencias.find((x) => x.id === id)?.valor ?? 0) - pagoDaPendencia(e, id)))
+export const pendenciasAbertas = (e: Estado, tipo: 'devo' | 'recebo') => e.pendencias.filter((p) => p.tipo === tipo && saldoDaPendencia(e, p.id) > 0)
+
+/** Valor de uma conta fixa num ciclo: o que foi planejado para o ciclo ou o valor padrão. */
+export const valorContaNoCiclo = (e: Estado, contaId: string, ciclo: string) =>
+  e.planejamentos[ciclo]?.contas?.[contaId] ?? e.contas.find((c) => c.id === contaId)?.valor ?? 0
 
 export const mesAnterior = (m: string) => somaMes(m, -1)

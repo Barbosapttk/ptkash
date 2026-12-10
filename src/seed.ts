@@ -54,7 +54,7 @@ export const CATEGORIAS: Categoria[] = [
 
 const tipo = (id: string, nome: string, fixa: boolean, valorPrevisto?: number, dia?: number): TipoEntrada => ({ id, nome, fixa, valorPrevisto, dia })
 export const TIPOS_ENTRADA: TipoEntrada[] = [
-  tipo('salario', 'Salário', true, 3987.85, 5),
+  tipo('salario', 'Salário', true, 3987.85, 10),
   tipo('comissao', 'Comissão', false),
   tipo('juros', 'Renda de juros', false),
   tipo('dividendos', 'Dividendos', false),
@@ -83,7 +83,7 @@ const valoresNov: [string, number, Partial<Lancamento>?][] = [
   ['fatura-importada', 429.22, { pagamento: 'cartao', cartaoId: 'mp', descricao: 'Fatura Mercado Pago de novembro (planilha)' }],
 ]
 const rendasNov: Renda[] = [
-  { id: 'r1', data: `${NOV}-05`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
+  { id: 'r1', data: `${NOV}-10`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
   { id: 'r2', data: `${NOV}-10`, descricao: 'Comissão', valor: 2695.01, tipoId: 'comissao' },
   { id: 'r3', data: `${NOV}-15`, descricao: 'TikTok Shop', valor: 7.47, tipoId: 'tiktok' },
   { id: 'r4', data: `${NOV}-15`, descricao: 'Dividendos', valor: 0.02, tipoId: 'dividendos' },
@@ -142,17 +142,23 @@ const simular = (mes: string, itens: Sim[], pref: string): Lancamento[] =>
   itens.map(([d, categoriaId, valor, descricao, extra], i) => ({ id: `${pref}-${i}`, data: dia(mes, d), valor, descricao, categoriaId, pagamento: 'pix', ...extra }))
 const rendasSim: Renda[] = [
   { id: 'rd1', data: `${DEZ}-01`, descricao: 'Restante do mês passado', valor: 314.78, tipoId: 'restante' },
-  { id: 'rd2', data: `${DEZ}-05`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
+  { id: 'rd2', data: `${DEZ}-10`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
   { id: 'rd3', data: `${DEZ}-10`, descricao: 'Comissão', valor: 3120.4, tipoId: 'comissao' },
   { id: 'rd4', data: `${DEZ}-15`, descricao: 'TikTok Shop', valor: 22.9, tipoId: 'tiktok' },
+  { id: 'rd4b', data: `${DEZ}-28`, descricao: 'TikTok Shop', valor: 118.4, tipoId: 'tiktok' },
   { id: 'rd5', data: `${DEZ}-15`, descricao: 'Dividendos', valor: 0.05, tipoId: 'dividendos' },
   { id: 'rd6', data: `${DEZ}-20`, descricao: '13º salário', valor: 1993.92, tipoId: 'outras' },
   { id: 'rj0', data: `${JAN}-01`, descricao: 'Restante do mês passado', valor: 937.25, tipoId: 'restante' },
-  { id: 'rj1', data: `${JAN}-05`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
+  { id: 'rj1', data: `${JAN}-10`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
   { id: 'rj2', data: `${JAN}-10`, descricao: 'Comissão', valor: 1980.75, tipoId: 'comissao' },
   { id: 'rj3', data: `${JAN}-15`, descricao: 'TikTok Shop', valor: 4.1, tipoId: 'tiktok' },
+  { id: 'rj3b', data: `${JAN}-05`, descricao: 'TikTok Shop', valor: 64.2, tipoId: 'tiktok' },
   { id: 'rj4', data: `${JAN}-15`, descricao: 'Dividendos', valor: 0.03, tipoId: 'dividendos' },
 ]
+
+/** Categoria e tipo de entrada criados quando você registra o primeiro pagamento/recebimento de uma pendência. */
+export const CAT_DIVIDAS = { id: 'pagamento-dividas', nome: 'Pagamento de dívidas', grupo: 'Obrigações' as const }
+export const TIPO_TERCEIROS: TipoEntrada = { id: 'valores-recebidos', nome: 'Valores recebidos de terceiros', fixa: false }
 
 export function estadoInicial(): Estado {
   const lancamentos: Lancamento[] = valoresNov.map(([categoriaId, valor, extra], i) => ({
@@ -160,13 +166,23 @@ export function estadoInicial(): Estado {
   }))
   lancamentos.push(...simular(DEZ, SIM_DEZ, 'sim-dez'), ...simular(JAN, SIM_JAN, 'sim-jan'))
   // Presentes de Natal parcelados em 3x no Itaú: uma parcela em dezembro, janeiro e fevereiro
+  // Pagamento de parte da dívida do cheque especial em dezembro
+  lancamentos.push({ id: 'sim-divida-dez', data: `${DEZ}-12`, valor: 300, descricao: 'Pagamento: Banco Itaú (cheque especial)', categoriaId: 'pagamento-dividas', pagamento: 'pix', pendenciaId: 'pd-itau' })
   lancamentos.push({ id: 'sim-presentes', data: `${DEZ}-18`, valor: 810, parcelas: 3, descricao: 'Presentes de Natal (3x)', categoriaId: 'diversos', pagamento: 'cartao', cartaoId: 'itau' })
   return {
     versao: 2,
-    categorias: CATEGORIAS,
+    categorias: [...CATEGORIAS, CAT_DIVIDAS],
     lancamentos,
-    tiposEntrada: TIPOS_ENTRADA,
-    rendas: [...rendasNov, ...rendasSim],
+    // TikTok Shop: previsão de R$ 300 por ciclo, recebida aos poucos
+    tiposEntrada: [...TIPOS_ENTRADA.map((t) => (t.id === 'tiktok' ? { ...t, fixa: true, valorPrevisto: 300 } : t)), TIPO_TERCEIROS],
+    rendas: [...rendasNov, ...rendasSim, { id: 'rd-ricardo', data: `${DEZ}-22`, descricao: 'Ricardo devolveu parte', valor: 100, tipoId: TIPO_TERCEIROS.id, pendenciaId: 'pr-ricardo' }],
+    diaCiclo: 10,
+    pendencias: [
+      { id: 'pd-itau', tipo: 'devo', pessoa: 'Banco Itaú', descricao: 'Cheque especial negociado', valor: 2400, criadaEm: '2026-10-15' },
+      { id: 'pd-lucas', tipo: 'devo', pessoa: 'Lucas (irmão)', descricao: 'Empréstimo para o carro', valor: 500, criadaEm: '2026-11-03', obs: 'Combinei pagar quando der' },
+      { id: 'pr-ricardo', tipo: 'recebo', pessoa: 'Ricardo', descricao: 'Ingresso do show', valor: 350, criadaEm: '2026-11-20' },
+    ],
+    planejamentos: {},
     orcamentos: {},
     cartoes: [
       { id: 'itau', nome: 'Cartão Itaú', cor: '#7A1C1C', diaVencimento: 10 },
@@ -190,7 +206,7 @@ export function estadoInicial(): Estado {
 
 /** Usuário novo: tudo vazio. Categorias, entradas, cartões e contas são cadastrados por ele no primeiro acesso. */
 export function estadoBase(): Estado {
-  return { versao: 2, configurado: false, categorias: [], lancamentos: [], tiposEntrada: [], rendas: [], orcamentos: {}, cartoes: [], recorrentes: [], contas: [], desejos: [], planos: [] }
+  return { versao: 2, configurado: false, categorias: [], lancamentos: [], tiposEntrada: [], rendas: [], orcamentos: {}, cartoes: [], recorrentes: [], contas: [], desejos: [], planos: [], pendencias: [], planejamentos: {} }
 }
 
 /** Sugestões mostradas no primeiro acesso (vindas da planilha). Só entram se o usuário clicar. */
@@ -219,6 +235,8 @@ export function migrar(e: Record<string, unknown> & Partial<Estado>): Estado {
   s.recorrentes = s.recorrentes ?? []
   s.planos = (s.planos ?? []).map((p) => (p.prazo ? p : { id: p.id, titulo: p.titulo, prazo: p.data ? 'data' : 'mes', data: p.data, criadoEm: p.data ?? hojeISO(), feito: !!p.feito }))
   s.orcamentos = s.orcamentos ?? {}
+  s.pendencias = s.pendencias ?? []
+  s.planejamentos = s.planejamentos ?? {}
   s.versao = 2
   return s
 }

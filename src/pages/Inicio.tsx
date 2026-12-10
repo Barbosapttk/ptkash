@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { entradasPrevistas, faturaDoMes, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
+import { cicloDaData, nomeCiclo, previsoesDoCiclo, valorContaNoCiclo, faturaDoMes, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, type Grupo } from '../types'
 import { fmt, mesDe, nomeMes, somaMes } from '../util'
 import { Icone, Topo } from '../components/ui'
+import { Planejamento } from '../components/PlanejarCiclo'
 import { BarrasMensais, COR_GRUPO, COR_RENDA, Rosca, type PontoMes } from '../components/graficos'
 
 const ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
@@ -21,8 +22,10 @@ export function Inicio() {
   const renda = soma(rendas)
   const despesas = soma(itens)
   const sobrou = Math.round((renda - despesas) * 100) / 100
-  const previstas = entradasPrevistas(estado, mes)
-  const aReceber = soma(previstas.map((t) => ({ valor: t.valorPrevisto ?? 0 })))
+  // Entradas previstas: do ciclo que começa neste mês (com dia 1, é o próprio mês)
+  const previstas = previsoesDoCiclo(estado, mes)
+  const aReceber = previstas.reduce((s, p) => s + p.falta, 0)
+  const comCiclo = (estado.diaCiclo ?? 1) !== 1
   const { media, meses } = useMemo(() => mediaPorCategoria(estado, mes), [estado, mes])
   const mediaTotal = Object.values(media).reduce((s, v) => s + v, 0)
 
@@ -58,7 +61,7 @@ export function Inicio() {
 
   const contas = estado.contas.map((c) => {
     const pago = c.tipo === 'fatura' ? c.faturasPagas.includes(mes) : estado.lancamentos.some((l) => l.contaId === c.id && mesDe(l.data) === mes)
-    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : c.valor
+    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(c.diaVencimento ?? 1).padStart(2, '0')}`))
     return { c, pago, valor }
   }).filter((x) => !x.pago && x.valor > 0).sort((a, b) => (a.c.diaVencimento ?? 99) - (b.c.diaVencimento ?? 99))
 
@@ -70,6 +73,8 @@ export function Inicio() {
           <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /> Novo gasto</button>
         </div>
       </Topo>
+
+      <Planejamento />
 
       <div className="kpis k4">
         <div className="kpi" style={{ borderTopColor: '#00a888' }}>
@@ -168,14 +173,19 @@ export function Inicio() {
           </div>
         </section>
         <section className="card col-1">
-          <div className="card-head"><h2>Entradas previstas</h2><button className="link" onClick={() => irPara('ajustes')}>Configurar</button></div>
-          {previstas.length === 0 && <p className="vazio">Todas as entradas fixas de {nomeMes(mes)} já foram recebidas.</p>}
-          {previstas.map((t) => (
-            <div className="linha" key={t.id}>
-              <div><div className="forte">{t.nome}</div><div className="sub">{t.dia ? `Costuma cair dia ${t.dia}` : 'Entrada fixa'}{t.valorPrevisto ? ` · ${fmt(t.valorPrevisto)}` : ''}</div></div>
-              <button className="btn peq" onClick={() => abrirModal(`entrada:${t.id}`)}><Icone n="check" s={14} w={2.8} /> Recebi</button>
+          <div className="card-head"><h2>Entradas previstas</h2>{comCiclo ? <span className="sub">Ciclo {nomeCiclo(estado, mes)}</span> : <button className="link" onClick={() => irPara('ajustes')}>Configurar</button>}</div>
+          {previstas.length === 0 && <p className="vazio">Nenhuma entrada prevista. Defina previsões no planejamento do ciclo ou marque um tipo de entrada como fixo em Ajustes.</p>}
+          {previstas.map((p) => (
+            <div className="previsao" key={p.tipoId}>
+              <div className="previsao-topo">
+                <div><div className="forte">{p.nome}{p.completa && <span className="verde"> ✓</span>}</div>
+                  <div className="sub">{p.previsto ? <>{fmt(p.recebido)} de {fmt(p.previsto)} previstos</> : p.recebido ? `${fmt(p.recebido)} recebido` : p.dia ? `Costuma cair dia ${p.dia}` : 'Sem valor previsto'}</div></div>
+                <button className="btn peq" title={`Registrar um recebimento de ${p.nome}`} onClick={() => abrirModal(`entrada:${p.tipoId}`)}><Icone n="check" s={14} w={2.8} /> Recebi</button>
+              </div>
+              {p.previsto ? <div className="barra" aria-hidden="true"><div className={p.completa ? '' : 'yel'} style={{ width: `${Math.min(100, (p.recebido / p.previsto) * 100)}%`, background: p.completa ? '#00a888' : undefined }} /></div> : null}
             </div>
           ))}
+          {aReceber > 0 && <p className="sub" style={{ margin: 0 }}>Ainda previsto: {fmt(aReceber)}. É só previsão: não entra como dinheiro recebido.</p>}
         </section>
       </div>
 

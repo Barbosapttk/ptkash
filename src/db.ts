@@ -11,7 +11,7 @@ const n = (v: unknown) => (v === null || v === undefined ? undefined : Number(v)
 
 // ---------- Estado <-> linhas das tabelas ----------
 // Cada coleção vira um mapa chave -> linha, para comparar antes/depois e mandar só o que mudou.
-export const TABELAS = ['categorias', 'tipos_entrada', 'cartoes', 'recorrentes', 'contas', 'lancamentos', 'rendas', 'orcamentos', 'desejos', 'planos'] as const
+export const TABELAS = ['categorias', 'tipos_entrada', 'cartoes', 'recorrentes', 'contas', 'lancamentos', 'rendas', 'orcamentos', 'desejos', 'planos', 'pendencias', 'planejamentos', 'preferencias'] as const
 export type Tabela = (typeof TABELAS)[number]
 
 export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, Linha>> {
@@ -24,11 +24,14 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     cartoes: m(e.cartoes, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, cor: c.cor, limite: c.limite ?? null, dia_fechamento: c.diaFechamento ?? null, dia_vencimento: c.diaVencimento ?? null })),
     recorrentes: m(e.recorrentes, (x) => x.id, (x) => ({ id: x.id, cartao_id: x.cartaoId, descricao: x.descricao, valor: x.valor, categoria_id: x.categoriaId, inicio: x.inicio, fim: x.fim ?? null })),
     contas: m(e.contas, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, valor: c.valor, dia_vencimento: c.diaVencimento ?? null, tipo: c.tipo, categoria_id: c.categoriaId ?? null, cartao_id: c.cartaoId ?? null, faturas_pagas: c.faturasPagas })),
-    lancamentos: m(e.lancamentos, (l) => l.id, (l) => ({ id: l.id, data: l.data, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId, pagamento: l.pagamento, cartao_id: l.cartaoId ?? null, parcelas: l.parcelas ?? 1, foto_id: l.fotoId ?? null, conta_id: l.contaId ?? null, anterior: !!l.anterior })),
-    rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor, tipo_id: r.tipoId ?? null })),
+    lancamentos: m(e.lancamentos, (l) => l.id, (l) => ({ id: l.id, data: l.data, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId, pagamento: l.pagamento, cartao_id: l.cartaoId ?? null, parcelas: l.parcelas ?? 1, foto_id: l.fotoId ?? null, conta_id: l.contaId ?? null, anterior: !!l.anterior, pendencia_id: l.pendenciaId ?? null })),
+    rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor, tipo_id: r.tipoId ?? null, pendencia_id: r.pendenciaId ?? null })),
     orcamentos: m(orc, (o) => `${o.mes}|${o.categoria_id}`, (o) => o),
     desejos: m(e.desejos, (d) => d.id, (d) => ({ id: d.id, nome: d.nome, preco: d.preco, guardado: d.guardado, prioridade: d.prioridade, comprado: d.comprado })),
     planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, prazo: p.prazo, data: p.data ?? null, hora: p.hora ?? null, obs: p.obs ?? null, criado_em: p.criadoEm, feito: p.feito })),
+    pendencias: m(e.pendencias, (p) => p.id, (p) => ({ id: p.id, tipo: p.tipo, pessoa: p.pessoa, descricao: p.descricao ?? null, valor: p.valor, criada_em: p.criadaEm, obs: p.obs ?? null })),
+    planejamentos: m(Object.entries(e.planejamentos), ([c]) => c, ([ciclo, p]) => ({ ciclo, entradas: p.entradas, contas: p.contas, pendencias: p.pendencias, revisado_em: p.revisadoEm ?? null })),
+    preferencias: m(e.diaCiclo ? [e.diaCiclo] : [], () => uid, (d) => ({ dia_ciclo: d })),
   }
 }
 
@@ -36,7 +39,7 @@ export async function carregar(): Promise<Estado> {
   const res = await Promise.all(TABELAS.map((t) => supabase.from(t).select('*')))
   const erro = res.find((r) => r.error)?.error
   if (erro) throw new Error(erro.message)
-  const [cat, tip, car, rec, con, lan, ren, orc, des, pla] = res.map((r) => (r.data ?? []) as Linha[])
+  const [cat, tip, car, rec, con, lan, ren, orc, des, pla, pen, plj, pref] = res.map((r) => (r.data ?? []) as Linha[])
   const orcamentos: Estado['orcamentos'] = {}
   for (const o of orc) (orcamentos[o.mes as string] ??= {})[o.categoria_id as string] = Number(o.valor)
   return {
@@ -46,11 +49,14 @@ export async function carregar(): Promise<Estado> {
     recorrentes: rec.map((x) => ({ id: x.id as string, cartaoId: x.cartao_id as string, descricao: x.descricao as string, valor: Number(x.valor), categoriaId: x.categoria_id as string, inicio: x.inicio as string, fim: (x.fim as string) ?? undefined })),
     cartoes: car.map((c) => ({ id: c.id as string, nome: c.nome as string, cor: c.cor as string, limite: n(c.limite), diaFechamento: n(c.dia_fechamento), diaVencimento: n(c.dia_vencimento) })),
     contas: con.map((c) => ({ id: c.id as string, nome: c.nome as string, valor: Number(c.valor), diaVencimento: n(c.dia_vencimento), tipo: c.tipo as 'despesa' | 'fatura', categoriaId: (c.categoria_id as string) ?? undefined, cartaoId: (c.cartao_id as string) ?? undefined, faturasPagas: (c.faturas_pagas as string[]) ?? [] })),
-    lancamentos: lan.map((l) => ({ id: l.id as string, data: l.data as string, valor: Number(l.valor), descricao: l.descricao as string, categoriaId: l.categoria_id as string, pagamento: l.pagamento as Estado['lancamentos'][0]['pagamento'], cartaoId: (l.cartao_id as string) ?? undefined, parcelas: n(l.parcelas), fotoId: (l.foto_id as string) ?? undefined, contaId: (l.conta_id as string) ?? undefined, anterior: l.anterior ? true : undefined })),
-    rendas: ren.map((r) => ({ id: r.id as string, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor), tipoId: (r.tipo_id as string) ?? undefined })),
+    lancamentos: lan.map((l) => ({ id: l.id as string, data: l.data as string, valor: Number(l.valor), descricao: l.descricao as string, categoriaId: l.categoria_id as string, pagamento: l.pagamento as Estado['lancamentos'][0]['pagamento'], cartaoId: (l.cartao_id as string) ?? undefined, parcelas: n(l.parcelas), fotoId: (l.foto_id as string) ?? undefined, contaId: (l.conta_id as string) ?? undefined, anterior: l.anterior ? true : undefined, pendenciaId: (l.pendencia_id as string) ?? undefined })),
+    rendas: ren.map((r) => ({ id: r.id as string, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor), tipoId: (r.tipo_id as string) ?? undefined, pendenciaId: (r.pendencia_id as string) ?? undefined })),
     orcamentos,
     desejos: des.map((d) => ({ id: d.id as string, nome: d.nome as string, preco: Number(d.preco), guardado: Number(d.guardado), prioridade: d.prioridade as 'alta' | 'media' | 'baixa', comprado: !!d.comprado })),
     planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, prazo: ((p.prazo as string) ?? 'mes') as Estado['planos'][0]['prazo'], data: (p.data as string) ?? undefined, hora: (p.hora as string) ?? undefined, obs: (p.obs as string) ?? undefined, criadoEm: (p.criado_em as string) ?? '', feito: !!p.feito })),
+    pendencias: pen.map((p) => ({ id: p.id as string, tipo: p.tipo as 'devo' | 'recebo', pessoa: p.pessoa as string, descricao: (p.descricao as string) ?? undefined, valor: Number(p.valor), criadaEm: p.criada_em as string, obs: (p.obs as string) ?? undefined })),
+    planejamentos: Object.fromEntries(plj.map((p) => [p.ciclo as string, { entradas: (p.entradas ?? {}) as Record<string, number>, contas: (p.contas ?? {}) as Record<string, number>, pendencias: (p.pendencias ?? {}) as Record<string, number>, revisadoEm: (p.revisado_em as string) ?? undefined }])),
+    diaCiclo: n(pref[0]?.dia_ciclo),
   }
 }
 
@@ -60,7 +66,7 @@ export async function sincronizar(antes: Estado, depois: Estado, uid: string) {
   for (const t of TABELAS) {
     const mudou = [...d[t].entries()].filter(([k, v]) => JSON.stringify(a[t].get(k)) !== JSON.stringify(v)).map(([, v]) => v)
     const saiu = [...a[t].keys()].filter((k) => !d[t].has(k))
-    const conflito = t === 'orcamentos' ? 'user_id,mes,categoria_id' : 'user_id,id'
+    const conflito = t === 'orcamentos' ? 'user_id,mes,categoria_id' : t === 'planejamentos' ? 'user_id,ciclo' : t === 'preferencias' ? 'user_id' : 'user_id,id'
     for (let i = 0; i < mudou.length; i += 500) {
       const { error } = await supabase.from(t).upsert(mudou.slice(i, i + 500), { onConflict: conflito })
       if (error) throw new Error(`${t}: ${error.message}`)
@@ -68,6 +74,8 @@ export async function sincronizar(antes: Estado, depois: Estado, uid: string) {
     if (saiu.length) {
       const q = t === 'orcamentos'
         ? supabase.from(t).delete().or(saiu.map((k) => { const [mes, c] = k.split('|'); return `and(mes.eq.${mes},categoria_id.eq.${c})` }).join(','))
+        : t === 'planejamentos' ? supabase.from(t).delete().in('ciclo', saiu)
+        : t === 'preferencias' ? supabase.from(t).delete().eq('user_id', uid)
         : supabase.from(t).delete().in('id', saiu)
       const { error } = await q
       if (error) throw new Error(`${t}: ${error.message}`)

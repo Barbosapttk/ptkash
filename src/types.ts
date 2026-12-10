@@ -15,10 +15,11 @@ export interface Lancamento {
   fotoId?: string
   contaId?: string
   anterior?: boolean // parcelamento que já existia antes de começar a usar o app (cadastrado no primeiro acesso)
+  pendenciaId?: string // pagamento que abate uma dívida (Pendências → Eu devo)
 }
 /** Tipo de entrada de dinheiro (Salário, Comissão...). As entradas do mesmo tipo ficam ligadas entre si. */
 export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number }
-export interface Renda { id: string; data: string; descricao: string; valor: number; tipoId?: string }
+export interface Renda { id: string; data: string; descricao: string; valor: number; tipoId?: string; pendenciaId?: string /* recebimento de quem me deve */ }
 export interface Cartao { id: string; nome: string; cor: string; limite?: number; diaFechamento?: number; diaVencimento?: number }
 /** Compra que se repete todo mês no cartão (assinatura, mensalidade). */
 export interface Recorrente { id: string; cartaoId: string; descricao: string; valor: number; categoriaId: string; inicio: string; fim?: string }
@@ -37,6 +38,16 @@ export interface Desejo { id: string; nome: string; preco: number; guardado: num
 export type Prazo = 'data' | 'semana' | 'mes' | 'ano'
 export interface Plano { id: string; titulo: string; prazo: Prazo; data?: string; hora?: string; obs?: string; criadoEm: string; feito: boolean }
 
+/** Dívida que eu tenho (devo) ou valor que alguém me deve (recebo), sem data certa para acertar. */
+export interface Pendencia { id: string; tipo: 'devo' | 'recebo'; pessoa: string; descricao?: string; valor: number; criadaEm: string; obs?: string }
+/** Planejamento de um ciclo (chave = mês em que o ciclo começa, YYYY-MM). Previsões, não certezas. */
+export interface Planejamento {
+  entradas: Record<string, number> // tipoId -> quanto espera receber no ciclo
+  contas: Record<string, number> // contaId -> valor da conta neste ciclo (boleto do mês)
+  pendencias: Record<string, number> // pendenciaId -> quanto pretende pagar/receber no ciclo
+  revisadoEm?: string // data em que o planejamento foi concluído
+}
+
 export interface Estado {
   versao: 2
   configurado?: boolean // false = mostrar o assistente de primeiro acesso
@@ -50,6 +61,9 @@ export interface Estado {
   contas: Conta[]
   desejos: Desejo[]
   planos: Plano[]
+  pendencias: Pendencia[]
+  planejamentos: Record<string, Planejamento>
+  diaCiclo?: number // dia em que começa o ciclo financeiro (dia do salário); sem valor = dia 1
 }
 
 /** Uma linha de despesa já atribuída a um mês: compra à vista, parcela de cartão ou recorrente do cartão. */

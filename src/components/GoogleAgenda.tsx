@@ -82,6 +82,7 @@ export function AjustesGoogle() {
       <p className="muted">O PTKash cria no seu Google uma agenda separada chamada <strong>PTKash</strong> e mantém nela:</p>
       <ul className="pa-lista">
         <li>Contas fixas e faturas dos cartões: todo mês no dia do vencimento, com aviso às 9h da véspera.</li>
+        <li>Dia de planejar o ciclo (o dia do salário, definido em Tipos de entrada): todo mês às 9h.</li>
         <li>A fazer com data marcada: no dia (e na hora, se tiver), com aviso 1 hora e 1 dia antes.</li>
         <li>A fazer "esta semana": aviso na segunda-feira às 8h. "Este mês": dia 1 e 5 dias antes de acabar. "Este ano": no começo de cada trimestre.</li>
       </ul>

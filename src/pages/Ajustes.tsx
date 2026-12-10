@@ -7,6 +7,7 @@ import { Icone, confirmar, toast } from '../components/ui'
 import { COR_GRUPO } from '../components/graficos'
 import { Atualizacao } from '../components/Atualizacao'
 import { AjustesGoogle } from '../components/GoogleAgenda'
+import { CampoDiaCiclo } from '../components/CampoDiaCiclo'
 
 type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados'
 const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['google', 'Google Agenda'], ['dados', 'Dados e backup']]
@@ -133,12 +134,15 @@ function TiposEntrada() {
           </table>
         </div>
       </section>
-      <form className="card col-1" onSubmit={adicionar} aria-label="Novo tipo de entrada">
+      <div className="col-1" style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+      <section className="card"><CampoDiaCiclo /></section>
+      <form className="card" onSubmit={adicionar} aria-label="Novo tipo de entrada">
         <h2>Novo tipo de entrada</h2>
         <div className="campo"><label className="label" htmlFor="nt-nome">Nome</label><input id="nt-nome" className="input" placeholder="Ex.: Freela" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
         <button className="btn claro" type="submit">Adicionar tipo</button>
         <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Marque como <strong>fixa</strong> a entrada que cai todo mês (como o salário): ela aparece em "Entradas previstas" na Visão geral até você confirmar o recebimento.</p>
       </form>
+      </div>
     </div>
   )
 }
@@ -249,7 +253,7 @@ function CartoesConfig() {
 
 // ---------- Dados e backup ----------
 function Dados() {
-  const { estado, substituir, restaurarTeste, atualizar, email, sair, modo, abrirLogin } = useStore()
+  const { estado, substituir, restaurarTeste, email, sair, modo, abrirLogin } = useStore()
   const arq = useRef<HTMLInputElement>(null)
   const [erro, setErro] = useState('')
   async function copiar() {
@@ -303,24 +307,14 @@ function Dados() {
         <Atualizacao />
       </section>
       <section className="card">
-        <h2>Configuração inicial</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Abre de novo o passo a passo de primeiro acesso (categorias, entradas, cartões, cobranças e contas fixas). Começa do zero: apaga lançamentos e configurações atuais.</p>
-        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Refazer a configuração inicial? Tudo o que foi lançado e configurado será apagado.')) substituir(estadoBase()) }}>Refazer configuração inicial</button>
+        <h2>Começar do zero</h2>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Apaga <strong>tudo</strong>: gastos, entradas, categorias, tipos de entrada, cartões, cobranças no cartão, contas fixas, pendências, planos e planejamentos. Depois abre o passo a passo de primeiro acesso, como num app recém-instalado. Faça um backup antes se quiser guardar algo.</p>
+        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar TUDO e começar do zero? Lançamentos, categorias, entradas, cartões, contas, pendências e planos serão apagados. Não dá para desfazer.')) { substituir(estadoBase()); toast('Tudo apagado. Vamos configurar do zero.') } }}>Apagar tudo e começar do zero</button>
       </section>
       <section className="card">
         <h2>Dados de teste</h2>
         <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Insere 3 meses de teste: novembro/2026 (planilha) e dezembro/2026 e janeiro/2027 (simulados, com altos e baixos). Apaga o que foi lançado e configurado antes.</p>
-        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar tudo e inserir os dados de teste (novembro, dezembro e janeiro)?')) { restaurarTeste(); toast('Dados de teste inseridos') } }}>Inserir dados de teste</button>
-      </section>
-      <section className="card">
-        <h2>Começar para valer</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Apaga todos os gastos e entradas lançados. Mantém categorias, tipos de entrada, cartões (com limites e recorrentes), contas fixas e planos.</p>
-        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => {
-          if (await confirmar('Apagar TODOS os gastos e entradas? As configurações continuam.')) {
-            atualizar((s) => ({ ...s, lancamentos: [], rendas: [], contas: s.contas.map((c) => ({ ...c, faturasPagas: [] })) }))
-            toast('Lançamentos apagados')
-          }
-        }}>Apagar lançamentos e começar do zero</button>
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Apagar tudo e inserir os dados de teste (novembro, dezembro e janeiro)?')) { restaurarTeste(); toast('Dados de teste inseridos') } }}>Inserir dados de teste</button>
       </section>
     </div>
   )

@@ -48,3 +48,5 @@
 
 /* Os botões de lançar ficam no menu lateral; os do topo da página não se repetem */
 .acoes-pagina { display: none !important; }
+:root .kpis-pend .kpi:nth-child(1) .label { color: #f08a8a; }
+:root .kpis-pend .kpi:nth-child(2) .label { color: #5fc9ae; }

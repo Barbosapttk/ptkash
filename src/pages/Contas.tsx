@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { faturaDoMes, soma, useStore } from '../store'
+import { cicloDaData, faturaDoMes, soma, useStore, valorContaNoCiclo } from '../store'
 import { GRUPOS, type Conta } from '../types'
 import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
@@ -11,13 +11,14 @@ export function Contas() {
   const linhas = estado.contas.map((c) => {
     const lanc = c.tipo === 'despesa' ? estado.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes) : undefined
     const pago = c.tipo === 'fatura' ? c.faturasPagas.includes(mes) : !!lanc
-    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : lanc?.valor ?? c.valor
+    // Valor do boleto deste ciclo (definido no planejamento) ou o valor padrão da conta
+    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : lanc?.valor ?? valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(Math.min(c.diaVencimento ?? 1, 28)).padStart(2, '0')}`))
     return { c, lanc, pago, valor }
   }).sort((a, b) => (a.c.diaVencimento ?? 99) - (b.c.diaVencimento ?? 99))
   const previsto = soma(linhas.map((x) => ({ valor: x.valor })))
   const pagoTotal = soma(linhas.filter((x) => x.pago).map((x) => ({ valor: x.valor })))
 
-  async function alternar(c: Conta, pago: boolean, lancId?: string) {
+  async function alternar(c: Conta, pago: boolean, lancId?: string, valorMes = c.valor) {
     if (c.tipo === 'fatura') {
       atualizar((s) => ({ ...s, contas: s.contas.map((x) => x.id === c.id ? { ...x, faturasPagas: pago ? x.faturasPagas.filter((m) => m !== mes) : [...x.faturasPagas, mes] } : x) }))
       return
@@ -29,8 +30,8 @@ export function Contas() {
     }
     const dia = c.diaVencimento ? String(Math.min(c.diaVencimento, 28)).padStart(2, '0') : null
     const data = mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-${dia ?? '01'}`
-    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: c.valor, descricao: c.nome, categoriaId: c.categoriaId ?? estado.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
-    toast(`${c.nome} paga · ${fmt(c.valor)} lançado nas despesas`)
+    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: valorMes, descricao: c.nome, categoriaId: c.categoriaId ?? estado.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
+    toast(`${c.nome} paga · ${fmt(valorMes)} lançado nas despesas`)
   }
   function editar(id: string, campo: 'diaVencimento' | 'valor', texto: string) {
     let v: number | undefined
@@ -40,7 +41,14 @@ export function Contas() {
     } else {
       v = parseValor(texto); if (!(v! >= 0)) return
     }
-    atualizar((s) => ({ ...s, contas: s.contas.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
+    // Valor: vale para o ciclo deste mês e vira o novo valor padrão dos próximos
+    const c0 = estado.contas.find((c) => c.id === id)
+    const ciclo = cicloDaData(estado, `${mes}-${String(Math.min(c0?.diaVencimento ?? 1, 28)).padStart(2, '0')}`)
+    atualizar((s) => ({
+      ...s,
+      contas: s.contas.map((c) => (c.id === id ? { ...c, [campo]: v } : c)),
+      planejamentos: campo === 'valor' && s.planejamentos[ciclo] ? { ...s.planejamentos, [ciclo]: { ...s.planejamentos[ciclo], contas: { ...s.planejamentos[ciclo].contas, [id]: v as number } } } : s.planejamentos,
+    }))
   }
   async function apagar(c: Conta) {
     if (!(await confirmar(`Remover a conta fixa "${c.nome}"? Os gastos já lançados continuam.`))) return
@@ -93,11 +101,11 @@ export function Contas() {
                   <td className="direita">
                     {c.tipo === 'fatura' || pago ? <span className="forte">{fmt(valor)}</span> : (
                       <><label className="sr" htmlFor={`v-${c.id}`}>Valor de {c.nome}</label>
-                        <input id={`v-${c.id}`} key={`${c.id}-${c.valor}`} className="input mini" inputMode="decimal" defaultValue={valorParaCampo(c.valor)} onBlur={(e) => editar(c.id, 'valor', e.target.value)} /></>
+                        <input id={`v-${c.id}`} key={`${c.id}-${valor}`} className="input mini" inputMode="decimal" defaultValue={valorParaCampo(valor)} onBlur={(e) => editar(c.id, 'valor', e.target.value)} /></>
                     )}
                   </td>
                   <td className="direita">
-                    <button className={`btn peq${pago ? ' claro' : ''}`} onClick={() => alternar(c, pago, lanc?.id)} aria-label={pago ? `Desmarcar ${c.nome}` : `Marcar ${c.nome} como paga`}>
+                    <button className={`btn peq${pago ? ' claro' : ''}`} onClick={() => alternar(c, pago, lanc?.id, valor)} aria-label={pago ? `Desmarcar ${c.nome}` : `Marcar ${c.nome} como paga`}>
                       <Icone n="check" s={14} w={2.6} /> {pago ? 'Paga' : 'Marcar como paga'}
                     </button>
                   </td>
