@@ -1,7 +1,7 @@
 # PTKash — arquitetura
 
 ## Visão geral
-App de página única (React 19 + Vite + TypeScript), hospedado no Vercel. Sem servidor próprio: o navegador guarda os dados (modo sem conta, o atual) ou fala direto com o Supabase (modo com conta, a ativar).
+App de página única (React 19 + Vite + TypeScript), hospedado no Vercel. Sem servidor próprio: o app pede login (Supabase Auth, e-mail e senha, cadastro aberto sem confirmação de e-mail) e fala direto com o Supabase. Só a prévia de demonstração do chat (build `single`) usa o modo sem conta.
 
 ```
 Navegador (React)
@@ -13,7 +13,7 @@ Navegador (React)
 ## Pastas
 | Caminho | O que tem |
 |---|---|
-| `src/main.tsx` | Entrada: tela de abertura, janela única, vírgula automática, modo sem conta/com conta |
+| `src/main.tsx` | Entrada: tela de abertura, janela única, vírgula automática, login obrigatório (tela `Entrar`) |
 | `src/store.tsx` | Estado do app (contexto React). Toda mudança passa por `atualizar()`. Também tem todos os cálculos: despesas do mês, fatura, limite do cartão, ciclo financeiro, entradas previstas, contas do mês, saldos de pendências e investimentos |
 | `src/db.ts` | Cliente Supabase, conversão estado ⇄ linhas das tabelas, sincronização por diferença, fotos no Storage |
 | `src/seed.ts` | Estado vazio do usuário novo, sugestões da planilha (categorias, entradas) e dados de teste (nov/2026 da planilha + dez/2026 e jan/2027 simulados) |

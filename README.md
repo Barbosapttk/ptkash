@@ -6,10 +6,11 @@ App pessoal de finanças: gastos com foto da nota, cartões de crédito, contas 
 - **Dados e login:** Supabase (projeto "PTKash", região São Paulo). Tabelas com RLS: cada usuário só vê os próprios dados. Fotos das notas no bucket privado `notas`.
 - **Hospedagem:** Vercel (deploy automático a cada push na `main`).
 
-## Modos
+## Acesso
 
-- **Sem conta (padrão por enquanto):** os dados ficam no navegador do computador (IndexedDB). Na primeira abertura começa vazio, com o passo a passo de primeiro acesso (há um botão para inserir dados de teste).
-- **Com conta:** em Ajustes → Entrar / criar conta. Dados e fotos vão para o Supabase.
+- Cada pessoa cria a própria conta em https://ptkash.vercel.app (e-mail e senha) e começa vazia, pelo primeiro acesso. Os dados ficam no Supabase, separados por usuário.
+- Depois de entrar, dá para instalar o app no computador (Ajustes → Conta).
+- A prévia usada no chat (build `single`) roda sem conta, só como demonstração.
 
 ## Rodar no computador
 
