@@ -22,7 +22,7 @@ const valorOuVazio = (t: string) => (t.trim() ? parseValor(t) : undefined)
 const diaOuVazio = (t: string) => { if (t === '') return undefined; const n = Number(t); return n >= 1 && n <= 31 ? Math.floor(n) : null }
 
 export function PrimeiroAcesso() {
-  const { estado, atualizar, substituir, setMes } = useStore()
+  const { estado, atualizar, substituir, setMes, restaurarTeste } = useStore()
   const [passo, setPasso] = useState(0)
   const mesAtual = mesDe(hojeISO())
   const temTeste = estado.configurado !== false && (estado.lancamentos.length > 0 || estado.rendas.length > 0)
@@ -60,7 +60,9 @@ export function PrimeiroAcesso() {
           {passo === 6 && <PassoPronto />}
         </div>
         <div className="pa-rodape">
-          {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button> : <span />}
+          {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button>
+            /* Só para a fase de testes (até dez/2026): abre o app com os dados da planilha de novembro */
+            : <button className="btn" title="Abre o app com os dados da planilha de novembro, para testar" onClick={restaurarTeste}>Ver com dados de teste</button>}
           <span className="sub">{passo > 0 && passo < 6 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
           {passo === 0 && <button className="btn red" onClick={comecar}>Começar configuração</button>}
           {passo > 0 && passo < 6 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={() => setPasso(passo + 1)}>Continuar</button>}

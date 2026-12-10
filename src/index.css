@@ -307,3 +307,5 @@ td.acoes .icone-btn { display: inline-flex; vertical-align: middle; }
 /* Nome da categoria/entrada pode quebrar linha para a tabela nunca passar da borda do cartão */
 .legenda-tab td:first-child { white-space: normal; overflow-wrap: anywhere; }
 @container (max-width: 720px) { .pizza { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); gap: 16px; } }
+/* Valor em reais nunca quebra no meio (ex.: "R$ 1.906,4" / "2") */
+td.direita.forte, td.direita .forte { white-space: nowrap; }
