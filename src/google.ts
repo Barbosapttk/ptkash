@@ -6,8 +6,18 @@ import type { Estado } from './types'
 import { hojeISO } from './util'
 
 /** Por enquanto o Google Agenda fica liberado só para estas contas (e na prévia de demonstração, sem conta). */
-const LIBERADOS = ['barbosa.a.patrick@gmail.com']
-export const googleLiberado = (email: string, modo: 'local' | 'nuvem') => modo === 'local' || LIBERADOS.includes(email.trim().toLowerCase())
+// Quem pode usar o Google Agenda. Guardamos só a "impressão digital" do e-mail (não o e-mail),
+// porque este arquivo vai para o navegador de qualquer visitante.
+// Para liberar alguém: node -e "<função digital abaixo>" com o e-mail em minúsculas.
+const LIBERADOS = ['26zxkdaxz35'] // Patrick
+function digital(s: string, seed = 0) {
+  let h1 = 0xdeadbeef ^ seed, h2 = 0x41c6ce57 ^ seed
+  for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677) }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
+}
+export const googleLiberado = (email: string, modo: 'local' | 'nuvem') => modo === 'local' || LIBERADOS.includes(digital(email.trim().toLowerCase()))
 
 export const GOOGLE_CLIENT_ID = '167540336845-ig1a378beej3hb37n60sapmnsiifi3g0.apps.googleusercontent.com'
 const ESCOPO = 'https://www.googleapis.com/auth/calendar.app.created'

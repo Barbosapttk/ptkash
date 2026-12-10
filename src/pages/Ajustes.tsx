@@ -231,7 +231,7 @@ function CartoesConfig() {
               ))}
               <p className="sub" style={{ margin: 0 }}>Compras novas parceladas são lançadas no "Novo gasto", escolhendo o cartão e o número de parcelas.</p>
               <details className="pa-ja">
-                <summary>O que já estava neste cartão antes do PTKash? <span className="sub">compras do mês, fatura fechada, parcelamentos, assinaturas</span></summary>
+                <summary>O que já estava neste cartão antes do PTKash? <span className="sub">fatura atual, fatura fechada, parcelamentos, assinaturas</span></summary>
                 <JaNoCartao cartao={c} />
               </details>
             </section>

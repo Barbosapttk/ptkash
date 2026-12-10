@@ -100,7 +100,7 @@ function BoasVindas({ temTeste }: { temTeste: boolean }) {
       <ol className="pa-lista">
         <li><strong>Categorias</strong>: como você quer separar os gastos (mercado, aluguel, lazer…).</li>
         <li><strong>Entradas</strong>: de onde vem o seu dinheiro (salário, comissão…) e o que cai todo mês.</li>
-        <li><strong>Cartões</strong>: limite, dia que fecha e dia que vence, e o que já está lançado em cada um (compras do mês, fatura fechada, parcelamentos e assinaturas).</li>
+        <li><strong>Cartões</strong>: limite, dia que fecha e dia que vence, e o que já está lançado em cada um (fatura atual, fatura fechada, parcelamentos e assinaturas).</li>
         <li><strong>Contas fixas</strong>: aluguel, luz, água, internet… com valor e vencimento.</li>
         <li><strong>Investimentos</strong>: onde você já guarda dinheiro e o saldo de hoje (opcional).</li>
       </ol>
@@ -171,7 +171,7 @@ function PassoCartoes() {
           <div className="campo"><label className="label" htmlFor={`pv-${c.id}`}>Dia que vence</label><input id={`pv-${c.id}`} className="input" type="number" min={1} max={31} placeholder="—" defaultValue={c.diaVencimento ?? ''} onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(c.id, 'diaVencimento', d) }} /></div>
           <button className="icone-btn mini" style={{ alignSelf: 'end' }} aria-label={`Remover ${c.nome}`} onClick={() => remover(c.id)}><Icone n="lixo" s={16} /></button>
           <details className="pa-ja" open={abertos.includes(c.id)}>
-            <summary>O que já está neste cartão? <span className="sub">compras do mês, fatura fechada, parcelamentos, assinaturas</span></summary>
+            <summary>O que já está neste cartão? <span className="sub">fatura atual, fatura fechada, parcelamentos, assinaturas</span></summary>
             <JaNoCartao cartao={c} />
           </details>
         </div>

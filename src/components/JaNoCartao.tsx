@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
-import { GRUPOS, type Cartao } from '../types'
+import { GRUPOS, type Cartao, type Estado } from '../types'
 import { fmt, hojeISO, mesFatura, nomeMes, parseValor, somaMes, uid } from '../util'
 import { Icone } from './ui'
 
 type Aba = 'mes' | 'fechada' | 'parcelas' | 'assinaturas'
-const ABAS: [Aba, string][] = [['mes', 'Compras do mês'], ['fechada', 'Fatura fechada'], ['parcelas', 'Parcelamentos'], ['assinaturas', 'Assinaturas']]
+const ABAS: [Aba, string][] = [['mes', 'Fatura atual'], ['fechada', 'Fatura fechada'], ['parcelas', 'Parcelamentos'], ['assinaturas', 'Assinaturas']]
+/** Saldo que já estava no cartão antes do PTKash: mistura várias compras, então tem categoria própria (criada sozinha). */
+export const CAT_SALDO_CARTAO = { id: 'saldo-cartao', nome: 'Saldo anterior do cartão', grupo: 'Obrigações' as const }
 export const DESC_FATURA_ATUAL = 'Compras anteriores ao PTKash'
 export const DESC_FATURA_FECHADA = 'Fatura fechada (antes do PTKash)'
 
@@ -45,11 +47,11 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
     if (!(v > 0)) { setErro('Digite um valor maior que zero.'); return false }
     if (aba === 'mes') {
       // Entra na fatura aberta, como gasto real deste mês
-      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: hoje, valor: v, descricao: DESC_FATURA_ATUAL, categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id }] }))
+      atualizar((s) => ({ ...comCategoriaSaldo(s), lancamentos: [...s.lancamentos, { id: uid(), data: hoje, valor: v, descricao: DESC_FATURA_ATUAL, categoriaId: CAT_SALDO_CARTAO.id, pagamento: 'cartao', cartaoId: id }] }))
     } else if (aba === 'fechada') {
       // Fatura do mês anterior, já fechada e ainda não paga: aparece em Contas a pagar
       const dia = cartao.diaFechamento ? String(Math.min(cartao.diaFechamento, 28)).padStart(2, '0') : '01'
-      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${fechada}-${dia}`, valor: v, descricao: DESC_FATURA_FECHADA, categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, anterior: true, contaId: contaFatura }] }))
+      atualizar((s) => ({ ...comCategoriaSaldo(s), lancamentos: [...s.lancamentos, { id: uid(), data: `${fechada}-${dia}`, valor: v, descricao: DESC_FATURA_FECHADA, categoriaId: CAT_SALDO_CARTAO.id, pagamento: 'cartao', cartaoId: id, anterior: true, contaId: contaFatura }] }))
     } else if (aba === 'parcelas') {
       const a = Number(atual), t = Number(total)
       if (!desc.trim() || !(t >= 2 && t <= 48) || !(a >= 1 && a <= t)) { setErro('Preencha a descrição e "parcela X de Y" (ex.: 3 de 10).'); return false }
@@ -75,9 +77,13 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
   const removerLanc = (lid: string) => atualizar((s) => ({ ...s, lancamentos: s.lancamentos.filter((l) => l.id !== lid) }))
   const removerRec = (rid: string) => atualizar((s) => ({ ...s, recorrentes: s.recorrentes.filter((r) => r.id !== rid) }))
 
+  const dd = (mesRef: string, dia?: number) => (dia ? `${String(Math.min(dia, 28)).padStart(2, '0')}/${mesRef.slice(5, 7)}` : '')
+  const fechaA = dd(aberta, cartao.diaFechamento), venceA = dd(aberta, cartao.diaVencimento)
+  const fechaF = dd(fechada, cartao.diaFechamento), venceF = dd(fechada, cartao.diaVencimento)
+  const venceuF = cartao.diaVencimento ? `${fechada}-${String(Math.min(cartao.diaVencimento, 28)).padStart(2, '0')}` < hoje : false
   const ajuda: Record<Aba, string> = {
-    mes: `Some as compras à vista que já estão na fatura de ${nomeMes(aberta)} (a que ainda está aberta) e coloque só o total.`,
-    fechada: `Se a fatura de ${nomeMes(fechada)} já fechou e ainda não foi paga, coloque o valor dela. Ela aparece em Contas a pagar.`,
+    mes: `Fatura de ${nomeMes(aberta)}${fechaA ? `: fecha ${fechaA}` : ''}${venceA ? ` e vence ${venceA}` : ''}. Coloque o total que já está nela hoje, tirando as parcelas e assinaturas (essas você cadastra nas outras abas, senão contam duas vezes).`,
+    fechada: `Fatura de ${nomeMes(fechada)}${fechaF ? `: fechou ${fechaF}` : ''}${venceF ? ` e ${venceuF ? 'venceu' : 'vence'} ${venceF}` : ''}. Só preencha se ela ainda não foi paga${venceuF ? ' (se você já pagou, deixe em branco)' : ''}. Ela aparece em Contas a pagar.`,
     parcelas: 'Compras parceladas que ainda estão sendo pagas. O app lança as parcelas que faltam nas próximas faturas.',
     assinaturas: 'Cobranças que vêm todo mês neste cartão (Netflix, Spotify, plano de celular…).',
   }
@@ -106,10 +112,10 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
           <div className="campo"><label className="label" htmlFor={`jt-${id}`}>De quantas</label>
             <input id={`jt-${id}`} className="input" type="number" min={2} max={48} placeholder="10" value={total} onChange={(e) => setTotal(e.target.value)} /></div>
         </>}
-        <div className="campo"><label className="label" htmlFor={`jc-${id}`}>Categoria</label>
+        {(aba === 'parcelas' || aba === 'assinaturas') && <div className="campo"><label className="label" htmlFor={`jc-${id}`}>Categoria</label>
           <select id={`jc-${id}`} className="input" value={catPadrao} onChange={(e) => setCat(e.target.value)}>
             {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
-          </select></div>
+          </select></div>}
         <button className={`btn${pendente ? ' red' : ''}`} type="submit" style={{ alignSelf: 'end' }}>Adicionar</button>
       </form>
       {erro && <div className="erro" role="alert">{erro}</div>}
@@ -123,4 +129,8 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
       ))}
     </div>
   )
+}
+
+function comCategoriaSaldo(s: Estado): Estado {
+  return s.categorias.some((c) => c.id === CAT_SALDO_CARTAO.id) ? s : { ...s, categorias: [...s.categorias, { ...CAT_SALDO_CARTAO }] }
 }
