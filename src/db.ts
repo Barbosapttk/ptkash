@@ -30,7 +30,7 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     desejos: m(e.desejos, (d) => d.id, (d) => ({ id: d.id, nome: d.nome, preco: d.preco, guardado: d.guardado, prioridade: d.prioridade, comprado: d.comprado })),
     planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, prazo: p.prazo, data: p.data ?? null, hora: p.hora ?? null, obs: p.obs ?? null, criado_em: p.criadoEm, feito: p.feito })),
     pendencias: m(e.pendencias, (p) => p.id, (p) => ({ id: p.id, tipo: p.tipo, pessoa: p.pessoa, descricao: p.descricao ?? null, valor: p.valor, criada_em: p.criadaEm, obs: p.obs ?? null })),
-    planejamentos: m(Object.entries(e.planejamentos), ([c]) => c, ([ciclo, p]) => ({ ciclo, entradas: p.entradas, contas: p.contas, pendencias: p.pendencias, revisado_em: p.revisadoEm ?? null })),
+    planejamentos: m(Object.entries(e.planejamentos), ([c]) => c, ([ciclo, p]) => ({ ciclo, entradas: p.entradas, contas: p.contas, pendencias: p.pendencias, investimentos: p.investimentos ?? {}, revisado_em: p.revisadoEm ?? null })),
     preferencias: m(e.diaCiclo ? [e.diaCiclo] : [], () => uid, (d) => ({ dia_ciclo: d })),
     investimentos: m(e.investimentos, (i) => i.id, (i) => ({ id: i.id, nome: i.nome, tipo: i.tipo, instituicao: i.instituicao ?? null, meta: i.meta ?? null, obs: i.obs ?? null, saldos: i.saldos })),
   }
@@ -56,7 +56,7 @@ export async function carregar(): Promise<Estado> {
     desejos: des.map((d) => ({ id: d.id as string, nome: d.nome as string, preco: Number(d.preco), guardado: Number(d.guardado), prioridade: d.prioridade as 'alta' | 'media' | 'baixa', comprado: !!d.comprado })),
     planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, prazo: ((p.prazo as string) ?? 'mes') as Estado['planos'][0]['prazo'], data: (p.data as string) ?? undefined, hora: (p.hora as string) ?? undefined, obs: (p.obs as string) ?? undefined, criadoEm: (p.criado_em as string) ?? '', feito: !!p.feito })),
     pendencias: pen.map((p) => ({ id: p.id as string, tipo: p.tipo as 'devo' | 'recebo', pessoa: p.pessoa as string, descricao: (p.descricao as string) ?? undefined, valor: Number(p.valor), criadaEm: p.criada_em as string, obs: (p.obs as string) ?? undefined })),
-    planejamentos: Object.fromEntries(plj.map((p) => [p.ciclo as string, { entradas: (p.entradas ?? {}) as Record<string, number>, contas: (p.contas ?? {}) as Record<string, number>, pendencias: (p.pendencias ?? {}) as Record<string, number>, revisadoEm: (p.revisado_em as string) ?? undefined }])),
+    planejamentos: Object.fromEntries(plj.map((p) => [p.ciclo as string, { entradas: (p.entradas ?? {}) as Record<string, number>, contas: (p.contas ?? {}) as Record<string, number>, pendencias: (p.pendencias ?? {}) as Record<string, number>, investimentos: (p.investimentos ?? {}) as Record<string, number>, revisadoEm: (p.revisado_em as string) ?? undefined }])),
     diaCiclo: n(pref[0]?.dia_ciclo),
     investimentos: inv.map((i) => ({ id: i.id as string, nome: i.nome as string, tipo: i.tipo as string, instituicao: (i.instituicao as string) ?? undefined, meta: n(i.meta), obs: (i.obs as string) ?? undefined, saldos: ((i.saldos ?? []) as { data: string; valor: number; ajuste?: number }[]) })),
   }

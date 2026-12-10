@@ -50,7 +50,7 @@ export function Lancamentos() {
   }
   // "Lançar de novo": abre o Novo gasto com os mesmos dados (valor, descrição, categoria e pagamento), data de hoje
   const repetir = (l: Lancamento) => {
-    setRascunho({ valor: valorParaCampo(l.valor), descricao: l.descricao, categoriaId: l.categoriaId, pag: l.pagamento === 'cartao' ? `cartao:${l.cartaoId}` : l.pagamento, pendenciaId: l.pendenciaId })
+    setRascunho({ valor: valorParaCampo(l.valor), descricao: l.descricao, categoriaId: l.categoriaId, pag: l.pagamento === 'cartao' ? `cartao:${l.cartaoId}` : l.pagamento, pendenciaId: l.pendenciaId, investimentoId: l.investimentoId })
     abrirModal('gasto')
   }
   const editar = (tipo: 'gasto' | 'entrada', id: string) => abrirModal(tipo === 'gasto' ? `gasto:${id}` : `editar-entrada:${id}`)

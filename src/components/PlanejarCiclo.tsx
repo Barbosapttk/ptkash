@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { cicloAtual, faturaDoMes, nomeCiclo, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, soma, useStore } from '../store'
+import { cicloAtual, faturaDoMes, nomeCiclo, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, useStore } from '../store'
 import type { Estado, Planejamento as Plano } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, parseValor, somaMes, valorParaCampo } from '../util'
 import { Icone, Janela, toast } from './ui'
 
-const PASSOS = ['Entradas', 'Contas', 'Pendências', 'Resumo']
-const vazio = (): Plano => ({ entradas: {}, contas: {}, pendencias: {} })
+const PASSOS = ['Entradas', 'Contas', 'Dívidas e investimentos', 'Resumo']
+const vazio = (): Plano => ({ entradas: {}, contas: {}, pendencias: {}, investimentos: {} })
 
 /** Data de vencimento (dentro do ciclo) para um dia do mês. */
 function vencimentoNoCiclo(e: Estado, ciclo: string, dia: number) {
@@ -26,11 +26,12 @@ export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
   const faturas = e.cartoes.filter((k) => k.diaVencimento).reduce((s, k) => s + soma(faturaDoMes(e, k.id, mesDe(vencimentoNoCiclo(e, ciclo, k.diaVencimento!)))), 0)
   const devo = e.pendencias.filter((x) => x.tipo === 'devo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
   const recebo = e.pendencias.filter((x) => x.tipo === 'recebo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
+  const investir = e.investimentos.reduce((s, x) => s + (p.investimentos?.[x.id] ?? 0), 0)
   const entra = entradas + recebo
-  const sai = contas + faturas + devo
+  const sai = contas + faturas + devo + investir
   const { inicio, fim } = periodoCiclo(e, ciclo)
   const semanas = Math.max(1, (new Date(fim + 'T12:00:00').getTime() - new Date(inicio + 'T12:00:00').getTime()) / 864e5 / 7)
-  return { entradas, recebo, contas, faturas, devo, entra, sai, sobra: Math.round((entra - sai) * 100) / 100, porSemana: Math.round(((entra - sai) / semanas) * 100) / 100 }
+  return { entradas, recebo, contas, faturas, devo, investir, entra, sai, sobra: Math.round((entra - sai) * 100) / 100, porSemana: Math.round(((entra - sai) / semanas) * 100) / 100 }
 }
 
 /** Cartão no topo do painel: chama para planejar o ciclo ou mostra a sobra prevista. */
@@ -79,7 +80,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
   const [passo, setPasso] = useState(0)
   const [p, setP] = useState<Plano>(() => {
     const atual = estado.planejamentos[ciclo]
-    if (atual) return { entradas: { ...atual.entradas }, contas: { ...atual.contas }, pendencias: { ...atual.pendencias }, revisadoEm: atual.revisadoEm }
+    if (atual) return { entradas: { ...atual.entradas }, contas: { ...atual.contas }, pendencias: { ...atual.pendencias }, investimentos: { ...(atual.investimentos ?? {}) }, revisadoEm: atual.revisadoEm }
     // Primeiro planejamento do ciclo: começa com as previsões fixas e os valores atuais das contas
     const b = vazio()
     for (const t of estado.tiposEntrada) if (t.fixa && t.valorPrevisto) b.entradas[t.id] = t.valorPrevisto
@@ -91,7 +92,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
   function definir(campo: keyof Omit<Plano, 'revisadoEm'>, id: string, texto: string) {
     const v = texto.trim() === '' ? undefined : parseValor(texto)
     if (v !== undefined && !(v >= 0)) return
-    setP((x) => { const m = { ...x[campo] }; if (v === undefined) delete m[id]; else m[id] = v; return { ...x, [campo]: m } })
+    setP((x) => { const m = { ...(x[campo] ?? {}) }; if (v === undefined) delete m[id]; else m[id] = v; return { ...x, [campo]: m } })
   }
   const salvar = (final: boolean) => {
     const novo: Plano = { ...p, revisadoEm: final ? hojeISO() : p.revisadoEm }
@@ -183,8 +184,8 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
 
       {passo === 2 && (
         <div className="plan-passo">
-          <p className="muted">Quanto você pretende pagar das suas dívidas neste ciclo? E espera receber de alguém?</p>
-          {devo.length === 0 && recebo.length === 0 && <p className="vazio">Nenhuma pendência em aberto. Dívidas e valores a receber ficam na aba Pendências.</p>}
+          <p className="muted">Quanto você pretende pagar das suas dívidas e guardar nos investimentos neste ciclo? E espera receber de alguém?</p>
+          {devo.length === 0 && recebo.length === 0 && estado.investimentos.length === 0 && <p className="vazio">Nenhuma pendência nem investimento cadastrado. Eles ficam nas abas Pendências e Investimentos.</p>}
           {devo.length > 0 && <>
             <h3 className="plan-sub">Eu devo</h3>
             <div className="plan-tabela">
@@ -207,6 +208,17 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               ))}
             </div>
           </>}
+          {estado.investimentos.length > 0 && <>
+            <h3 className="plan-sub">Investimentos</h3>
+            <div className="plan-tabela">
+              {estado.investimentos.map((x) => (
+                <div className="plan-linha" key={x.id}>
+                  <div><div className="forte">{x.nome}</div><div className="sub">Saldo {fmt(saldoInvestimento(estado, x.id))}{x.meta ? ` · meta ${fmt(x.meta)}` : ''}</div></div>
+                  <input className="input" inputMode="decimal" aria-label={`Quanto aplicar em ${x.nome} neste ciclo`} placeholder="0,00" defaultValue={p.investimentos?.[x.id] !== undefined ? valorParaCampo(p.investimentos[x.id]) : ''} onBlur={(e) => definir('investimentos', x.id, e.target.value)} />
+                </div>
+              ))}
+            </div>
+          </>}
         </div>
       )}
 
@@ -214,7 +226,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
         <div className="plan-passo">
           <div className="plan-resumo">
             <div><span className="sub">Deve entrar</span><span className="forte verde">{fmt(r.entra)}</span><span className="sub">{fmt(r.entradas)} de entradas{r.recebo ? ` + ${fmt(r.recebo)} de quem te deve` : ''}</span></div>
-            <div><span className="sub">Deve sair</span><span className="forte vermelho">{fmt(r.sai)}</span><span className="sub">{fmt(r.contas)} contas · {fmt(r.faturas)} faturas{r.devo ? ` · ${fmt(r.devo)} dívidas` : ''}</span></div>
+            <div><span className="sub">Deve sair</span><span className="forte vermelho">{fmt(r.sai)}</span><span className="sub">{fmt(r.contas)} contas · {fmt(r.faturas)} faturas{r.devo ? ` · ${fmt(r.devo)} dívidas` : ''}{r.investir ? ` · ${fmt(r.investir)} investimentos` : ''}</span></div>
             <div><span className="sub">Sobra prevista</span><span className="forte" style={{ color: r.sobra >= 0 ? 'var(--yel)' : 'var(--red-txt)' }}>{fmt(r.sobra)}</span><span className="sub">{r.sobra >= 0 ? `Cerca de ${fmt(r.porSemana)} por semana para mercado, lazer e o resto` : 'As saídas previstas passam das entradas'}</span></div>
           </div>
           <p className="sub">Os gastos do dia a dia (mercado, comer fora, lazer…) saem da sobra. Dá para revisar o planejamento a qualquer momento pelo painel.</p>

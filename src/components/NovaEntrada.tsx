@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cicloDaData, nomeCiclo, pendenciasAbertas, previsoesDoCiclo, saldoDaPendencia, useStore } from '../store'
-import { TIPO_TERCEIROS } from '../seed'
+import { TIPO_RESGATE, TIPO_TERCEIROS } from '../seed'
 import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { Janela, toast } from './ui'
 
@@ -13,6 +13,7 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
   const primeiraVez = useRef(true)
   const tipos = [...estado.tiposEntrada].filter((t) => t.id !== TIPO_TERCEIROS.id).sort((a, b) => Number(b.fixa) - Number(a.fixa))
   const [pendenciaId, setPendenciaId] = useState(orig?.pendenciaId ?? pendenciaInicial ?? '')
+  const [investimentoId, setInvestimentoId] = useState(orig?.investimentoId ?? '')
   const [tipoId, setTipoId] = useState(orig?.tipoId ?? tipoInicial ?? (pendenciaInicial ? TIPO_TERCEIROS.id : tipos[0]?.id) ?? NOVO)
   const abertas = pendenciasAbertas(estado, 'recebo').filter((p) => p.id !== orig?.pendenciaId)
   const listaPend = [...(orig?.pendenciaId ? estado.pendencias.filter((p) => p.id === orig.pendenciaId) : []), ...abertas]
@@ -22,7 +23,7 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
   const [obs, setObs] = useState(orig && orig.descricao !== estado.tiposEntrada.find((t) => t.id === orig.tipoId)?.nome ? orig.descricao : '')
   const [erro, setErro] = useState('')
   const valorRef = useRef<HTMLInputElement>(null)
-  const tipo = estado.tiposEntrada.find((t) => t.id === tipoId) ?? (tipoId === TIPO_TERCEIROS.id ? TIPO_TERCEIROS : undefined)
+  const tipo = estado.tiposEntrada.find((t) => t.id === tipoId) ?? (tipoId === TIPO_TERCEIROS.id ? TIPO_TERCEIROS : tipoId === TIPO_RESGATE.id ? TIPO_RESGATE : undefined)
   const ciclo = cicloDaData(estado, /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeISO())
   const prev = previsoesDoCiclo(estado, ciclo).find((p) => p.tipoId === tipoId)
 
@@ -45,16 +46,18 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
     if (tipoId === NOVO && !novoNome.trim()) { setErro('Dê um nome para o novo tipo de entrada.'); return }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErro('Escolha a data.'); return }
     if (tipoId === TIPO_TERCEIROS.id && !pendenciaId) { setErro('Escolha quem pagou.'); return }
+    if (tipoId === TIPO_RESGATE.id && estado.investimentos.length > 0 && !investimentoId) { setErro('Escolha de qual investimento saiu o resgate.'); return }
+    const inv = tipoId === TIPO_RESGATE.id ? investimentoId || undefined : undefined
     setErro('')
     const idTipo = tipoId === NOVO ? uid() : tipoId
     const nome = tipoId === NOVO ? novoNome.trim() : tipo!.nome
     const pend = tipoId === TIPO_TERCEIROS.id ? estado.pendencias.find((p) => p.id === pendenciaId) : undefined
     atualizar((s) => ({
       ...s,
-      tiposEntrada: tipoId === NOVO ? [...s.tiposEntrada, { id: idTipo, nome, fixa: false }] : idTipo === TIPO_TERCEIROS.id && !s.tiposEntrada.some((t) => t.id === idTipo) ? [...s.tiposEntrada, TIPO_TERCEIROS] : s.tiposEntrada,
+      tiposEntrada: tipoId === NOVO ? [...s.tiposEntrada, { id: idTipo, nome, fixa: false }] : [TIPO_TERCEIROS, TIPO_RESGATE].reduce((ts, t) => (idTipo === t.id && !ts.some((x) => x.id === t.id) ? [...ts, t] : ts), s.tiposEntrada),
       rendas: orig
-        ? s.rendas.map((r) => (r.id === orig.id ? { ...r, data, valor: v, descricao: obs.trim() || (pend ? `${pend.pessoa} devolveu` : nome), tipoId: idTipo, pendenciaId: pend?.id } : r))
-        : [...s.rendas, { id: uid(), data, valor: v, descricao: obs.trim() || (pend ? `${pend.pessoa} devolveu` : nome), tipoId: idTipo, pendenciaId: pend?.id }],
+        ? s.rendas.map((r) => (r.id === orig.id ? { ...r, data, valor: v, descricao: obs.trim() || (pend ? `${pend.pessoa} devolveu` : nome), tipoId: idTipo, pendenciaId: pend?.id, investimentoId: inv } : r))
+        : [...s.rendas, { id: uid(), data, valor: v, descricao: obs.trim() || (pend ? `${pend.pessoa} devolveu` : nome), tipoId: idTipo, pendenciaId: pend?.id, investimentoId: inv }],
     }))
     toast(orig ? 'Entrada atualizada' : `${nome}: ${fmt(v)} recebido`)
     onFechar()
@@ -67,6 +70,7 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
           <span className="label">Tipo de entrada</span>
           <div className="pills" role="group" aria-label="Tipo de entrada">
             {tipos.map((t) => <button type="button" key={t.id} className={`pill${tipoId === t.id ? ' on' : ''}`} onClick={() => { setTipoId(t.id); setPendenciaId('') }}>{t.nome}{t.fixa ? ' · fixa' : ''}</button>)}
+            {estado.investimentos.length > 0 && !tipos.some((t) => t.id === TIPO_RESGATE.id) && <button type="button" className={`pill${tipoId === TIPO_RESGATE.id ? ' on' : ''}`} onClick={() => { setTipoId(TIPO_RESGATE.id); setPendenciaId('') }}>{TIPO_RESGATE.nome}</button>}
             {(listaPend.length > 0 || tipoId === TIPO_TERCEIROS.id) && <button type="button" className={`pill${tipoId === TIPO_TERCEIROS.id ? ' on' : ''}`} onClick={() => { setTipoId(TIPO_TERCEIROS.id); if (!pendenciaId && listaPend.length === 1) setPendenciaId(listaPend[0].id) }}>{TIPO_TERCEIROS.nome}</button>}
             <button type="button" className={`pill${tipoId === NOVO ? ' on' : ''}`} onClick={() => setTipoId(NOVO)}>+ Novo tipo</button>
           </div>
@@ -80,6 +84,13 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
         </div>
         <div className="campo"><label className="label" htmlFor="e-obs">Observação (opcional)</label>
           <input id="e-obs" className="input" placeholder="Ex.: salário de dezembro" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
+        {tipoId === TIPO_RESGATE.id && estado.investimentos.length > 0 && (
+          <div className="campo"><label className="label" htmlFor="e-inv">De qual investimento?</label>
+            <select id="e-inv" className="input" value={investimentoId} onChange={(e) => setInvestimentoId(e.target.value)}>
+              <option value="">Escolha…</option>
+              {estado.investimentos.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+            </select></div>
+        )}
         {tipoId === TIPO_TERCEIROS.id && (
           <div className="campo"><label className="label" htmlFor="e-pend">Quem pagou?</label>
             <select id="e-pend" className="input" value={pendenciaId} onChange={(e) => { setPendenciaId(e.target.value); if (e.target.value && !orig) setValor(valorParaCampo(saldoDaPendencia(estado, e.target.value))) }}>

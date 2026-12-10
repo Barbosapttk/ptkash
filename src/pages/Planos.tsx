@@ -27,8 +27,8 @@ export function Planos() {
     atualizar((s) => ({ ...s, desejos: s.desejos.map((d) => (d.id === id ? { ...d, guardado: v } : d)) }))
   }
   function comprei(d: Desejo) {
-    atualizar((s) => ({ ...s, desejos: s.desejos.map((x) => (x.id === d.id ? { ...x, comprado: true } : x)) }))
-    setRascunho({ valor: valorParaCampo(d.preco), descricao: d.nome })
+    // Só fica como comprado quando o gasto for salvo
+    setRascunho({ valor: valorParaCampo(d.preco), descricao: d.nome, desejoId: d.id })
     abrirModal('gasto')
     toast('Confira o valor e a forma de pagamento e salve o gasto')
   }

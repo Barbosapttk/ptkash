@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { pendenciasAbertas, saldoDaPendencia, useStore, valorParcela } from '../store'
-import { CAT_DIVIDAS } from '../seed'
+import { CAT_DIVIDAS, CAT_INVEST } from '../seed'
 import { GRUPOS, type Pagamento } from '../types'
 import { comprimirFoto, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { Icone, Janela, VerFoto, toast } from './ui'
@@ -26,6 +26,8 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
   const setPag = (v: string) => { pagTocado.current = true; setPagEstado(v) } // 'pix' | 'debito' | 'dinheiro' | 'cartao:<id>'
   const [parcelas, setParcelas] = useState(orig?.parcelas ?? 1)
   const [pendenciaId, setPendenciaId] = useState(orig?.pendenciaId ?? '')
+  const [investimentoId, setInvestimentoId] = useState(orig?.investimentoId ?? '')
+  const [desejoId, setDesejoId] = useState('')
   const [foto, setFoto] = useState<File | null>(null)
   const [fotoAtual, setFotoAtual] = useState(orig?.fotoId)
   const [verFoto, setVerFoto] = useState(false)
@@ -44,6 +46,8 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
     if (rascunho.descricao) setDescricao(rascunho.descricao)
     if (rascunho.categoriaId) setCategoriaId(rascunho.categoriaId)
     if (rascunho.pag) setPag(rascunho.pag)
+    if (rascunho.investimentoId) setInvestimentoId(rascunho.investimentoId)
+    if (rascunho.desejoId) setDesejoId(rascunho.desejoId)
     if (rascunho.pendenciaId) { setPendenciaId(rascunho.pendenciaId); tocado.current.descricao = true }
     setRascunho(null)
   }, [rascunho, setRascunho])
@@ -53,7 +57,11 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
   const listaPend = [...(orig?.pendenciaId ? estado.pendencias.filter((p) => p.id === orig.pendenciaId) : []), ...abertas]
   // "Pagamento de dívidas" aparece na lista quando há dívidas em aberto (mesmo antes de existir)
   const categorias = estado.categorias.some((c) => c.id === CAT_DIVIDAS.id) || (categoriaId !== CAT_DIVIDAS.id && listaPend.length === 0) ? estado.categorias : [...estado.categorias, CAT_DIVIDAS]
-  const ehDivida = categoriaId === CAT_DIVIDAS.id
+  // Ao editar um gasto que já está ligado a uma dívida ou investimento, a ligação continua (mesmo com outra categoria)
+  const ehDivida = categoriaId === CAT_DIVIDAS.id || !!orig?.pendenciaId
+  const ehAporte = categoriaId === CAT_INVEST.id || !!orig?.investimentoId
+  const comInvest = estado.investimentos.length > 0
+  const categoriasLista = comInvest && !categorias.some((c) => c.id === CAT_INVEST.id) ? [...categorias, CAT_INVEST] : categorias
   function escolherPendencia(id: string) {
     setPendenciaId(id)
     const p = estado.pendencias.find((x) => x.id === id)
@@ -115,8 +123,9 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
       if (foto) { fotoId = uid(); await salvarFoto(fotoId, await comprimirFoto(foto)) }
       if (orig?.fotoId && orig.fotoId !== fotoId) apagarFoto(orig.fotoId)
       const pagamento: Pagamento = cartaoId ? 'cartao' : (pag as Pagamento)
-      const novo = { ...(orig ?? {}), id: orig?.id ?? uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId, pendenciaId: ehDivida && pendenciaId ? pendenciaId : undefined }
-      atualizar((s) => ({ ...s, categorias: categoriaId === CAT_DIVIDAS.id && !s.categorias.some((c) => c.id === CAT_DIVIDAS.id) ? [...s.categorias, CAT_DIVIDAS] : s.categorias, lancamentos: orig ? s.lancamentos.map((l) => (l.id === orig.id ? novo : l)) : [...s.lancamentos, novo] }))
+      if (categoriaId === CAT_INVEST.id && comInvest && !investimentoId) { setErro('Escolha em qual investimento foi o aporte.'); return }
+      const novo = { ...(orig ?? {}), id: orig?.id ?? uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId, pendenciaId: ehDivida && pendenciaId ? pendenciaId : undefined, investimentoId: ehAporte && investimentoId ? investimentoId : undefined }
+      atualizar((s) => ({ ...s, desejos: desejoId ? s.desejos.map((d) => (d.id === desejoId ? { ...d, comprado: true } : d)) : s.desejos, categorias: [CAT_DIVIDAS, CAT_INVEST].reduce((cs, c) => (categoriaId === c.id && !cs.some((x) => x.id === c.id) ? [...cs, c] : cs), s.categorias), lancamentos: orig ? s.lancamentos.map((l) => (l.id === orig.id ? novo : l)) : [...s.lancamentos, novo] }))
       toast(orig ? 'Gasto atualizado' : cartaoId && parcelas > 1 ? `Compra de ${fmt(v)} em ${parcelas}x salva` : `Gasto de ${fmt(v)} salvo`)
       onFechar()
     } catch (err) {
@@ -144,11 +153,18 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
           <select id="g-cat" className="input" value={categoriaId} onChange={(e) => { tocado.current.categoria = true; setCategoriaId(e.target.value) }}>
             {GRUPOS.map((g) => (
               <optgroup key={g} label={g}>
-                {categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                {categoriasLista.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
               </optgroup>
             ))}
           </select>
         </div>
+        {ehAporte && comInvest && (
+          <div className="campo"><label className="label" htmlFor="g-inv">Em qual investimento?</label>
+            <select id="g-inv" className="input" value={investimentoId} onChange={(e) => setInvestimentoId(e.target.value)}>
+              <option value="">Nenhum em especial</option>
+              {estado.investimentos.map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+            </select></div>
+        )}
         {ehDivida && listaPend.length > 0 && (
           <div className="campo"><label className="label" htmlFor="g-pend">Qual dívida? (opcional)</label>
             <select id="g-pend" className="input" value={pendenciaId} onChange={(e) => escolherPendencia(e.target.value)}>

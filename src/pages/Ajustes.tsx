@@ -173,6 +173,8 @@ function CartoesConfig() {
   }
   async function excluirCartao(id: string, nome: string) {
     if (estado.lancamentos.some((l) => l.cartaoId === id)) { toast(`O ${nome} tem compras lançadas e não pode ser excluído`); return }
+    // Cobranças recorrentes que já entraram em faturas fazem parte do histórico: não dá para apagar junto
+    if (estado.recorrentes.some((r) => r.cartaoId === id && r.inicio <= mesDe(hojeISO()))) { toast(`O ${nome} tem cobranças recorrentes que já entraram em faturas. Ele fica guardado para o histórico; encerre as cobranças para elas pararem.`); return }
     if (!(await confirmar(`Excluir o ${nome}?`))) return
     atualizar((s) => ({ ...s, cartoes: s.cartoes.filter((c) => c.id !== id), contas: s.contas.filter((c) => c.cartaoId !== id), recorrentes: s.recorrentes.filter((r) => r.cartaoId !== id) }))
   }

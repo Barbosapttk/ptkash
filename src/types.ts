@@ -46,6 +46,7 @@ export interface Planejamento {
   entradas: Record<string, number> // tipoId -> quanto espera receber no ciclo
   contas: Record<string, number> // contaId -> valor da conta neste ciclo (boleto do mês)
   pendencias: Record<string, number> // pendenciaId -> quanto pretende pagar/receber no ciclo
+  investimentos?: Record<string, number> // investimentoId -> quanto pretende aplicar no ciclo
   revisadoEm?: string // data em que o planejamento foi concluído
 }
 
