@@ -309,3 +309,6 @@ td.acoes .icone-btn { display: inline-flex; vertical-align: middle; }
 @container (max-width: 720px) { .pizza { grid-template-columns: minmax(150px, 190px) minmax(0, 1fr); gap: 16px; } }
 /* Valor em reais nunca quebra no meio (ex.: "R$ 1.906,4" / "2") */
 td.direita.forte, td.direita .forte { white-space: nowrap; }
+.google-status { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; margin: 6px 0 10px; }
+.google-status > div:first-child { min-width: 0; flex: 1 1 260px; display: flex; flex-direction: column; gap: 4px; }
+.google-acoes { display: flex; gap: 10px; flex-wrap: wrap; }

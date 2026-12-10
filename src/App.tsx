@@ -49,7 +49,6 @@ export default function App() {
           ))}
         </nav>
         <div className="rodape">
-          <div className="aviso-side"><Icone n="cal" s={18} cor="var(--yel)" /><span>Google Agenda: conecta na etapa 4</span></div>
           <Atualizacao />
           <div className="aviso-side" role="status" style={nuvem === 'erro' ? { borderColor: 'var(--red)', color: 'var(--red-txt)' } : undefined}>
             <i style={{ width: 8, height: 8, borderRadius: 4, flex: 'none', background: nuvem === 'salvo' ? '#3ecf8e' : nuvem === 'salvando' ? 'var(--yel)' : 'var(--red)' }} />

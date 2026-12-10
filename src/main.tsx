@@ -5,6 +5,7 @@ import './index.css'
 import './visuais.css'
 import App from './App'
 import { StoreProvider } from './store'
+import { GoogleProvider } from './components/GoogleAgenda'
 import { supabase } from './db'
 import { Entrar } from './components/Entrar'
 
@@ -22,7 +23,7 @@ function Raiz() {
   if (!session && login) return <Entrar onVoltar={() => setLogin(false)} />
   return (
     <StoreProvider key={session?.user.id ?? 'local'} session={session} abrirLogin={() => setLogin(true)}>
-      <App />
+      <GoogleProvider><App /></GoogleProvider>
     </StoreProvider>
   )
 }

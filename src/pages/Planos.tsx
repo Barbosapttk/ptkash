@@ -3,6 +3,7 @@ import { useStore } from '../store'
 import type { Desejo, Plano, Prazo } from '../types'
 import { dataBR, fmt, hojeISO, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, confirmar, toast } from '../components/ui'
+import { BotaoGoogle } from '../components/GoogleAgenda'
 
 const PRIOR: Record<Desejo['prioridade'], string> = { alta: 'Prioridade alta', media: 'Média', baixa: 'Baixa' }
 
@@ -58,7 +59,7 @@ export function Planos() {
 
   return (
     <>
-      <header className="topo"><div><div className="sub">O que vem pela frente</div><h1>Planos</h1></div></header>
+      <header className="topo"><div><div className="sub">O que vem pela frente</div><h1>Planos</h1></div><BotaoGoogle /></header>
       <div className="cols">
         <section className="col-2">
           <h2>A fazer</h2>

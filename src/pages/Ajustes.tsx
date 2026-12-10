@@ -6,9 +6,10 @@ import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo 
 import { Icone, confirmar, toast } from '../components/ui'
 import { COR_GRUPO } from '../components/graficos'
 import { Atualizacao } from '../components/Atualizacao'
+import { AjustesGoogle } from '../components/GoogleAgenda'
 
-type Aba = 'categorias' | 'entradas' | 'cartoes' | 'dados'
-const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['dados', 'Dados e backup']]
+type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados'
+const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['google', 'Google Agenda'], ['dados', 'Dados e backup']]
 
 export function Ajustes() {
   const [aba, setAba] = useState<Aba>('categorias')
@@ -21,6 +22,7 @@ export function Ajustes() {
       {aba === 'categorias' && <Categorias />}
       {aba === 'entradas' && <TiposEntrada />}
       {aba === 'cartoes' && <CartoesConfig />}
+      {aba === 'google' && <AjustesGoogle />}
       {aba === 'dados' && <Dados />}
     </>
   )
