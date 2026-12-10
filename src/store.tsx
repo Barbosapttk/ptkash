@@ -9,7 +9,7 @@ import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } 
 // Sem login, os dados ficam salvos neste computador (IndexedDB do navegador).
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
-export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'pendencias' | 'planos' | 'resumo' | 'ajustes'
+export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
 export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
@@ -314,4 +314,26 @@ export function pagarConta(s: Estado, item: ItemConta): Estado {
   const hoje = hojeISO()
   const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
   return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
+}
+
+// ---------- Investimentos ----------
+export const aportesDe = (e: Estado, id: string) => e.lancamentos.filter((l) => l.investimentoId === id)
+export const resgatesDe = (e: Estado, id: string) => e.rendas.filter((r) => r.investimentoId === id)
+/** Saldo de hoje = saldo inicial + aportes − resgates + ajustes de rendimento (cada "Atualizar saldo" guarda a diferença). */
+function contasInvestimento(e: Estado, id: string) {
+  const inv = e.investimentos.find((i) => i.id === id)
+  if (!inv || !inv.saldos.length) return { saldo: 0, rendimento: 0 }
+  const ini = inv.saldos[0]
+  const hoje = hojeISO()
+  const dentro = (d: string) => d >= ini.data && d <= hoje
+  const ap = aportesDe(e, id).filter((l) => dentro(l.data)).reduce((s, l) => s + l.valor, 0)
+  const rs = resgatesDe(e, id).filter((r) => dentro(r.data)).reduce((s, r) => s + r.valor, 0)
+  const rendimento = inv.saldos.slice(1).reduce((s, x) => s + (x.ajuste ?? 0), 0)
+  return { saldo: Math.round((ini.valor + ap - rs + rendimento) * 100) / 100, rendimento: Math.round(rendimento * 100) / 100 }
+}
+export const saldoInvestimento = (e: Estado, id: string) => contasInvestimento(e, id).saldo
+/** Quanto saiu do seu bolso (saldo inicial + aportes − resgates) e quanto rendeu além disso. */
+export function rendimentoInvestimento(e: Estado, id: string) {
+  const { saldo, rendimento } = contasInvestimento(e, id)
+  return { investido: Math.round((saldo - rendimento) * 100) / 100, rendimento }
 }

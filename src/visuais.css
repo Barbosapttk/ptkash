@@ -50,3 +50,6 @@
 .acoes-pagina { display: none !important; }
 :root .kpis-pend .kpi:nth-child(1) .label { color: #f08a8a; }
 :root .kpis-pend .kpi:nth-child(2) .label { color: #5fc9ae; }
+:root .kpis-invest .kpi:nth-child(1) .label { color: #5fc9ae; }
+:root .kpis-invest .kpi:nth-child(2) .label { color: var(--yel); }
+:root .kpis-invest .kpi:nth-child(3) .label { color: #8ab4f8; }

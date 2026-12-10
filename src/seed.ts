@@ -111,7 +111,7 @@ const SIM_DEZ: Sim[] = [
   [15, 'roupas', 289.9, 'Roupa para as festas'],
   [21, 'passeios', 120, 'Passeio de fim de ano'],
   [2, 'mac', 215, 'Mac'],
-  [5, 'fundo-emergencia', 800, 'Fundo de emergência'],
+  [5, 'fundo-emergencia', 800, 'Fundo de emergência', { investimentoId: 'inv-reserva' }],
   [5, 'carro', 500, 'Carro'],
   [28, 'fatura-importada', 2480.9, 'Fatura Itaú de dezembro (simulação)', { pagamento: 'cartao', cartaoId: 'itau' }],
   [28, 'fatura-importada', 612.35, 'Fatura Mercado Pago de dezembro (simulação)', { pagamento: 'cartao', cartaoId: 'mp' }],
@@ -133,7 +133,7 @@ const SIM_JAN: Sim[] = [
   [5, 'carro', 500, 'Carro'],
   [20, 'cheque-especial', 12.4, 'Juros do cheque especial'],
   [2, 'mac', 215, 'Mac'],
-  [5, 'fundo-emergencia', 600, 'Fundo de emergência'],
+  [5, 'fundo-emergencia', 600, 'Fundo de emergência', { investimentoId: 'inv-reserva' }],
   [28, 'fatura-importada', 1640.1, 'Fatura Itaú de janeiro (simulação)', { pagamento: 'cartao', cartaoId: 'itau' }],
   [28, 'fatura-importada', 355.8, 'Fatura Mercado Pago de janeiro (simulação)', { pagamento: 'cartao', cartaoId: 'mp' }],
 ]
@@ -158,6 +158,9 @@ const rendasSim: Renda[] = [
 
 /** Categoria e tipo de entrada criados quando você registra o primeiro pagamento/recebimento de uma pendência. */
 export const CAT_DIVIDAS = { id: 'pagamento-dividas', nome: 'Pagamento de dívidas', grupo: 'Obrigações' as const }
+export const CAT_INVEST = { id: 'aportes-investimentos', nome: 'Aportes em investimentos', grupo: 'Economias' as const }
+export const TIPO_RESGATE: TipoEntrada = { id: 'resgate-investimento', nome: 'Resgate de investimento', fixa: false }
+export const TIPOS_INVESTIMENTO = ['Reserva de emergência', 'Renda fixa (CDB, LCI, LCA)', 'Tesouro Direto', 'Poupança', 'Ações e FIIs', 'Fundos', 'Previdência', 'Criptomoedas', 'Outro']
 export const TIPO_TERCEIROS: TipoEntrada = { id: 'valores-recebidos', nome: 'Acerto de quem me devia', fixa: false }
 
 export function estadoInicial(): Estado {
@@ -183,6 +186,10 @@ export function estadoInicial(): Estado {
       { id: 'pr-ricardo', tipo: 'recebo', pessoa: 'Ricardo', descricao: 'Ingresso do show', valor: 350, criadaEm: '2026-11-20' },
     ],
     planejamentos: {},
+    investimentos: [
+      { id: 'inv-reserva', nome: 'Reserva de emergência', tipo: 'Reserva de emergência', instituicao: 'Nubank (caixinha)', meta: 15000, saldos: [{ data: '2026-11-30', valor: 4000 }, { data: '2026-12-08', valor: 4812.3, ajuste: 12.3 }] },
+      { id: 'inv-tesouro', nome: 'Tesouro Selic 2029', tipo: 'Tesouro Direto', instituicao: 'XP', saldos: [{ data: '2026-11-30', valor: 5200 }, { data: '2026-12-08', valor: 5231.2, ajuste: 31.2 }] },
+    ],
     orcamentos: {},
     cartoes: [
       { id: 'itau', nome: 'Cartão Itaú', cor: '#7A1C1C', diaVencimento: 10 },
@@ -206,7 +213,7 @@ export function estadoInicial(): Estado {
 
 /** Usuário novo: tudo vazio. Categorias, entradas, cartões e contas são cadastrados por ele no primeiro acesso. */
 export function estadoBase(): Estado {
-  return { versao: 2, configurado: false, categorias: [], lancamentos: [], tiposEntrada: [], rendas: [], orcamentos: {}, cartoes: [], recorrentes: [], contas: [], desejos: [], planos: [], pendencias: [], planejamentos: {} }
+  return { versao: 2, configurado: false, categorias: [], lancamentos: [], tiposEntrada: [], rendas: [], orcamentos: {}, cartoes: [], recorrentes: [], contas: [], desejos: [], planos: [], pendencias: [], planejamentos: {}, investimentos: [] }
 }
 
 /** Sugestões mostradas no primeiro acesso (vindas da planilha). Só entram se o usuário clicar. */
@@ -236,6 +243,7 @@ export function migrar(e: Record<string, unknown> & Partial<Estado>): Estado {
   s.planos = (s.planos ?? []).map((p) => (p.prazo ? p : { id: p.id, titulo: p.titulo, prazo: p.data ? 'data' : 'mes', data: p.data, criadoEm: p.data ?? hojeISO(), feito: !!p.feito }))
   s.orcamentos = s.orcamentos ?? {}
   s.pendencias = s.pendencias ?? []
+  s.investimentos = s.investimentos ?? []
   s.planejamentos = s.planejamentos ?? {}
   s.versao = 2
   return s

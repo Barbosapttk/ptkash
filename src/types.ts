@@ -16,10 +16,11 @@ export interface Lancamento {
   contaId?: string
   anterior?: boolean // parcelamento que já existia antes de começar a usar o app (cadastrado no primeiro acesso)
   pendenciaId?: string // pagamento que abate uma dívida (Pendências → Eu devo)
+  investimentoId?: string // aporte em um investimento
 }
 /** Tipo de entrada de dinheiro (Salário, Comissão...). As entradas do mesmo tipo ficam ligadas entre si. */
 export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number }
-export interface Renda { id: string; data: string; descricao: string; valor: number; tipoId?: string; pendenciaId?: string /* recebimento de quem me deve */ }
+export interface Renda { id: string; data: string; descricao: string; valor: number; tipoId?: string; pendenciaId?: string /* recebimento de quem me deve */; investimentoId?: string /* resgate de um investimento */ }
 export interface Cartao { id: string; nome: string; cor: string; limite?: number; diaFechamento?: number; diaVencimento?: number }
 /** Compra que se repete todo mês no cartão (assinatura, mensalidade). */
 export interface Recorrente { id: string; cartaoId: string; descricao: string; valor: number; categoriaId: string; inicio: string; fim?: string }
@@ -48,6 +49,17 @@ export interface Planejamento {
   revisadoEm?: string // data em que o planejamento foi concluído
 }
 
+/** Dinheiro guardado/investido. O saldo vem da última atualização informada mais os aportes e menos os resgates depois dela. */
+export interface Investimento {
+  id: string
+  nome: string
+  tipo: string // Reserva de emergência, Renda fixa, Tesouro Direto...
+  instituicao?: string
+  meta?: number
+  obs?: string
+  saldos: { data: string; valor: number; ajuste?: number }[] // o primeiro é o saldo inicial; os outros, atualizações (valor informado e a diferença = rendimento)
+}
+
 export interface Estado {
   versao: 2
   configurado?: boolean // false = mostrar o assistente de primeiro acesso
@@ -62,6 +74,7 @@ export interface Estado {
   desejos: Desejo[]
   planos: Plano[]
   pendencias: Pendencia[]
+  investimentos: Investimento[]
   planejamentos: Record<string, Planejamento>
   diaCiclo?: number // dia em que começa o ciclo financeiro (dia do salário); sem valor = dia 1
 }

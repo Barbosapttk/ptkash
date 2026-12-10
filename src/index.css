@@ -379,3 +379,10 @@ details.card > summary { cursor: pointer; }
 .aviso { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 12px; border: 1px solid rgba(245, 197, 24, 0.35); background: rgba(245, 197, 24, 0.06); color: var(--yel); flex-wrap: wrap; }
 .aviso.atrasado { border-color: rgba(214, 40, 40, 0.45); background: rgba(214, 40, 40, 0.08); color: var(--red-txt); }
 .aviso-txt { flex: 1 1 240px; min-width: 0; color: var(--txt); }
+
+/* Investimentos */
+.grid-invest { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .grid-invest { grid-template-columns: minmax(0, 1fr); } }
+.col-lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.valor-invest { font-size: 20px; }
+.tipo-invest { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }

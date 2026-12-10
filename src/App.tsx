@@ -14,6 +14,7 @@ import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
 import { Pendencias } from './pages/Pendencias'
+import { Investimentos, MovimentoInvestimento } from './pages/Investimentos'
 import { PlanejarCiclo } from './components/PlanejarCiclo'
 import icone from './assets/icone.png'
 import { avisarPronto } from './components/JanelaUnica'
@@ -24,6 +25,7 @@ const MENU: [Pagina, NomeIcone, string][] = [
   ['cartoes', 'card', 'Cartões'],
   ['contas', 'cal', 'Contas a pagar'],
   ['pendencias', 'balanca', 'Pendências'],
+  ['investimentos', 'cresce', 'Investimentos'],
   ['planos', 'flag', 'Planos'],
   ['resumo', 'ano', 'Resumo do ano'],
   ['ajustes', 'ajustes', 'Ajustes'],
@@ -69,6 +71,7 @@ export default function App() {
             {pagina === 'cartoes' && <Cartoes />}
             {pagina === 'contas' && <Contas />}
             {pagina === 'pendencias' && <Pendencias />}
+            {pagina === 'investimentos' && <Investimentos />}
             {pagina === 'planos' && <Planos />}
             {pagina === 'resumo' && <Resumo />}
             {pagina === 'ajustes' && <Ajustes />}
@@ -78,6 +81,7 @@ export default function App() {
       {/* modal: 'gasto' | 'gasto:<id do lançamento>' | 'entrada' | 'entrada:<tipo>' | 'editar-entrada:<id da entrada>' */}
       {pronto && modal?.startsWith('gasto') && <LancarGasto key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('entrada') && <NovaEntrada key={modal} tipoInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
+      {pronto && modal?.startsWith('invest:') && <MovimentoInvestimento key={modal} acao={modal.split(':')[1] as 'aporte' | 'resgate' | 'saldo'} id={modal.split(':')[2]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('planejar:') && <PlanejarCiclo key={modal} ciclo={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('recebi:') && <RecebiRapido key={modal} tipoId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('receber:') && <NovaEntrada key={modal} pendenciaInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
