@@ -20,16 +20,17 @@ import { OfertaDadosLocais } from './components/Conta'
 import icone from './assets/icone.png'
 import { avisarPronto } from './components/JanelaUnica'
 
-const MENU: [Pagina, NomeIcone, string][] = [
-  ['inicio', 'home', 'Visão geral'],
-  ['lancamentos', 'lista', 'Lançamentos'],
-  ['cartoes', 'card', 'Cartões'],
-  ['contas', 'cal', 'Contas a pagar'],
-  ['pendencias', 'balanca', 'Pendências'],
-  ['investimentos', 'cresce', 'Investimentos'],
-  ['planos', 'flag', 'Planos'],
-  ['resumo', 'ano', 'Resumo do ano'],
-  ['ajustes', 'ajustes', 'Ajustes'],
+// [página, ícone, nome completo, legenda curta da barra lateral]
+const MENU: [Pagina, NomeIcone, string, string][] = [
+  ['inicio', 'home', 'Visão geral', 'Início'],
+  ['lancamentos', 'lista', 'Lançamentos', 'Lançamentos'],
+  ['cartoes', 'card', 'Cartões', 'Cartões'],
+  ['contas', 'cal', 'Contas a pagar', 'A pagar'],
+  ['pendencias', 'balanca', 'Pendências', 'Pendências'],
+  ['investimentos', 'cresce', 'Investimentos', 'Investimentos'],
+  ['planos', 'flag', 'Planos', 'Planos'],
+  ['resumo', 'ano', 'Resumo do ano', 'Ano'],
+  ['ajustes', 'ajustes', 'Ajustes', 'Ajustes'],
 ]
 
 export default function App() {
@@ -46,13 +47,13 @@ export default function App() {
         <img className="logo" src={logo} alt="PTKash" />
         <img className="logo-icone" src={icone} alt="PTKash" />
         <div className="acoes-side">
-          <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /><span className="txt">Novo gasto</span></button>
-          <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /><span className="txt">Nova entrada</span></button>
+          <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /><span className="txt">Novo gasto</span></button><span className="rotulo" aria-hidden="true">Gasto</span>
+          <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /><span className="txt">Nova entrada</span></button><span className="rotulo" aria-hidden="true">Entrada</span>
         </div>
         <nav className="nav" aria-label="Menu principal">
-          {MENU.map(([id, ic, nome]) => (
+          {MENU.map(([id, ic, nome, curto]) => (
             <button key={id} title={nome} className={pagina === id ? 'on' : ''} aria-current={pagina === id ? 'page' : undefined} onClick={() => irPara(id)}>
-              <Icone n={ic} /><span className="txt">{nome}</span>
+              <Icone n={ic} /><span className="txt">{nome}</span><span className="rotulo" aria-hidden="true">{curto}</span>
             </button>
           ))}
         </nav>

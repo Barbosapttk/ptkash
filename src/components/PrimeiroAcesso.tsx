@@ -1,14 +1,15 @@
+import { NotaCartao, pareceCartao } from './NotaCartao'
 import { useState } from 'react'
 import logo from '../assets/logo.webp'
 import { useStore } from '../store'
 import { CampoDiaCiclo } from './CampoDiaCiclo'
-import { JaNoCartao } from './JaNoCartao'
+import { JaNoCartao, cartoesComValorPendente } from './JaNoCartao'
 import { InstalarApp } from './Conta'
 import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
 import { hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { COR_GRUPO } from './graficos'
-import { Icone, toast } from './ui'
+import { confirmar, Icone, toast } from './ui'
 
 /** O app está "sem uso": nunca configurado e só com os dados de teste (ou nada). */
 export function precisaPrimeiroAcesso(e: Estado) {
@@ -27,6 +28,16 @@ const diaOuVazio = (t: string) => { if (t === '') return undefined; const n = Nu
 export function PrimeiroAcesso() {
   const { estado, atualizar, substituir, setMes, restaurarTeste, irPara } = useStore()
   const [passo, setPasso] = useState(0)
+  /** Antes de sair dos cartões: valor digitado sem "Adicionar" não pode se perder. */
+  async function avancar() {
+    const p = passo === 3 ? cartoesComValorPendente() : []
+    if (p.length) {
+      const nomes = p.map((x) => x.nome).join(', ')
+      if (!(await confirmar(`Você digitou um valor em ${nomes} e não clicou em "Adicionar". Adicionar agora e continuar?`))) return
+      if (!p.every((x) => x.gravar())) return // faltou algo: fica no passo e mostra o erro no cartão
+    }
+    setPasso(passo + 1)
+  }
   const mesAtual = mesDe(hojeISO())
   const temTeste = estado.configurado !== false && (estado.lancamentos.length > 0 || estado.rendas.length > 0)
 
@@ -68,7 +79,7 @@ export function PrimeiroAcesso() {
             : <button className="btn" title="Abre o app com os dados de teste: novembro (planilha), dezembro e janeiro (simulados)" onClick={restaurarTeste}>Inserir dados de teste</button>}
           <span className="sub">{passo > 0 && passo < 5 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
           {passo === 0 && <button className="btn red" onClick={comecar}>Começar configuração</button>}
-          {passo > 0 && passo < 5 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={() => setPasso(passo + 1)}>Continuar</button>}
+          {passo > 0 && passo < 5 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={avancar}>Continuar</button>}
           {passo === 5 && <button className="btn red" onClick={concluir}>Começar a usar</button>}
         </div>
       </div>
@@ -228,11 +239,13 @@ function PassoCategorias() {
     <div className="pa-texto">
       <h2>Como você quer separar seus gastos?</h2>
       <p className="muted">Escolha as categorias. Clique nas sugestões (vieram da sua planilha) ou crie as suas. Cada categoria fica dentro de um grupo, que é o que aparece no gráfico do painel.</p>
+      <NotaCartao />
       <form className="pa-add" onSubmit={(e) => { e.preventDefault(); if (nome.trim() && !tem(nome.trim())) { adicionar([{ nome: nome.trim(), grupo }]); setNome('') } }}>
         <input className="input" placeholder="Nova categoria (ex.: Farmácia)" aria-label="Nova categoria" value={nome} onChange={(e) => setNome(e.target.value)} />
         <select className="input" style={{ flex: '0 1 180px' }} aria-label="Grupo da categoria" value={grupo} onChange={(e) => setGrupo(e.target.value as Grupo)}>{GRUPOS.map((g) => <option key={g}>{g}</option>)}</select>
         <button className="btn" type="submit">Adicionar</button>
       </form>
+      {pareceCartao(nome) && <p className="sub amarelo" style={{ margin: 0 }}>O cartão você escolhe em Como pagou, no lançamento. A categoria é o que você comprou.</p>}
       {faltando.length > 0 && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => adicionar(faltando)}>Adicionar todas as sugestões ({faltando.length})</button>}
       <div className="pa-grupos">
         {GRUPOS.map((g) => {

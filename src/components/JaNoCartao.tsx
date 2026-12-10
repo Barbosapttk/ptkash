@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { GRUPOS, type Cartao } from '../types'
 import { fmt, hojeISO, mesFatura, nomeMes, parseValor, somaMes, uid } from '../util'
@@ -8,6 +8,10 @@ type Aba = 'mes' | 'fechada' | 'parcelas' | 'assinaturas'
 const ABAS: [Aba, string][] = [['mes', 'Compras do mês'], ['fechada', 'Fatura fechada'], ['parcelas', 'Parcelamentos'], ['assinaturas', 'Assinaturas']]
 export const DESC_FATURA_ATUAL = 'Compras anteriores ao PTKash'
 export const DESC_FATURA_FECHADA = 'Fatura fechada (antes do PTKash)'
+
+// Valores digitados e ainda não adicionados, por cartão: o primeiro acesso confere antes de continuar
+const pendentes = new Map<string, { nome: string; gravar: () => boolean }>()
+export const cartoesComValorPendente = () => [...pendentes.values()]
 
 /** "O que já está neste cartão?": total da fatura atual, fatura fechada a pagar, parcelamentos e assinaturas. */
 export function JaNoCartao({ cartao }: { cartao: Cartao }) {
@@ -34,10 +38,11 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
   const catPadrao = cat || estado.categorias[0]?.id || 'diversos'
 
   function trocar(a: Aba) { setAba(a); setValor(''); setDesc(''); setAtual(''); setTotal(''); setErro('') }
-  function adicionar(e: React.FormEvent) {
-    e.preventDefault()
+  function adicionar(e: React.FormEvent) { e.preventDefault(); gravar() }
+  /** Grava o que está digitado. Devolve false (e mostra o erro) se faltar algo. */
+  function gravar(): boolean {
     const v = parseValor(valor)
-    if (!(v > 0)) { setErro('Digite um valor maior que zero.'); return }
+    if (!(v > 0)) { setErro('Digite um valor maior que zero.'); return false }
     if (aba === 'mes') {
       // Entra na fatura aberta, como gasto real deste mês
       atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: hoje, valor: v, descricao: DESC_FATURA_ATUAL, categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id }] }))
@@ -47,17 +52,26 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
       atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${fechada}-${dia}`, valor: v, descricao: DESC_FATURA_FECHADA, categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, anterior: true, contaId: contaFatura }] }))
     } else if (aba === 'parcelas') {
       const a = Number(atual), t = Number(total)
-      if (!desc.trim() || !(t >= 2 && t <= 48) || !(a >= 1 && a <= t)) { setErro('Preencha a descrição e "parcela X de Y" (ex.: 3 de 10).'); return }
+      if (!desc.trim() || !(t >= 2 && t <= 48) || !(a >= 1 && a <= t)) { setErro('Preencha a descrição e "parcela X de Y" (ex.: 3 de 10).'); return false }
       // A parcela desta fatura é a X: a 1ª caiu (X−1) faturas atrás
       const inicio = somaMes(aberta, -(a - 1))
       const dia = cartao.diaFechamento ? String(Math.min(cartao.diaFechamento, 28)).padStart(2, '0') : '01'
       atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${inicio}-${dia}`, valor: Math.round(v * t * 100) / 100, descricao: desc.trim(), categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, parcelas: t, anterior: true }] }))
     } else {
-      if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: Netflix).'); return }
+      if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: Netflix).'); return false }
       atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: id, descricao: desc.trim(), valor: v, categoriaId: catPadrao, inicio: aberta }] }))
     }
     setValor(''); setDesc(''); setAtual(''); setTotal(''); setErro('')
+    return true
   }
+  const pendente = valor.trim() !== '' || desc.trim() !== ''
+  const gravarRef = useRef(gravar)
+  gravarRef.current = gravar
+  useEffect(() => {
+    if (!pendente) { pendentes.delete(id); return }
+    pendentes.set(id, { nome: cartao.nome, gravar: () => gravarRef.current() })
+    return () => { pendentes.delete(id) }
+  }, [pendente, id, cartao.nome])
   const removerLanc = (lid: string) => atualizar((s) => ({ ...s, lancamentos: s.lancamentos.filter((l) => l.id !== lid) }))
   const removerRec = (rid: string) => atualizar((s) => ({ ...s, recorrentes: s.recorrentes.filter((r) => r.id !== rid) }))
 
@@ -96,9 +110,10 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
           <select id={`jc-${id}`} className="input" value={catPadrao} onChange={(e) => setCat(e.target.value)}>
             {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
           </select></div>
-        <button className="btn" type="submit" style={{ alignSelf: 'end' }}>Adicionar</button>
+        <button className={`btn${pendente ? ' red' : ''}`} type="submit" style={{ alignSelf: 'end' }}>Adicionar</button>
       </form>
       {erro && <div className="erro" role="alert">{erro}</div>}
+      {pendente && !erro && <p className="sub amarelo" style={{ margin: 0 }}>Clique em <strong>Adicionar</strong> para guardar este valor.</p>}
       {lista.map((x) => (
         <div className="linha" key={x.id}>
           <span className="forte">{x.txt}</span>

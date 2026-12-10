@@ -13,9 +13,13 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 - Supabase "ELO COMERCIAL" (`sdbqqsfgfnqtofdbagdk`), Vercel "elo-comercial" e o repositório ELO-Comercial: são o sistema de trabalho em produção.
 - Supabase "ELO COMERCIAL Teste": pausado para liberar a vaga do plano gratuito. Não reativar.
 
+## Versão
+- **1.0 fechada em 10/12/2026** (tag `v1.0` no GitHub). Em teste com o Patrick e 2 amigos; feedback chega em Word com prints.
+- Propostas em debate: passo "Seus investimentos" no primeiro acesso; aba "A receber" (irmã de A pagar) com previsões do ciclo, Recebi e valor editável.
+
 ## Regras do projeto
 - Versão desktop é a principal; o celular (iPhone) vem depois, como app web instalável.
-- Visual "Vidro escuro" (fixo, escolhido em 09/12/2026): fundo `#0C0C0F`, blocos translúcidos, menu lateral só com ícones, brilho vermelho suave no fundo (sem neon forte). Vermelho `#D62828` para ações, amarelo `#F5C518` só em detalhes. Fonte Sora. Estilos em `src/visuais.css`.
+- Visual "Vidro escuro" (fixo, escolhido em 09/12/2026): fundo `#0C0C0F`, blocos translúcidos, menu lateral com ícones e legenda curta e discreta embaixo (Início, Lançamentos, Cartões, A pagar, Pendências, Investimentos, Planos, Ano, Ajustes; Gasto e Entrada), brilho vermelho suave no fundo (sem neon forte). Vermelho `#D62828` para ações, amarelo `#F5C518` só em detalhes. Fonte Sora. Estilos em `src/visuais.css`.
 - Logo (definitivo, 10/12/2026, arquivo enviado pelo Patrick): letras pretas com contorno branco, galhos e chifres brancos, detalhe vermelho, fundo transparente. Usado como está, sem inverter cores e sem quadrado em volta: `src/assets/logo.webp`, `icone.png`, ícones do sistema `public/icones/ptkash5-*` e favicon. Trocar o nome do arquivo quando o ícone mudar, para o Windows atualizar.
 - **Login obrigatório** (publicado em 10/12/2026): tela de entrar, criar conta (nome, e-mail, senha de 8+), esqueci a senha e nova senha (`src/components/Entrar.tsx`). Cada pessoa cria a própria conta no site e os dados ficam no Supabase, separados por usuário (RLS). Conta nova num computador com dados do modo sem conta: oferece levar tudo (com fotos) para a conta. Ajustes → Conta: trocar senha, sair e instalar o app no computador (também no fim do primeiro acesso). `preferencias.configurado` guarda o primeiro acesso. A prévia do chat (build `single`) continua sem login, como demonstração.
 - No Supabase, "Confirm email" precisa estar desligado (o e-mail gratuito só entrega para a equipe do projeto). "Esqueci a senha" só funciona para quem recebe esses e-mails; para os amigos, o Patrick pede e eu troco a senha.
@@ -32,7 +36,8 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 - **Valores com vírgula automática** (`src/mascara.ts`): todo `<input inputMode="decimal">` vira campo de reais estilo banco (1 → 0,01 · 123456 → 1.234,56). Campos de valor novos devem usar `inputMode="decimal"`.
 - **"Recebi"** nas Entradas previstas abre uma janela curta já com o tipo (valor sugerido = o que falta; "Recebi o valor todo"). A Nova entrada completa fica para o botão do menu. O acerto de quem me devia é um tipo de entrada ("Acerto de quem me devia") que pede "Quem pagou?".
 - No Novo gasto, "Qual dívida?" só aparece com a categoria "Pagamento de dívidas". O formulário aprende: nome já usado → mesma categoria e forma de pagamento; gasto novo começa com o último pagamento usado. Em Lançamentos há "Lançar de novo".
-- **Cartão com histórico** (`src/components/JaNoCartao.tsx`, no primeiro acesso e em Ajustes → Cartões): compras do mês (total da fatura aberta), fatura fechada a pagar, parcelamentos em andamento e assinaturas. O primeiro acesso tem 4 etapas: categorias, entradas (com o dia do ciclo), cartões, contas fixas.
+- **Cartão com histórico** (`src/components/JaNoCartao.tsx`, no primeiro acesso e em Ajustes → Cartões): compras do mês (total da fatura aberta), fatura fechada a pagar, parcelamentos em andamento e assinaturas. O primeiro acesso tem 4 etapas: categorias, entradas (com o dia do ciclo), cartões, contas fixas. Valor digitado no cartão sem clicar em "Adicionar" não se perde: o botão fica vermelho e o "Continuar" pergunta se quer adicionar.
+- **Dica do cartão** (`src/components/NotaCartao.tsx`): cartão não é categoria, é forma de pagamento. Aparece na etapa de categorias e ao digitar uma categoria com "cartão/fatura/crédito/débito" (primeiro acesso e Ajustes).
 - Painel: avisos de contas que vencem em até 3 dias (ou atrasadas) e cartões com 80%+ do limite; "Paguei" direto nas contas.
 - Nomes de telas, categorias e botões: o Patrick prefere que eu sugira nomes modernos e profissionais.
 - Orçamento por categoria está fora da tela por enquanto; o painel mostra o gasto real e a média dos meses anteriores.

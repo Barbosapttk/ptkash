@@ -1,3 +1,4 @@
+import { NotaCartao } from '../components/NotaCartao'
 import { useRef, useState } from 'react'
 import { useStore } from '../store'
 import { estadoBase, migrar } from '../seed'
@@ -89,6 +90,7 @@ function Categorias() {
       <form className="card col-1" onSubmit={adicionar} aria-label="Nova categoria" style={{ position: 'sticky', top: 20 }}>
         <h2>Nova categoria</h2>
         <div className="campo"><label className="label" htmlFor="nc-nome">Nome</label><input id="nc-nome" className="input" placeholder="Ex.: Farmácia" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
+        <NotaCartao nome={nome} />
         <div className="campo"><label className="label" htmlFor="nc-grupo">Grupo</label>
           <select id="nc-grupo" className="input" value={grupo} onChange={(e) => setGrupo(e.target.value as Grupo)}>{GRUPOS.map((x) => <option key={x}>{x}</option>)}</select></div>
         <button className="btn claro" type="submit">Adicionar categoria</button>
