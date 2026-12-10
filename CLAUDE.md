@@ -16,7 +16,7 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 ## Regras do projeto
 - Versão desktop é a principal; o celular (iPhone) vem depois, como app web instalável.
 - Visual "Vidro escuro" (fixo, escolhido em 09/12/2026): fundo `#0C0C0F`, blocos translúcidos, menu lateral só com ícones, brilho vermelho suave no fundo (sem neon forte). Vermelho `#D62828` para ações, amarelo `#F5C518` só em detalhes. Fonte Sora. Estilos em `src/visuais.css`.
-- Logo: fundo transparente (`src/assets/logo.webp` e `icone.png`), solto, nunca dentro de um quadrado. Ícones do app em `public/icones/ptkash3-*` (trocar o nome do arquivo quando o ícone mudar, para o Windows atualizar).
+- Logo (definitivo, 09/12/2026): traço preto com detalhe vermelho, fundo transparente. Dentro do app (fundo escuro) usa a versão com traço claro (`src/assets/logo.webp` e `icone.png`), solta, nunca dentro de um quadrado. Ícones do sistema (`public/icones/ptkash4-*`, favicon) usam as cores originais com um contorno branco no formato do desenho, para aparecer em barra de tarefas clara ou escura. Trocar o nome do arquivo quando o ícone mudar, para o Windows atualizar.
 - Por enquanto o app roda **sem login** (dados no navegador). O login com Supabase já existe em Ajustes e será ativado numa etapa futura.
 - Compras no cartão contam nas despesas **do mês da fatura** (como na planilha). Compra parcelada: cada parcela conta no mês da sua fatura. Cobranças recorrentes do cartão entram em toda fatura enquanto ativas. Pagar a fatura **não** soma de novo.
 - Entradas são ligadas a um **tipo de entrada** (Salário, Comissão...). Tipos marcados como fixos aparecem como "previstos" todo mês até serem recebidos.
