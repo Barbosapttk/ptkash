@@ -1,22 +1,34 @@
 # Decisões e próximos passos
 
-## Histórico (09/12/2026)
+## Histórico
+
+### 09/12/2026
 - Ideia: trocar a planilha mensal por um app com registro de gastos, foto da nota, cartões, contas e planos, ligado ao Google Agenda.
-- Desenho das telas feito primeiro (celular e depois desktop, tema escuro).
-- Etapa 1: app funcionando com dados no navegador e dados de teste de novembro.
-- Banco no Supabase criado (projeto "PTKash"); a vaga do plano gratuito foi liberada pausando o "ELO COMERCIAL Teste".
-- App publicado no Vercel; nome definido como **PTKash** (ptkash.vercel.app).
-- Login deixado para depois: por enquanto o app funciona sem conta.
-- Logo oficial do PTKash aplicado (menu, login e ícones).
-- Compras no cartão passam a contar no mês da fatura, com parcelamento (até 24x) e cobranças recorrentes por cartão; limite do cartão com usado/disponível.
-- Entradas ligadas por tipo; tipos fixos (Salário) aparecem como previstos todo mês.
-- Orçamento saiu da tela; a Visão geral virou um painel com gráfico de rosca por grupo, histórico de 6 meses e média dos meses anteriores.
-- Ajustes com Categorias (todas as da planilha), Tipos de entrada, Cartões e Dados.
-- Banco (modo com conta): migração `20261209190000_parcelas_recorrentes_entradas.sql` — aplicar no Supabase junto com a publicação.
+- Etapa 1: app funcionando com dados no navegador; banco no Supabase (projeto "PTKash"); publicado no Vercel como **PTKash**. Login fica para o fim.
+- Compras no cartão contam no mês da fatura, com parcelamento e recorrentes; limite com usado/disponível.
+- Painel com rosca por grupo, gasto por categoria com média, de onde veio o dinheiro e últimos 6 meses. Resumo do ano em aba separada.
+- Edição de lançamentos, busca em todos os meses, leitura da nota pela foto.
+- Visual "Vidro escuro" fixo, com brilho suave.
+
+### 10/12/2026
+- Logo definitivo (arquivo do Patrick) em todo lugar, sem inverter cores e sem quadrado.
+- Usuário novo começa vazio; primeiro acesso em 4 etapas com sugestões clicáveis. "Apagar tudo e começar do zero" em Ajustes → Dados.
+- Dados de teste: novembro (planilha) + dezembro e janeiro simulados, para ver a média dos meses.
+- Google Agenda (só de ida, agenda "PTKash", sem custo: nível padrão da API, sem cartão).
+- Uma janela só, tela de abertura, setas do mês fixas.
+- **Pendências** (Eu devo / Me devem): pagamentos aos poucos; pagamento conta como gasto do mês.
+- **Ciclo financeiro** a partir do dia do salário e **Planejamento do ciclo** (entradas, contas, dívidas e investimentos, resumo com sobra prevista).
+- Previsão de entrada não é certeza: "R$ X de R$ Y previstos", recebida aos poucos; "Recebi" já sabe a entrada.
+- Vírgula automática em todos os valores; formulário aprende categoria e pagamento; "Lançar de novo".
+- Cartão com histórico no cadastro: compras do mês, fatura fechada, parcelamentos, assinaturas.
+- Avisos no painel: contas vencendo e limite do cartão em 80%+; "Paguei" direto no painel.
+- **Investimentos**: aplicações com meta, aporte (gasto do mês), resgate (entrada) e atualização de saldo (rendimento).
+- Auditoria de conexões: todo valor lançado aparece certo no painel, Lançamentos, Resumo do ano, Cartões, Contas a pagar, Pendências e Investimentos.
 
 ## Próximos passos
-1. Carregar os dados de dezembro/2026 (mês de teste).
-2. Google Agenda: contas a pagar e planos com data viram eventos e lembretes.
-3. Ativar o login: Site URL no Supabase = https://ptkash.vercel.app, criar a conta, desligar novos cadastros, levar os dados do navegador para a nuvem.
-4. Versão para iPhone (app web instalável).
-5. Janeiro/2027: Ajustes → "Apagar lançamentos e começar do zero".
+1. Usar dezembro/2026 como mês de teste no dia a dia.
+2. Conectar o Google Agenda em produção e conferir os eventos.
+3. Antes de janeiro: tirar o botão "Inserir dados de teste" e fazer "Apagar tudo e começar do zero".
+4. Por último: ativar o login (Site URL no Supabase = https://ptkash.vercel.app, criar a conta, desligar novos cadastros, levar os dados do navegador para a nuvem).
+5. Versão para iPhone (app web instalável).
+6. Ideias em aberto: patrimônio no painel (investido − dívidas), orçamento por categoria.

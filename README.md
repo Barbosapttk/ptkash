@@ -1,6 +1,6 @@
 # PTKash
 
-App pessoal de finanças: gastos com foto da nota, cartões de crédito, contas a pagar, orçamento por categoria e planos.
+App pessoal de finanças: gastos com foto da nota, cartões de crédito, contas a pagar, pendências (dívidas e valores a receber), investimentos, planejamento do ciclo e planos ligados ao Google Agenda.
 
 - **Frontend:** React + Vite + TypeScript
 - **Dados e login:** Supabase (projeto "PTKash", região São Paulo). Tabelas com RLS: cada usuário só vê os próprios dados. Fotos das notas no bucket privado `notas`.
@@ -8,7 +8,7 @@ App pessoal de finanças: gastos com foto da nota, cartões de crédito, contas 
 
 ## Modos
 
-- **Sem conta (padrão por enquanto):** os dados ficam no navegador do computador (IndexedDB). Na primeira abertura, carrega os dados de teste de novembro/2026.
+- **Sem conta (padrão por enquanto):** os dados ficam no navegador do computador (IndexedDB). Na primeira abertura começa vazio, com o passo a passo de primeiro acesso (há um botão para inserir dados de teste).
 - **Com conta:** em Ajustes → Entrar / criar conta. Dados e fotos vão para o Supabase.
 
 ## Rodar no computador
@@ -23,8 +23,8 @@ Para apontar para outro projeto, crie um `.env.local` com `VITE_SUPABASE_URL` e 
 
 ## Estrutura
 
-- `src/pages/` — telas (Visão geral, Lançamentos, Cartões, Contas, Planos, Ajustes)
+- `src/pages/` — telas (Visão geral, Lançamentos, Cartões, Contas, Pendências, Investimentos, Planos, Resumo do ano, Ajustes)
 - `src/store.tsx` — estado do app; cada mudança é enviada ao Supabase só com as diferenças (`src/db.ts`)
-- `src/seed.ts` — categorias padrão e dados de teste da planilha de novembro/2026
+- `src/seed.ts` — estado vazio, sugestões da planilha e dados de teste (nov/2026 + dez/2026 e jan/2027 simulados)
 - `supabase/migrations/` — esquema do banco
 - `CLAUDE.md`, `ARQUITETURA.md`, `docs/` — instruções, arquitetura e decisões
