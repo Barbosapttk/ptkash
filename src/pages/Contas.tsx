@@ -29,7 +29,7 @@ export function Contas() {
     }
     const dia = c.diaVencimento ? String(Math.min(c.diaVencimento, 28)).padStart(2, '0') : null
     const data = mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-${dia ?? '01'}`
-    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: c.valor, descricao: c.nome, categoriaId: c.categoriaId ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
+    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: c.valor, descricao: c.nome, categoriaId: c.categoriaId ?? estado.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
     toast(`${c.nome} paga · ${fmt(c.valor)} lançado nas despesas`)
   }
   function editar(id: string, campo: 'diaVencimento' | 'valor', texto: string) {
@@ -51,7 +51,7 @@ export function Contas() {
   const [nNome, setNNome] = useState('')
   const [nValor, setNValor] = useState('')
   const [nDia, setNDia] = useState('')
-  const [nCat, setNCat] = useState('diversos')
+  const [nCat, setNCat] = useState(estado.categorias[0]?.id ?? '')
   const [nErro, setNErro] = useState('')
   function nova(e: React.FormEvent) {
     e.preventDefault()

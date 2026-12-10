@@ -15,18 +15,19 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 
 ## Regras do projeto
 - Versão desktop é a principal; o celular (iPhone) vem depois, como app web instalável.
-- Visual: tema escuro (fundo grafite `#1C1D21`), vermelho `#D62828` para ações, branco e preto para contraste, amarelo `#F5C518` só em detalhes. Fontes: Inter e Space Grotesk.
+- Visual "Vidro escuro" (fixo, escolhido em 09/12/2026): fundo `#0C0C0F`, blocos translúcidos, menu lateral só com ícones, brilho vermelho suave no fundo (sem neon forte). Vermelho `#D62828` para ações, amarelo `#F5C518` só em detalhes. Fonte Sora. Estilos em `src/visuais.css`.
+- Logo: fundo transparente (`src/assets/logo.webp` e `icone.png`), solto, nunca dentro de um quadrado. Ícones do app em `public/icones/ptkash3-*` (trocar o nome do arquivo quando o ícone mudar, para o Windows atualizar).
 - Por enquanto o app roda **sem login** (dados no navegador). O login com Supabase já existe em Ajustes e será ativado numa etapa futura.
 - Compras no cartão contam nas despesas **do mês da fatura** (como na planilha). Compra parcelada: cada parcela conta no mês da sua fatura. Cobranças recorrentes do cartão entram em toda fatura enquanto ativas. Pagar a fatura **não** soma de novo.
 - Entradas são ligadas a um **tipo de entrada** (Salário, Comissão...). Tipos marcados como fixos aparecem como "previstos" todo mês até serem recebidos.
 - Orçamento por categoria está fora da tela por enquanto; o painel mostra o gasto real e a média dos meses anteriores.
-- Categorias, tipos de entrada, cartões (limite, fechamento, vencimento) e recorrentes são configurados em Ajustes.
+- Categorias, tipos de entrada, cartões (limite, fechamento, vencimento) e recorrentes são configurados em Ajustes. Ao excluir uma categoria usada, o que estava nela vai para "Outros" (criada se não existir).
 - Planos tem duas partes: **A fazer** (tarefas e compromissos, sem valor: data marcada, esta semana, este mês ou este ano; é a parte que vai para o Google Agenda) e **Quero comprar** (itens com preço).
 - A aba **Resumo do ano** fica separada do mês a mês (Visão geral).
 - **Leitura da nota pela foto**: OCR no próprio navegador (tesseract.js, arquivos servidos pelo site em `/ocr/`, copiados de `node_modules` no build). Só preenche campos que o usuário ainda não mexeu.
 - Lançamentos e entradas podem ser **editados**; a busca em Lançamentos procura em todos os meses (descrição, categoria, cartão, tipo de entrada ou valor) e deve continuar discreta (um campo só).
 - Nenhum texto pode sair da área do seu cartão, inclusive com zoom do navegador: testar em larguras de 1440, 1280, 1024 e 860px.
-- Usuário novo (ou app só com dados de teste) passa pelo **primeiro acesso**: entradas, cartões, cobranças no cartão (assinaturas e parcelamentos em andamento), contas fixas e categorias. Dá para refazer em Ajustes → Dados.
+- Usuário novo começa **vazio**: nenhuma categoria, tipo de entrada, cartão, conta ou recorrente pré-cadastrado. O **primeiro acesso** pede, nesta ordem: categorias, entradas, cartões, cobranças no cartão (assinaturas e parcelamentos em andamento) e contas fixas. As listas da planilha aparecem só como sugestões clicáveis. Dá para refazer em Ajustes → Dados.
 - Dados de novembro/2026 (planilha) são para teste; dezembro/2026 é o mês de teste; uso real a partir de janeiro/2027.
 - Valores em reais, formato brasileiro (`R$ 1.234,56`), datas `dd/mm/aaaa` na tela.
 

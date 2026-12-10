@@ -13,7 +13,6 @@ import { Contas } from './pages/Contas'
 import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
-import { SeletorVisual, useVisual } from './components/Visual'
 import icone from './assets/icone.png'
 
 const MENU: [Pagina, NomeIcone, string][] = [
@@ -28,12 +27,10 @@ const MENU: [Pagina, NomeIcone, string][] = [
 
 export default function App() {
   const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado } = useStore()
-  const [visual, setVisual] = useVisual()
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
 
-  const seletor = <SeletorVisual visual={visual} onMudar={setVisual} />
-  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><Toast /><Confirmacao />{seletor}</>
+  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><Toast /><Confirmacao /></>
 
   return (
     <div className="app">
@@ -79,7 +76,6 @@ export default function App() {
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       <Toast />
       <Confirmacao />
-      {seletor}
     </div>
   )
 }

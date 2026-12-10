@@ -120,11 +120,14 @@ export function estadoInicial(): Estado {
   }
 }
 
-/** Estrutura de um usuário novo: categorias, tipos de entrada, cartões e contas fixas, sem lançamentos. */
+/** Usuário novo: tudo vazio. Categorias, entradas, cartões e contas são cadastrados por ele no primeiro acesso. */
 export function estadoBase(): Estado {
-  const e = estadoInicial()
-  return { ...e, configurado: false, lancamentos: [], rendas: [], contas: e.contas.map((c) => ({ ...c, faturasPagas: [] })) }
+  return { versao: 2, configurado: false, categorias: [], lancamentos: [], tiposEntrada: [], rendas: [], orcamentos: {}, cartoes: [], recorrentes: [], contas: [], desejos: [], planos: [] }
 }
+
+/** Sugestões mostradas no primeiro acesso (vindas da planilha). Só entram se o usuário clicar. */
+export const SUGESTOES_CATEGORIAS = CATEGORIAS.filter((c) => c.id !== 'fatura-importada')
+export const SUGESTOES_ENTRADAS = TIPOS_ENTRADA
 
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase()
 

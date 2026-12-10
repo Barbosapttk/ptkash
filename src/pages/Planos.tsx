@@ -27,7 +27,7 @@ export function Planos() {
   }
   function comprei(d: Desejo) {
     atualizar((s) => ({ ...s, desejos: s.desejos.map((x) => (x.id === d.id ? { ...x, comprado: true } : x)) }))
-    setRascunho({ valor: valorParaCampo(d.preco), descricao: d.nome, categoriaId: 'diversos' })
+    setRascunho({ valor: valorParaCampo(d.preco), descricao: d.nome })
     abrirModal('gasto')
     toast('Confira o valor e a forma de pagamento e salve o gasto')
   }

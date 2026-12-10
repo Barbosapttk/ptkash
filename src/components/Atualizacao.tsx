@@ -46,8 +46,8 @@ export function Atualizacao() {
 
   if (estado === 'nova') {
     return (
-      <button className="btn atualizar nova" onClick={atualizarAgora}>
-        <Icone n="repetir" s={16} /> Nova versão · Atualizar agora
+      <button className="btn atualizar nova" title="Nova versão: atualizar agora" onClick={atualizarAgora}>
+        <Icone n="repetir" s={16} /><span className="txt">Nova versão · Atualizar agora</span>
       </button>
     )
   }

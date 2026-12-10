@@ -5,6 +5,7 @@ import { GRUPOS, type Estado, type Grupo } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { Icone, confirmar, toast } from '../components/ui'
 import { COR_GRUPO } from '../components/graficos'
+import { Atualizacao } from '../components/Atualizacao'
 
 type Aba = 'categorias' | 'entradas' | 'cartoes' | 'dados'
 const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['dados', 'Dados e backup']]
@@ -35,12 +36,13 @@ function Categorias() {
   const renomear = (id: string, novo: string) => { if (novo.trim()) atualizar((s) => ({ ...s, categorias: s.categorias.map((c) => (c.id === id ? { ...c, nome: novo.trim() } : c)) })) }
   const mudarGrupo = (id: string, g: Grupo) => atualizar((s) => ({ ...s, categorias: s.categorias.map((c) => (c.id === id ? { ...c, grupo: g } : c)) }))
   async function excluir(id: string, n: string) {
-    if (id === 'diversos') { toast('"Outros" não pode ser excluída: é para onde vão os gastos de categorias excluídas'); return }
-    const u = uso(id)
-    if (!(await confirmar(u ? `Excluir "${n}"? Os ${u} gastos dessa categoria passam para "Outros".` : `Excluir a categoria "${n}"?`))) return
+    const u = uso(id) + estado.recorrentes.filter((r) => r.categoriaId === id).length + estado.contas.filter((c) => c.categoriaId === id).length
+    if (id === 'diversos' && u) { toast('"Outros" recebe os gastos de categorias excluídas. Mude a categoria desses gastos antes de excluí-la'); return }
+    if (!(await confirmar(u ? `Excluir "${n}"? O que estava nela (${u}) passa para "Outros".` : `Excluir a categoria "${n}"?`))) return
     atualizar((s) => ({
       ...s,
-      categorias: s.categorias.filter((c) => c.id !== id),
+      // Os gastos dela vão para "Outros" (criada se ainda não existir)
+      categorias: [...s.categorias.filter((c) => c.id !== id), ...(u && !s.categorias.some((c) => c.id === 'diversos') ? [{ id: 'diversos', nome: 'Outros', grupo: 'Diversos' as Grupo }] : [])],
       lancamentos: s.lancamentos.map((l) => (l.categoriaId === id ? { ...l, categoriaId: 'diversos' } : l)),
       recorrentes: s.recorrentes.map((r) => (r.categoriaId === id ? { ...r, categoriaId: 'diversos' } : r)),
       contas: s.contas.map((c) => (c.categoriaId === id ? { ...c, categoriaId: 'diversos' } : c)),
@@ -145,7 +147,7 @@ function CartoesConfig() {
   const { estado, atualizar } = useStore()
   const mesAtual = mesDe(hojeISO())
   const [novoCartao, setNovoCartao] = useState('')
-  const [rc, setRc] = useState({ cartaoId: estado.cartoes[0]?.id ?? '', descricao: '', valor: '', categoriaId: 'diversos', inicio: mesAtual })
+  const [rc, setRc] = useState({ cartaoId: estado.cartoes[0]?.id ?? '', descricao: '', valor: '', categoriaId: estado.categorias[0]?.id ?? '', inicio: mesAtual })
   const [erroRc, setErroRc] = useState('')
 
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, cartoes: s.cartoes.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
@@ -170,7 +172,7 @@ function CartoesConfig() {
   function adicionarRecorrente(e: React.FormEvent) {
     e.preventDefault()
     const v = parseValor(rc.valor)
-    if (!rc.descricao.trim() || !(v > 0) || !rc.cartaoId) { setErroRc('Preencha cartão, descrição e um valor maior que zero.'); return }
+    if (!rc.descricao.trim() || !(v > 0) || !rc.cartaoId || !rc.categoriaId) { setErroRc('Preencha cartão, descrição, categoria e um valor maior que zero.'); return }
     setErroRc('')
     atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio: rc.inicio }] }))
     setRc({ ...rc, descricao: '', valor: '' })
@@ -295,8 +297,12 @@ function Dados() {
         {erro && <div className="erro" role="alert">{erro}</div>}
       </section>
       <section className="card">
+        <h2>Versão do app</h2>
+        <Atualizacao />
+      </section>
+      <section className="card">
         <h2>Configuração inicial</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Abre de novo o passo a passo de primeiro acesso (entradas, cartões, cobranças, contas fixas e categorias). Começa do zero: apaga lançamentos e configurações atuais.</p>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Abre de novo o passo a passo de primeiro acesso (categorias, entradas, cartões, cobranças e contas fixas). Começa do zero: apaga lançamentos e configurações atuais.</p>
         <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={async () => { if (await confirmar('Refazer a configuração inicial? Tudo o que foi lançado e configurado será apagado.')) substituir(estadoBase()) }}>Refazer configuração inicial</button>
       </section>
       <section className="card">

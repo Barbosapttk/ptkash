@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import logo from '../assets/logo.webp'
 import { useStore } from '../store'
-import { estadoBase } from '../seed'
-import { GRUPOS, type Estado } from '../types'
+import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS } from '../seed'
+import { GRUPOS, type Estado, type Grupo } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { COR_GRUPO } from './graficos'
 import { Icone, toast } from './ui'
@@ -14,8 +14,9 @@ export function precisaPrimeiroAcesso(e: Estado) {
   return e.lancamentos.every((l) => l.id.startsWith('seed-')) && e.rendas.every((r) => /^r\d$/.test(r.id))
 }
 
-const PASSOS = ['Boas-vindas', 'Entradas', 'Cartões', 'Cobranças no cartão', 'Contas fixas', 'Categorias', 'Pronto']
+const PASSOS = ['Boas-vindas', 'Categorias', 'Entradas', 'Cartões', 'Cobranças no cartão', 'Contas fixas', 'Pronto']
 const CORES = ['#7A1C1C', '#2F3238', '#1F3A5F', '#3D2B5C', '#1E4D3A', '#5C4A12']
+const SUG_CONTAS = ['Aluguel', 'Conta de luz', 'Conta de água', 'Internet', 'Telefone', 'Academia', 'Condomínio']
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
 const valorOuVazio = (t: string) => (t.trim() ? parseValor(t) : undefined)
 const diaOuVazio = (t: string) => { if (t === '') return undefined; const n = Number(t); return n >= 1 && n <= 31 ? Math.floor(n) : null }
@@ -51,18 +52,18 @@ export function PrimeiroAcesso() {
         </div>
         <div className="pa-corpo">
           {passo === 0 && <BoasVindas temTeste={temTeste} />}
-          {passo === 1 && <PassoEntradas />}
-          {passo === 2 && <PassoCartoes />}
-          {passo === 3 && <PassoCobrancas mesAtual={mesAtual} />}
-          {passo === 4 && <PassoContas />}
-          {passo === 5 && <PassoCategorias />}
+          {passo === 1 && <PassoCategorias />}
+          {passo === 2 && <PassoEntradas />}
+          {passo === 3 && <PassoCartoes />}
+          {passo === 4 && <PassoCobrancas mesAtual={mesAtual} />}
+          {passo === 5 && <PassoContas />}
           {passo === 6 && <PassoPronto />}
         </div>
         <div className="pa-rodape">
           {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button> : <span />}
           <span className="sub">{passo > 0 && passo < 6 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
           {passo === 0 && <button className="btn red" onClick={comecar}>Começar configuração</button>}
-          {passo > 0 && passo < 6 && <button className="btn red" onClick={() => setPasso(passo + 1)}>Continuar</button>}
+          {passo > 0 && passo < 6 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={() => setPasso(passo + 1)}>Continuar</button>}
           {passo === 6 && <button className="btn red" onClick={concluir}>Começar a usar</button>}
         </div>
       </div>
@@ -74,15 +75,15 @@ function BoasVindas({ temTeste }: { temTeste: boolean }) {
   return (
     <div className="pa-texto">
       <h1>Bem-vindo ao PTKash</h1>
-      <p>Antes de começar a registrar seus gastos, vamos deixar o app com a sua cara. São 5 etapas rápidas:</p>
+      <p>O PTKash começa vazio: você cadastra do seu jeito. São 5 etapas rápidas:</p>
       <ol className="pa-lista">
+        <li><strong>Categorias</strong>: como você quer separar os gastos (mercado, aluguel, lazer…).</li>
         <li><strong>Entradas</strong>: de onde vem o seu dinheiro (salário, comissão…) e o que cai todo mês.</li>
         <li><strong>Cartões</strong>: limite, dia que a fatura fecha e dia que vence.</li>
         <li><strong>Cobranças no cartão</strong>: assinaturas e parcelamentos que já estão rolando.</li>
         <li><strong>Contas fixas</strong>: aluguel, luz, água, internet… com valor e vencimento.</li>
-        <li><strong>Categorias</strong>: uma olhada nas categorias da sua planilha.</li>
       </ol>
-      <p className="muted">Se não souber algum valor agora, deixe em branco e preencha depois em Ajustes.</p>
+      <p className="muted">Em cada etapa há sugestões que você pode adicionar com um clique. Se não souber algum valor agora, deixe em branco e preencha depois em Ajustes.</p>
       {temTeste && <div className="nota">Os dados de teste (planilha de novembro) serão apagados para você começar do zero.</div>}
     </div>
   )
@@ -92,24 +93,29 @@ function PassoEntradas() {
   const { estado, atualizar } = useStore()
   const [nome, setNome] = useState('')
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.map((t) => (t.id === id ? { ...t, [campo]: v } : t)) }))
+  const adicionar = (nomeTipo: string, fixa = false, id = uid()) => atualizar((s) => ({ ...s, tiposEntrada: [...s.tiposEntrada, { id, nome: nomeTipo, fixa }] }))
+  const sugestoes = SUGESTOES_ENTRADAS.filter((t) => !estado.tiposEntrada.some((x) => x.id === t.id || x.nome === t.nome))
   return (
     <div className="pa-texto">
       <h2>De onde vem o seu dinheiro?</h2>
-      <p className="muted">Marque como <strong>fixa</strong> a entrada que cai todo mês, como o salário: ela vai aparecer como "prevista" até você confirmar que recebeu. Desmarque o que você não usa — dá para excluir depois em Ajustes.</p>
+      <p className="muted">Cadastre os tipos de entrada que você recebe. Marque como <strong>fixa</strong> a que cai todo mês, como o salário: ela vai aparecer como "prevista" até você confirmar que recebeu.</p>
+      {sugestoes.length > 0 && <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{sugestoes.map((t) => <button type="button" key={t.id} className="pill" onClick={() => adicionar(t.nome, t.fixa, t.id)}>+ {t.nome}</button>)}</div>}
       <div className="pa-tabela">
-        <div className="pa-linha cab"><span>Entrada</span><span>Fixa</span><span>Valor previsto</span><span>Dia</span></div>
+        {estado.tiposEntrada.length === 0 && <p className="vazio">Nenhuma entrada ainda. Use as sugestões ou escreva abaixo.</p>}
+        {estado.tiposEntrada.length > 0 && <div className="pa-linha cab c5"><span>Entrada</span><span>Fixa</span><span>Valor previsto</span><span>Dia</span><span /></div>}
         {estado.tiposEntrada.map((t) => (
-          <div className="pa-linha" key={t.id}>
+          <div className="pa-linha c5" key={t.id}>
             <span className="forte">{t.nome}</span>
             <label className="chk"><input type="checkbox" checked={t.fixa} onChange={(e) => editar(t.id, 'fixa', e.target.checked)} aria-label={`${t.nome} é fixa`} /></label>
             <input className="input" inputMode="decimal" placeholder="0,00" aria-label={`Valor previsto de ${t.nome}`} defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
               onBlur={(e) => { const v = valorOuVazio(e.target.value); if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} />
             <input className="input" type="number" min={1} max={31} placeholder="—" aria-label={`Dia de ${t.nome}`} defaultValue={t.dia ?? ''}
               onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(t.id, 'dia', d) }} />
+            <button className="icone-btn mini" aria-label={`Remover ${t.nome}`} onClick={() => atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.filter((x) => x.id !== t.id) }))}><Icone n="lixo" s={16} /></button>
           </div>
         ))}
       </div>
-      <form className="pa-add" onSubmit={(e) => { e.preventDefault(); if (nome.trim()) { atualizar((s) => ({ ...s, tiposEntrada: [...s.tiposEntrada, { id: uid(), nome: nome.trim(), fixa: false }] })); setNome('') } }}>
+      <form className="pa-add" onSubmit={(e) => { e.preventDefault(); if (nome.trim()) { adicionar(nome.trim()); setNome('') } }}>
         <input className="input" placeholder="Outra entrada (ex.: Freela)" aria-label="Nova entrada" value={nome} onChange={(e) => setNome(e.target.value)} />
         <button className="btn" type="submit">Adicionar</button>
       </form>
@@ -162,8 +168,9 @@ function SeletorCategoria({ id, value, onChange }: { id: string; value: string; 
 function PassoCobrancas({ mesAtual }: { mesAtual: string }) {
   const { estado, atualizar } = useStore()
   const primeiro = estado.cartoes[0]?.id ?? ''
-  const [rc, setRc] = useState({ cartaoId: primeiro, descricao: '', valor: '', categoriaId: 'diversos' })
-  const [pc, setPc] = useState({ cartaoId: primeiro, descricao: '', parcela: '', atual: '', total: '', categoriaId: 'diversos' })
+  const cat0 = estado.categorias[0]?.id ?? ''
+  const [rc, setRc] = useState({ cartaoId: primeiro, descricao: '', valor: '', categoriaId: cat0 })
+  const [pc, setPc] = useState({ cartaoId: primeiro, descricao: '', parcela: '', atual: '', total: '', categoriaId: cat0 })
   const [erro, setErro] = useState('')
   const nomeCartao = (id: string) => estado.cartoes.find((c) => c.id === id)?.nome ?? ''
 
@@ -228,7 +235,7 @@ function PassoCobrancas({ mesAtual }: { mesAtual: string }) {
 
 function PassoContas() {
   const { estado, atualizar } = useStore()
-  const [n, setN] = useState({ nome: '', valor: '', dia: '', categoriaId: 'diversos' })
+  const [n, setN] = useState({ nome: '', valor: '', dia: '', categoriaId: estado.categorias[0]?.id ?? '' })
   const contas = estado.contas.filter((c) => c.tipo === 'despesa')
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, contas: s.contas.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
   function adicionar(e: React.FormEvent) {
@@ -241,9 +248,11 @@ function PassoContas() {
   return (
     <div className="pa-texto">
       <h2>Contas fixas do mês</h2>
-      <p className="muted">São as contas que chegam todo mês. Quando você marcar uma como paga, ela vira um gasto do mês. As faturas dos cartões entram sozinhas. Os valores abaixo vieram da sua planilha: confira e ajuste.</p>
+      <p className="muted">São as contas que chegam todo mês. Quando você marcar uma como paga, ela vira um gasto do mês. As faturas dos cartões entram sozinhas, não precisa cadastrar.</p>
+      <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{SUG_CONTAS.filter((x) => !contas.some((c) => c.nome === x)).map((x) => <button type="button" key={x} className="pill" onClick={() => setN({ ...n, nome: x })}>+ {x}</button>)}</div>
       <div className="pa-tabela">
-        <div className="pa-linha cab c4"><span>Conta</span><span>Valor (R$)</span><span>Vence dia</span><span /></div>
+        {contas.length === 0 && <p className="vazio">Nenhuma conta fixa ainda. Use as sugestões ou o formulário abaixo.</p>}
+        {contas.length > 0 && <div className="pa-linha cab c4"><span>Conta</span><span>Valor (R$)</span><span>Vence dia</span><span /></div>}
         {contas.map((c) => (
           <div className="pa-linha c4" key={c.id}>
             <span className="forte">{c.nome}</span>
@@ -265,18 +274,38 @@ function PassoContas() {
 }
 
 function PassoCategorias() {
-  const { estado } = useStore()
+  const { estado, atualizar } = useStore()
+  const [nome, setNome] = useState('')
+  const [grupo, setGrupo] = useState<Grupo>('Vida diária')
+  const tem = (n: string) => estado.categorias.some((c) => c.nome.toLowerCase() === n.toLowerCase())
+  const adicionar = (lista: { id?: string; nome: string; grupo: Grupo }[]) => atualizar((s) => ({ ...s, categorias: [...s.categorias, ...lista.filter((c) => !s.categorias.some((x) => x.nome.toLowerCase() === c.nome.toLowerCase())).map((c) => ({ id: c.id ?? uid(), nome: c.nome, grupo: c.grupo }))] }))
+  const remover = (id: string) => atualizar((s) => ({ ...s, categorias: s.categorias.filter((c) => c.id !== id) }))
+  const faltando = SUGESTOES_CATEGORIAS.filter((c) => !tem(c.nome))
   return (
     <div className="pa-texto">
-      <h2>Suas categorias</h2>
-      <p className="muted">Estas são as categorias da sua planilha, separadas por grupo. Elas já estão prontas para usar. Para renomear, trocar de grupo, excluir ou criar novas, vá em <strong>Ajustes → Categorias</strong> quando quiser.</p>
+      <h2>Como você quer separar seus gastos?</h2>
+      <p className="muted">Escolha as categorias. Clique nas sugestões (vieram da sua planilha) ou crie as suas. Cada categoria fica dentro de um grupo, que é o que aparece no gráfico do painel.</p>
+      <form className="pa-add" onSubmit={(e) => { e.preventDefault(); if (nome.trim() && !tem(nome.trim())) { adicionar([{ nome: nome.trim(), grupo }]); setNome('') } }}>
+        <input className="input" placeholder="Nova categoria (ex.: Farmácia)" aria-label="Nova categoria" value={nome} onChange={(e) => setNome(e.target.value)} />
+        <select className="input" style={{ flex: '0 1 180px' }} aria-label="Grupo da categoria" value={grupo} onChange={(e) => setGrupo(e.target.value as Grupo)}>{GRUPOS.map((g) => <option key={g}>{g}</option>)}</select>
+        <button className="btn" type="submit">Adicionar</button>
+      </form>
+      {faltando.length > 0 && <button type="button" className="link" style={{ alignSelf: 'flex-start' }} onClick={() => adicionar(faltando)}>Adicionar todas as sugestões ({faltando.length})</button>}
       <div className="pa-grupos">
-        {GRUPOS.map((g) => (
-          <div key={g} className="pa-grupo">
-            <div className="forte"><i className="ponto" style={{ background: COR_GRUPO[g] }} />{g}</div>
-            <div className="pa-chips">{estado.categorias.filter((c) => c.grupo === g && c.id !== 'fatura-importada').map((c) => <span key={c.id} className="tag">{c.nome}</span>)}</div>
-          </div>
-        ))}
+        {GRUPOS.map((g) => {
+          const minhas = estado.categorias.filter((c) => c.grupo === g)
+          const sug = SUGESTOES_CATEGORIAS.filter((c) => c.grupo === g && !tem(c.nome))
+          return (
+            <div key={g} className="pa-grupo">
+              <div className="forte"><i className="ponto" style={{ background: COR_GRUPO[g] }} />{g}</div>
+              <div className="pa-chips">
+                {minhas.map((c) => <span key={c.id} className="chip-cat">{c.nome}<button type="button" aria-label={`Remover ${c.nome}`} onClick={() => remover(c.id)}><Icone n="x" s={12} w={2.4} /></button></span>)}
+                {minhas.length === 0 && <span className="sub">Nenhuma ainda</span>}
+              </div>
+              {sug.length > 0 && <div className="pa-chips">{sug.map((c) => <button type="button" key={c.id} className="pill sugestao" onClick={() => adicionar([c])}>+ {c.nome}</button>)}</div>}
+            </div>
+          )
+        })}
       </div>
     </div>
   )
@@ -290,6 +319,7 @@ function PassoPronto() {
     <div className="pa-texto">
       <h1>Tudo pronto!</h1>
       <ul className="pa-resumo">
+        <li><Icone n="lista" s={18} /> {plural(estado.categorias.length, 'categoria', 'categorias')}</li>
         <li><Icone n="entrada" s={18} /> {fixas.length ? <>Entradas fixas: {fixas.map((t) => t.nome).join(', ')}</> : 'Nenhuma entrada marcada como fixa'}</li>
         <li><Icone n="card" s={18} /> {plural(estado.cartoes.length, 'cartão', 'cartões')}{semFechamento.length ? <span className="amarelo"> · falta o dia de fechamento de {semFechamento.map((c) => c.nome).join(', ')}</span> : ''}</li>
         <li><Icone n="repetir" s={18} /> {plural(estado.recorrentes.length, 'assinatura', 'assinaturas')} e {plural(estado.lancamentos.filter((l) => (l.parcelas ?? 1) > 1).length, 'parcelamento', 'parcelamentos')} em andamento</li>

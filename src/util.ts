@@ -2,10 +2,11 @@ const brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 export const fmt = (n: number) => brl.format(n)
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4)
 
-/** Aceita "200", "200,50", "1.200,50", "R$ 1.200,50" ou "1200.50". */
+/** Aceita "200", "200,50", "1.200,50", "1.000", "R$ 1.200,50" ou "1200.50". */
 export function parseValor(s: string): number {
   let t = s.replace(/R\$|\s/g, '')
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.')
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '') // "1.000" = mil, como se escreve no Brasil
   if (t === '') return NaN
   const n = Number(t)
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN
