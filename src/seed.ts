@@ -2,7 +2,8 @@ import { hojeISO } from './util'
 import type { Categoria, Estado, Grupo, Lancamento, Renda, TipoEntrada } from './types'
 
 // Categorias e tipos de entrada da planilha de controle financeiro.
-// Dados de teste: planilha de novembro/2026 (cada categoria com valor vira um lançamento "Total de novembro").
+// Dados de teste: planilha de novembro/2026 (cada categoria com valor vira um lançamento "Total de novembro"),
+// mais uma simulação de dezembro/2026 e janeiro/2027 para testar médias e comparações.
 
 const cat = (id: string, nome: string, grupo: Grupo): Categoria => ({ id, nome, grupo })
 
@@ -89,16 +90,83 @@ const rendasNov: Renda[] = [
   { id: 'r5', data: `${NOV}-01`, descricao: 'Restante do mês passado', valor: 48.09, tipoId: 'restante' },
 ]
 
+// Simulação de dezembro/2026 e janeiro/2027 a partir de novembro, com altos e baixos
+// (Natal no supermercado e no cartão, 13º salário, luz mais cara no verão, IPVA e praia em janeiro).
+const DEZ = '2026-12', JAN = '2027-01'
+type Sim = [dia: number, categoriaId: string, valor: number, descricao: string, extra?: Partial<Lancamento>]
+const SIM_DEZ: Sim[] = [
+  [1, 'aluguel', 1000, 'Aluguel de dezembro', { contaId: 'c-aluguel' }],
+  [8, 'luz', 338.4, 'Conta de luz', { contaId: 'c-luz' }],
+  [8, 'agua', 92.1, 'Conta de água', { contaId: 'c-agua' }],
+  [10, 'internet', 112.14, 'Internet', { contaId: 'c-internet' }],
+  [5, 'academia', 109.9, 'Academia', { contaId: 'c-academia' }],
+  [12, 'emprestimo-mp', 440.46, 'Parcela do empréstimo', { contaId: 'c-emprestimo' }],
+  [3, 'supermercado', 142.3, 'Supermercado da semana'],
+  [10, 'supermercado', 96.75, 'Supermercado'],
+  [19, 'supermercado', 238.6, 'Compras de Natal no mercado'],
+  [23, 'supermercado', 187.45, 'Ceia de Natal'],
+  [6, 'comer-fora', 89.9, 'Pizza'],
+  [13, 'comer-fora', 154, 'Jantar com amigos'],
+  [27, 'comer-fora', 212.5, 'Confraternização'],
+  [15, 'roupas', 289.9, 'Roupa para as festas'],
+  [21, 'passeios', 120, 'Passeio de fim de ano'],
+  [2, 'mac', 215, 'Mac'],
+  [5, 'fundo-emergencia', 800, 'Fundo de emergência'],
+  [5, 'carro', 500, 'Carro'],
+  [28, 'fatura-importada', 2480.9, 'Fatura Itaú de dezembro (simulação)', { pagamento: 'cartao', cartaoId: 'itau' }],
+  [28, 'fatura-importada', 612.35, 'Fatura Mercado Pago de dezembro (simulação)', { pagamento: 'cartao', cartaoId: 'mp' }],
+]
+const SIM_JAN: Sim[] = [
+  [1, 'aluguel', 1000, 'Aluguel de janeiro', { contaId: 'c-aluguel' }],
+  [8, 'luz', 412.75, 'Conta de luz (ar-condicionado no verão)', { contaId: 'c-luz' }],
+  [8, 'agua', 104.3, 'Conta de água', { contaId: 'c-agua' }],
+  [10, 'internet', 112.14, 'Internet', { contaId: 'c-internet' }],
+  [5, 'academia', 109.9, 'Academia', { contaId: 'c-academia' }],
+  [12, 'emprestimo-mp', 440.46, 'Parcela do empréstimo', { contaId: 'c-emprestimo' }],
+  [7, 'supermercado', 118.2, 'Supermercado'],
+  [16, 'supermercado', 76.4, 'Supermercado'],
+  [24, 'supermercado', 131.85, 'Supermercado do mês'],
+  [9, 'comer-fora', 64.5, 'Lanche'],
+  [22, 'comer-fora', 98, 'Restaurante'],
+  [18, 'viagem', 380, 'Fim de semana na praia'],
+  [15, 'carro', 412, 'IPVA 2027 (1ª parcela)'],
+  [5, 'carro', 500, 'Carro'],
+  [20, 'cheque-especial', 12.4, 'Juros do cheque especial'],
+  [2, 'mac', 215, 'Mac'],
+  [5, 'fundo-emergencia', 600, 'Fundo de emergência'],
+  [28, 'fatura-importada', 1640.1, 'Fatura Itaú de janeiro (simulação)', { pagamento: 'cartao', cartaoId: 'itau' }],
+  [28, 'fatura-importada', 355.8, 'Fatura Mercado Pago de janeiro (simulação)', { pagamento: 'cartao', cartaoId: 'mp' }],
+]
+const dia = (mes: string, d: number) => `${mes}-${String(d).padStart(2, '0')}`
+const simular = (mes: string, itens: Sim[], pref: string): Lancamento[] =>
+  itens.map(([d, categoriaId, valor, descricao, extra], i) => ({ id: `${pref}-${i}`, data: dia(mes, d), valor, descricao, categoriaId, pagamento: 'pix', ...extra }))
+const rendasSim: Renda[] = [
+  { id: 'rd1', data: `${DEZ}-01`, descricao: 'Restante do mês passado', valor: 314.78, tipoId: 'restante' },
+  { id: 'rd2', data: `${DEZ}-05`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
+  { id: 'rd3', data: `${DEZ}-10`, descricao: 'Comissão', valor: 3120.4, tipoId: 'comissao' },
+  { id: 'rd4', data: `${DEZ}-15`, descricao: 'TikTok Shop', valor: 22.9, tipoId: 'tiktok' },
+  { id: 'rd5', data: `${DEZ}-15`, descricao: 'Dividendos', valor: 0.05, tipoId: 'dividendos' },
+  { id: 'rd6', data: `${DEZ}-20`, descricao: '13º salário', valor: 1993.92, tipoId: 'outras' },
+  { id: 'rj0', data: `${JAN}-01`, descricao: 'Restante do mês passado', valor: 937.25, tipoId: 'restante' },
+  { id: 'rj1', data: `${JAN}-05`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
+  { id: 'rj2', data: `${JAN}-10`, descricao: 'Comissão', valor: 1980.75, tipoId: 'comissao' },
+  { id: 'rj3', data: `${JAN}-15`, descricao: 'TikTok Shop', valor: 4.1, tipoId: 'tiktok' },
+  { id: 'rj4', data: `${JAN}-15`, descricao: 'Dividendos', valor: 0.03, tipoId: 'dividendos' },
+]
+
 export function estadoInicial(): Estado {
   const lancamentos: Lancamento[] = valoresNov.map(([categoriaId, valor, extra], i) => ({
     id: `seed-${i}`, data: `${NOV}-01`, valor, descricao: 'Total de novembro (planilha)', categoriaId, pagamento: 'pix', ...extra,
   }))
+  lancamentos.push(...simular(DEZ, SIM_DEZ, 'sim-dez'), ...simular(JAN, SIM_JAN, 'sim-jan'))
+  // Presentes de Natal parcelados em 3x no Itaú: uma parcela em dezembro, janeiro e fevereiro
+  lancamentos.push({ id: 'sim-presentes', data: `${DEZ}-18`, valor: 810, parcelas: 3, descricao: 'Presentes de Natal (3x)', categoriaId: 'diversos', pagamento: 'cartao', cartaoId: 'itau' })
   return {
     versao: 2,
     categorias: CATEGORIAS,
     lancamentos,
     tiposEntrada: TIPOS_ENTRADA,
-    rendas: rendasNov,
+    rendas: [...rendasNov, ...rendasSim],
     orcamentos: {},
     cartoes: [
       { id: 'itau', nome: 'Cartão Itaú', cor: '#7A1C1C' },
@@ -112,8 +180,8 @@ export function estadoInicial(): Estado {
       { id: 'c-internet', nome: 'Internet', valor: 112.14, tipo: 'despesa', categoriaId: 'internet', faturasPagas: [] },
       { id: 'c-academia', nome: 'Academia', valor: 109.9, tipo: 'despesa', categoriaId: 'academia', faturasPagas: [] },
       { id: 'c-emprestimo', nome: 'Empréstimo Mercado Pago', valor: 440.46, tipo: 'despesa', categoriaId: 'emprestimo-mp', faturasPagas: [] },
-      { id: 'c-itau', nome: 'Fatura Cartão Itaú', valor: 0, tipo: 'fatura', cartaoId: 'itau', faturasPagas: [NOV] },
-      { id: 'c-mp', nome: 'Fatura Cartão Mercado Pago', valor: 0, tipo: 'fatura', cartaoId: 'mp', faturasPagas: [NOV] },
+      { id: 'c-itau', nome: 'Fatura Cartão Itaú', valor: 0, tipo: 'fatura', cartaoId: 'itau', faturasPagas: [NOV, DEZ] },
+      { id: 'c-mp', nome: 'Fatura Cartão Mercado Pago', valor: 0, tipo: 'fatura', cartaoId: 'mp', faturasPagas: [NOV, DEZ] },
     ],
     desejos: [],
     planos: [],
