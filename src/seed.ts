@@ -158,7 +158,7 @@ const rendasSim: Renda[] = [
 
 /** Categoria e tipo de entrada criados quando você registra o primeiro pagamento/recebimento de uma pendência. */
 export const CAT_DIVIDAS = { id: 'pagamento-dividas', nome: 'Pagamento de dívidas', grupo: 'Obrigações' as const }
-export const TIPO_TERCEIROS: TipoEntrada = { id: 'valores-recebidos', nome: 'Valores recebidos de terceiros', fixa: false }
+export const TIPO_TERCEIROS: TipoEntrada = { id: 'valores-recebidos', nome: 'Acerto de quem me devia', fixa: false }
 
 export function estadoInicial(): Estado {
   const lancamentos: Lancamento[] = valoresNov.map(([categoriaId, valor, extra], i) => ({

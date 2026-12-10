@@ -8,6 +8,7 @@ import { lerNota } from '../ocr'
 
 // Atalhos de categoria mais usados; o resto fica no seletor.
 const ATALHOS = ['supermercado', 'comer-fora', 'academia', 'gasolina', 'mac']
+const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
 /** Janela "Novo gasto" (ou "Editar gasto", quando recebe o id de um lançamento). */
 export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; editarId?: string }) {
@@ -17,7 +18,12 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
   const [data, setData] = useState(() => orig?.data ?? (mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-01`))
   const [descricao, setDescricao] = useState(orig?.descricao ?? '')
   const [categoriaId, setCategoriaId] = useState(orig?.categoriaId ?? estado.categorias.find((c) => c.id === 'supermercado')?.id ?? estado.categorias[0]?.id ?? '')
-  const [pag, setPag] = useState<string>(orig ? (orig.pagamento === 'cartao' ? `cartao:${orig.cartaoId}` : orig.pagamento) : 'pix') // 'pix' | 'debito' | 'dinheiro' | 'cartao:<id>'
+  // Gasto novo: começa com a última forma de pagamento usada
+  const ultimo = useMemo(() => [...estado.lancamentos].filter((l) => !l.anterior && !l.contaId && !l.pendenciaId).sort((a, b) => a.data.localeCompare(b.data)).at(-1), [estado.lancamentos])
+  const pagDe = (l?: { pagamento: Pagamento; cartaoId?: string }) => !l ? 'pix' : l.pagamento === 'cartao' ? (estado.cartoes.some((c) => c.id === l.cartaoId) ? `cartao:${l.cartaoId}` : 'pix') : l.pagamento
+  const [pag, setPagEstado] = useState<string>(orig ? pagDe(orig) : pagDe(ultimo))
+  const pagTocado = useRef(!!orig)
+  const setPag = (v: string) => { pagTocado.current = true; setPagEstado(v) } // 'pix' | 'debito' | 'dinheiro' | 'cartao:<id>'
   const [parcelas, setParcelas] = useState(orig?.parcelas ?? 1)
   const [pendenciaId, setPendenciaId] = useState(orig?.pendenciaId ?? '')
   const [foto, setFoto] = useState<File | null>(null)
@@ -37,6 +43,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
     if (rascunho.valor) { setValor(rascunho.valor); tocado.current.valor = true }
     if (rascunho.descricao) setDescricao(rascunho.descricao)
     if (rascunho.categoriaId) setCategoriaId(rascunho.categoriaId)
+    if (rascunho.pag) setPag(rascunho.pag)
     if (rascunho.pendenciaId) { setPendenciaId(rascunho.pendenciaId); tocado.current.descricao = true }
     setRascunho(null)
   }, [rascunho, setRascunho])
@@ -44,7 +51,9 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
   const cat = estado.categorias.find((c) => c.id === categoriaId) ?? (categoriaId === CAT_DIVIDAS.id ? CAT_DIVIDAS : undefined)
   const abertas = pendenciasAbertas(estado, 'devo').filter((p) => p.id !== orig?.pendenciaId)
   const listaPend = [...(orig?.pendenciaId ? estado.pendencias.filter((p) => p.id === orig.pendenciaId) : []), ...abertas]
-  const categorias = estado.categorias.some((c) => c.id === CAT_DIVIDAS.id) || categoriaId !== CAT_DIVIDAS.id ? estado.categorias : [...estado.categorias, CAT_DIVIDAS]
+  // "Pagamento de dívidas" aparece na lista quando há dívidas em aberto (mesmo antes de existir)
+  const categorias = estado.categorias.some((c) => c.id === CAT_DIVIDAS.id) || (categoriaId !== CAT_DIVIDAS.id && listaPend.length === 0) ? estado.categorias : [...estado.categorias, CAT_DIVIDAS]
+  const ehDivida = categoriaId === CAT_DIVIDAS.id
   function escolherPendencia(id: string) {
     setPendenciaId(id)
     const p = estado.pendencias.find((x) => x.id === id)
@@ -62,6 +71,16 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
   const atalhos = ATALHOS.map((id) => estado.categorias.find((c) => c.id === id)).filter((c) => !!c)
   const v = parseValor(valor)
   const primeiraFatura = cartao ? mesFatura(/^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeISO(), cartao.diaFechamento) : ''
+
+  /** O app aprende: se você já lançou algo com esse nome, sugere a mesma categoria e forma de pagamento. */
+  function aprender(texto: string) {
+    const t = normalizar(texto)
+    if (t.length < 3 || orig) return
+    const igual = [...estado.lancamentos].filter((l) => !l.anterior && normalizar(l.descricao).startsWith(t)).sort((a, b) => b.data.localeCompare(a.data))[0]
+    if (!igual) return
+    if (!tocado.current.categoria && estado.categorias.some((c) => c.id === igual.categoriaId)) setCategoriaId(igual.categoriaId)
+    if (!pagTocado.current) setPagEstado(pagDe(igual))
+  }
 
   /** Lê a foto e preenche só os campos que você ainda não mexeu. */
   async function lerFoto(f: File) {
@@ -96,7 +115,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
       if (foto) { fotoId = uid(); await salvarFoto(fotoId, await comprimirFoto(foto)) }
       if (orig?.fotoId && orig.fotoId !== fotoId) apagarFoto(orig.fotoId)
       const pagamento: Pagamento = cartaoId ? 'cartao' : (pag as Pagamento)
-      const novo = { ...(orig ?? {}), id: orig?.id ?? uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId, pendenciaId: pendenciaId || undefined }
+      const novo = { ...(orig ?? {}), id: orig?.id ?? uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId, pendenciaId: ehDivida && pendenciaId ? pendenciaId : undefined }
       atualizar((s) => ({ ...s, categorias: categoriaId === CAT_DIVIDAS.id && !s.categorias.some((c) => c.id === CAT_DIVIDAS.id) ? [...s.categorias, CAT_DIVIDAS] : s.categorias, lancamentos: orig ? s.lancamentos.map((l) => (l.id === orig.id ? novo : l)) : [...s.lancamentos, novo] }))
       toast(orig ? 'Gasto atualizado' : cartaoId && parcelas > 1 ? `Compra de ${fmt(v)} em ${parcelas}x salva` : `Gasto de ${fmt(v)} salvo`)
       onFechar()
@@ -116,7 +135,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
             <input id="g-data" type="date" className="input" value={data} onChange={(e) => { tocado.current.data = true; setData(e.target.value) }} /></div>
         </div>
         <div className="campo"><label className="label" htmlFor="g-desc">Onde / o quê</label>
-          <input id="g-desc" className="input" placeholder="Ex.: Mercado" value={descricao} onChange={(e) => { tocado.current.descricao = true; setDescricao(e.target.value) }} /></div>
+          <input id="g-desc" className="input" placeholder="Ex.: Mercado" value={descricao} onChange={(e) => { tocado.current.descricao = true; setDescricao(e.target.value); aprender(e.target.value) }} /></div>
         <div className="campo">
           <label className="label" htmlFor="g-cat">Categoria</label>
           <div className="pills">
@@ -130,10 +149,10 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
             ))}
           </select>
         </div>
-        {listaPend.length > 0 && (
-          <div className="campo"><label className="label" htmlFor="g-pend">Abate de uma dívida? (opcional)</label>
+        {ehDivida && listaPend.length > 0 && (
+          <div className="campo"><label className="label" htmlFor="g-pend">Qual dívida? (opcional)</label>
             <select id="g-pend" className="input" value={pendenciaId} onChange={(e) => escolherPendencia(e.target.value)}>
-              <option value="">Não, é um gasto comum</option>
+              <option value="">Nenhuma em especial</option>
               {listaPend.map((p) => <option key={p.id} value={p.id}>{p.pessoa}{p.descricao ? ` · ${p.descricao}` : ''} (falta {fmt(saldoDaPendencia(estado, p.id))})</option>)}
             </select></div>
         )}

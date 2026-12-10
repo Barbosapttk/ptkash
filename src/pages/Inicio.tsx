@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { cicloDaData, nomeCiclo, previsoesDoCiclo, valorContaNoCiclo, faturaDoMes, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
+import { contasDoMes, nomeCiclo, pagarConta, previsoesDoCiclo, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, type Grupo } from '../types'
-import { fmt, mesDe, nomeMes, somaMes } from '../util'
-import { Icone, Topo } from '../components/ui'
+import { fmt, nomeMes, somaMes } from '../util'
+import { Icone, Topo, toast } from '../components/ui'
+import { Avisos } from '../components/Avisos'
 import { Planejamento } from '../components/PlanejarCiclo'
 import { BarrasMensais, COR_GRUPO, COR_RENDA, Rosca, type PontoMes } from '../components/graficos'
 
@@ -16,7 +17,7 @@ function Variacao({ atual, media }: { atual: number; media?: number }) {
 }
 
 export function Inicio() {
-  const { estado, mes, irPara, abrirModal } = useStore()
+  const { estado, mes, irPara, abrirModal, atualizar } = useStore()
   const itens = useMemo(() => itensDoMes(estado, mes), [estado, mes])
   const rendas = rendasDoMes(estado, mes)
   const renda = soma(rendas)
@@ -59,11 +60,7 @@ export function Inicio() {
     mes: m, rotulo: `${ABREV[Number(m.slice(5)) - 1]}/${m.slice(2, 4)}`, renda: soma(rendasDoMes(estado, m)), despesa: soma(itensDoMes(estado, m)),
   }))
 
-  const contas = estado.contas.map((c) => {
-    const pago = c.tipo === 'fatura' ? c.faturasPagas.includes(mes) : estado.lancamentos.some((l) => l.contaId === c.id && mesDe(l.data) === mes)
-    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(c.diaVencimento ?? 1).padStart(2, '0')}`))
-    return { c, pago, valor }
-  }).filter((x) => !x.pago && x.valor > 0).sort((a, b) => (a.c.diaVencimento ?? 99) - (b.c.diaVencimento ?? 99))
+  const contas = contasDoMes(estado, mes).filter((x) => !x.pago && x.valor > 0)
 
   return (
     <>
@@ -74,6 +71,7 @@ export function Inicio() {
         </div>
       </Topo>
 
+      <Avisos />
       <Planejamento />
 
       <div className="kpis k4">
@@ -123,10 +121,11 @@ export function Inicio() {
         <section className="card col-1">
           <div className="card-head"><h2>Contas a pagar</h2><button className="link" onClick={() => irPara('contas')}>Ver todas</button></div>
           {contas.length === 0 && <p className="vazio">Tudo pago em {nomeMes(mes)}.</p>}
-          {contas.slice(0, 6).map(({ c, valor }) => (
-            <div className="linha" key={c.id}>
-              <div><div className="forte">{c.nome}</div><div className="sub amarelo">{c.diaVencimento ? `Vence dia ${c.diaVencimento}` : 'Vencimento a definir'}</div></div>
-              <span className="forte">{fmt(valor)}</span>
+          {contas.slice(0, 6).map((x) => (
+            <div className="linha conta-linha" key={x.chave}>
+              <div><div className="forte">{x.fechadaAnterior ? `${x.conta.nome} (${nomeMes(x.mesRef).split(' ')[0].toLowerCase()})` : x.conta.nome}</div><div className="sub amarelo">{x.fechadaAnterior ? 'Fatura fechada, ainda não paga' : x.vence ? `Vence dia ${Number(x.vence.slice(8))}` : 'Vencimento a definir'}</div></div>
+              <span className="conta-dir"><span className="forte">{fmt(x.valor)}</span>
+                <button className="btn peq" title={x.conta.tipo === 'fatura' ? 'Marcar a fatura como paga' : 'Marcar como paga e lançar o gasto'} onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
             </div>
           ))}
           {contas.length > 6 && <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => irPara('contas')}>+ {contas.length - 6} contas</button>}
@@ -180,7 +179,7 @@ export function Inicio() {
               <div className="previsao-topo">
                 <div><div className="forte">{p.nome}{p.completa && <span className="verde"> ✓</span>}</div>
                   <div className="sub">{p.previsto ? <>{fmt(p.recebido)} de {fmt(p.previsto)} previstos</> : p.recebido ? `${fmt(p.recebido)} recebido` : p.dia ? `Costuma cair dia ${p.dia}` : 'Sem valor previsto'}</div></div>
-                <button className="btn peq" title={`Registrar um recebimento de ${p.nome}`} onClick={() => abrirModal(`entrada:${p.tipoId}`)}><Icone n="check" s={14} w={2.8} /> Recebi</button>
+                <button className="btn peq" title={`Registrar um recebimento de ${p.nome}`} onClick={() => abrirModal(`recebi:${p.tipoId}`)}><Icone n="check" s={14} w={2.8} /> Recebi</button>
               </div>
               {p.previsto ? <div className="barra" aria-hidden="true"><div className={p.completa ? '' : 'yel'} style={{ width: `${Math.min(100, (p.recebido / p.previsto) * 100)}%`, background: p.completa ? '#00a888' : undefined }} /></div> : null}
             </div>

@@ -1,0 +1,111 @@
+import { useState } from 'react'
+import { useStore } from '../store'
+import { GRUPOS, type Cartao } from '../types'
+import { fmt, hojeISO, mesFatura, nomeMes, parseValor, somaMes, uid } from '../util'
+import { Icone } from './ui'
+
+type Aba = 'mes' | 'fechada' | 'parcelas' | 'assinaturas'
+const ABAS: [Aba, string][] = [['mes', 'Compras do mês'], ['fechada', 'Fatura fechada'], ['parcelas', 'Parcelamentos'], ['assinaturas', 'Assinaturas']]
+export const DESC_FATURA_ATUAL = 'Compras anteriores ao PTKash'
+export const DESC_FATURA_FECHADA = 'Fatura fechada (antes do PTKash)'
+
+/** "O que já está neste cartão?": total da fatura atual, fatura fechada a pagar, parcelamentos e assinaturas. */
+export function JaNoCartao({ cartao }: { cartao: Cartao }) {
+  const { estado, atualizar } = useStore()
+  const hoje = hojeISO()
+  const aberta = mesFatura(hoje, cartao.diaFechamento) // fatura que ainda recebe compras
+  const fechada = somaMes(aberta, -1)
+  const contaFatura = estado.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartao.id)?.id
+  const [aba, setAba] = useState<Aba>('mes')
+  const [valor, setValor] = useState('')
+  const [desc, setDesc] = useState('')
+  const [atual, setAtual] = useState('')
+  const [total, setTotal] = useState('')
+  // Categoria inicial: "Outros"/grupo Diversos, se existir (o total do mês mistura várias compras)
+  const [cat, setCat] = useState((estado.categorias.find((c) => c.id === 'diversos') ?? estado.categorias.find((c) => c.grupo === 'Diversos') ?? estado.categorias[0])?.id ?? '')
+  const [erro, setErro] = useState('')
+  const id = cartao.id
+
+  const doCartao = estado.lancamentos.filter((l) => l.cartaoId === id)
+  const itensMes = doCartao.filter((l) => l.descricao === DESC_FATURA_ATUAL)
+  const itensFechada = doCartao.filter((l) => l.descricao === DESC_FATURA_FECHADA)
+  const parcs = doCartao.filter((l) => l.anterior && (l.parcelas ?? 1) > 1)
+  const recs = estado.recorrentes.filter((r) => r.cartaoId === id)
+  const catPadrao = cat || estado.categorias[0]?.id || 'diversos'
+
+  function trocar(a: Aba) { setAba(a); setValor(''); setDesc(''); setAtual(''); setTotal(''); setErro('') }
+  function adicionar(e: React.FormEvent) {
+    e.preventDefault()
+    const v = parseValor(valor)
+    if (!(v > 0)) { setErro('Digite um valor maior que zero.'); return }
+    if (aba === 'mes') {
+      // Entra na fatura aberta, como gasto real deste mês
+      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: hoje, valor: v, descricao: DESC_FATURA_ATUAL, categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id }] }))
+    } else if (aba === 'fechada') {
+      // Fatura do mês anterior, já fechada e ainda não paga: aparece em Contas a pagar
+      const dia = cartao.diaFechamento ? String(Math.min(cartao.diaFechamento, 28)).padStart(2, '0') : '01'
+      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${fechada}-${dia}`, valor: v, descricao: DESC_FATURA_FECHADA, categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, anterior: true, contaId: contaFatura }] }))
+    } else if (aba === 'parcelas') {
+      const a = Number(atual), t = Number(total)
+      if (!desc.trim() || !(t >= 2 && t <= 48) || !(a >= 1 && a <= t)) { setErro('Preencha a descrição e "parcela X de Y" (ex.: 3 de 10).'); return }
+      // A parcela desta fatura é a X: a 1ª caiu (X−1) faturas atrás
+      const inicio = somaMes(aberta, -(a - 1))
+      const dia = cartao.diaFechamento ? String(Math.min(cartao.diaFechamento, 28)).padStart(2, '0') : '01'
+      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${inicio}-${dia}`, valor: Math.round(v * t * 100) / 100, descricao: desc.trim(), categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, parcelas: t, anterior: true }] }))
+    } else {
+      if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: Netflix).'); return }
+      atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: id, descricao: desc.trim(), valor: v, categoriaId: catPadrao, inicio: aberta }] }))
+    }
+    setValor(''); setDesc(''); setAtual(''); setTotal(''); setErro('')
+  }
+  const removerLanc = (lid: string) => atualizar((s) => ({ ...s, lancamentos: s.lancamentos.filter((l) => l.id !== lid) }))
+  const removerRec = (rid: string) => atualizar((s) => ({ ...s, recorrentes: s.recorrentes.filter((r) => r.id !== rid) }))
+
+  const ajuda: Record<Aba, string> = {
+    mes: `Some as compras à vista que já estão na fatura de ${nomeMes(aberta)} (a que ainda está aberta) e coloque só o total.`,
+    fechada: `Se a fatura de ${nomeMes(fechada)} já fechou e ainda não foi paga, coloque o valor dela. Ela aparece em Contas a pagar.`,
+    parcelas: 'Compras parceladas que ainda estão sendo pagas. O app lança as parcelas que faltam nas próximas faturas.',
+    assinaturas: 'Cobranças que vêm todo mês neste cartão (Netflix, Spotify, plano de celular…).',
+  }
+  const lista = aba === 'mes' ? itensMes.map((l) => ({ id: l.id, txt: 'Total da fatura atual', v: fmt(l.valor), rm: () => removerLanc(l.id) }))
+    : aba === 'fechada' ? itensFechada.map((l) => ({ id: l.id, txt: `Fatura de ${nomeMes(fechada)}`, v: fmt(l.valor), rm: () => removerLanc(l.id) }))
+    : aba === 'parcelas' ? parcs.map((l) => ({ id: l.id, txt: l.descricao, v: `${l.parcelas}x de ${fmt(l.valor / l.parcelas!)}`, rm: () => removerLanc(l.id) }))
+    : recs.map((r) => ({ id: r.id, txt: r.descricao, v: `${fmt(r.valor)}/mês`, rm: () => removerRec(r.id) }))
+  const contagem: Record<Aba, number> = { mes: itensMes.length, fechada: itensFechada.length, parcelas: parcs.length, assinaturas: recs.length }
+
+  return (
+    <div className="ja-cartao">
+      <div className="pills" role="tablist" aria-label={`O que já está no ${cartao.nome}`}>
+        {ABAS.map(([a, n]) => <button type="button" role="tab" aria-selected={aba === a} key={a} className={`pill${aba === a ? ' on' : ''}`} onClick={() => trocar(a)}>{n}{contagem[a] ? ` · ${contagem[a]}` : ''}</button>)}
+      </div>
+      <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>{ajuda[aba]}</p>
+      <form className="ja-form" onSubmit={adicionar}>
+        {(aba === 'parcelas' || aba === 'assinaturas') && (
+          <div className="campo"><label className="label" htmlFor={`jd-${id}`}>Descrição</label>
+            <input id={`jd-${id}`} className="input" placeholder={aba === 'parcelas' ? 'Ex.: Geladeira' : 'Ex.: Netflix'} value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
+        )}
+        <div className="campo"><label className="label" htmlFor={`jv-${id}`}>{aba === 'parcelas' ? 'Valor da parcela' : aba === 'assinaturas' ? 'Valor por mês' : 'Valor total'}</label>
+          <input id={`jv-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
+        {aba === 'parcelas' && <>
+          <div className="campo"><label className="label" htmlFor={`ja-${id}`}>Parcela atual</label>
+            <input id={`ja-${id}`} className="input" type="number" min={1} placeholder="3" value={atual} onChange={(e) => setAtual(e.target.value)} /></div>
+          <div className="campo"><label className="label" htmlFor={`jt-${id}`}>De quantas</label>
+            <input id={`jt-${id}`} className="input" type="number" min={2} max={48} placeholder="10" value={total} onChange={(e) => setTotal(e.target.value)} /></div>
+        </>}
+        <div className="campo"><label className="label" htmlFor={`jc-${id}`}>Categoria</label>
+          <select id={`jc-${id}`} className="input" value={catPadrao} onChange={(e) => setCat(e.target.value)}>
+            {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
+          </select></div>
+        <button className="btn" type="submit" style={{ alignSelf: 'end' }}>Adicionar</button>
+      </form>
+      {erro && <div className="erro" role="alert">{erro}</div>}
+      {lista.map((x) => (
+        <div className="linha" key={x.id}>
+          <span className="forte">{x.txt}</span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10 }}><span className="forte">{x.v}</span>
+            <button type="button" className="icone-btn mini" aria-label={`Remover ${x.txt}`} onClick={x.rm}><Icone n="lixo" s={14} /></button></span>
+        </div>
+      ))}
+    </div>
+  )
+}

@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import { itensDoMes, rendasDoMes, soma, useStore } from '../store'
-import { GRUPOS, NOME_PAGAMENTO } from '../types'
-import { dataBR, fmt, nomeMes } from '../util'
+import { GRUPOS, NOME_PAGAMENTO, type Lancamento } from '../types'
+import { dataBR, fmt, nomeMes, valorParaCampo } from '../util'
 import { Icone, Topo, VerFoto, confirmar } from '../components/ui'
 
 const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 export function Lancamentos() {
-  const { estado, mes, atualizar, apagarFoto, abrirModal, irPara } = useStore()
+  const { estado, mes, atualizar, apagarFoto, abrirModal, irPara, setRascunho } = useStore()
   const [grupo, setGrupo] = useState('')
   const [busca, setBusca] = useState('')
   const [foto, setFoto] = useState<string | null>(null)
@@ -47,6 +47,11 @@ export function Lancamentos() {
     const r = estado.rendas.find((x) => x.id === id)
     if (!r || !(await confirmar(`Apagar a entrada "${r.descricao}" de ${fmt(r.valor)}?`))) return
     atualizar((s) => ({ ...s, rendas: s.rendas.filter((x) => x.id !== id) }))
+  }
+  // "Lançar de novo": abre o Novo gasto com os mesmos dados (valor, descrição, categoria e pagamento), data de hoje
+  const repetir = (l: Lancamento) => {
+    setRascunho({ valor: valorParaCampo(l.valor), descricao: l.descricao, categoriaId: l.categoriaId, pag: l.pagamento === 'cartao' ? `cartao:${l.cartaoId}` : l.pagamento, pendenciaId: l.pendenciaId })
+    abrirModal('gasto')
   }
   const editar = (tipo: 'gasto' | 'entrada', id: string) => abrirModal(tipo === 'gasto' ? `gasto:${id}` : `editar-entrada:${id}`)
 
@@ -118,6 +123,7 @@ export function Lancamentos() {
                         <td className="direita forte">{fmt(x.valor)}</td>
                         <td className="direita acoes">
                           {x.lancamentoId ? <>
+                            {l && !l.contaId && !l.anterior && <button className="icone-btn mini" aria-label={`Lançar de novo ${x.descricao}`} title="Lançar de novo (com a data de hoje)" onClick={() => repetir(l)}><Icone n="repetir" s={16} /></button>}
                             <button className="icone-btn mini" aria-label={`Editar ${x.descricao}`} onClick={() => editar('gasto', x.lancamentoId!)}><Icone n="editar" s={16} /></button>
                             <button className="icone-btn mini" aria-label={`Apagar ${x.descricao}`} onClick={() => apagarCompra(x.lancamentoId!)}><Icone n="lixo" s={16} /></button>
                           </> : <button className="icone-btn mini" aria-label={`Editar recorrente ${x.descricao} em Ajustes`} onClick={() => irPara('ajustes')}><Icone n="editar" s={16} /></button>}

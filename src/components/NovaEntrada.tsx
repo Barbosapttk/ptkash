@@ -11,7 +11,7 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
   const { estado, atualizar, mes } = useStore()
   const orig = editarId ? estado.rendas.find((r) => r.id === editarId) : undefined
   const primeiraVez = useRef(true)
-  const tipos = [...estado.tiposEntrada].sort((a, b) => Number(b.fixa) - Number(a.fixa))
+  const tipos = [...estado.tiposEntrada].filter((t) => t.id !== TIPO_TERCEIROS.id).sort((a, b) => Number(b.fixa) - Number(a.fixa))
   const [pendenciaId, setPendenciaId] = useState(orig?.pendenciaId ?? pendenciaInicial ?? '')
   const [tipoId, setTipoId] = useState(orig?.tipoId ?? tipoInicial ?? (pendenciaInicial ? TIPO_TERCEIROS.id : tipos[0]?.id) ?? NOVO)
   const abertas = pendenciasAbertas(estado, 'recebo').filter((p) => p.id !== orig?.pendenciaId)
@@ -31,7 +31,7 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
     // Ao editar, mantém o que já estava preenchido na primeira abertura.
     if (orig && primeiraVez.current) { primeiraVez.current = false; valorRef.current?.focus(); return }
     // Sugere o que falta da previsão do ciclo (ou o saldo da pendência)
-    const sug = pendenciaId ? saldoDaPendencia(estado, pendenciaId) : prev?.previsto ? prev.falta : tipo?.valorPrevisto
+    const sug = pendenciaId && tipoId === TIPO_TERCEIROS.id ? saldoDaPendencia(estado, pendenciaId) : prev?.previsto ? prev.falta : tipo?.valorPrevisto
     setValor(sug ? valorParaCampo(sug) : '')
     if (tipo?.dia && /^\d{4}-\d{2}/.test(data)) setData(`${data.slice(0, 7)}-${String(Math.min(tipo.dia, 28)).padStart(2, '0')}`)
     valorRef.current?.focus()
@@ -44,10 +44,11 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
     if (!(v > 0)) { setErro('Digite um valor maior que zero.'); valorRef.current?.focus(); return }
     if (tipoId === NOVO && !novoNome.trim()) { setErro('Dê um nome para o novo tipo de entrada.'); return }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErro('Escolha a data.'); return }
+    if (tipoId === TIPO_TERCEIROS.id && !pendenciaId) { setErro('Escolha quem pagou.'); return }
     setErro('')
     const idTipo = tipoId === NOVO ? uid() : tipoId
     const nome = tipoId === NOVO ? novoNome.trim() : tipo!.nome
-    const pend = estado.pendencias.find((p) => p.id === pendenciaId)
+    const pend = tipoId === TIPO_TERCEIROS.id ? estado.pendencias.find((p) => p.id === pendenciaId) : undefined
     atualizar((s) => ({
       ...s,
       tiposEntrada: tipoId === NOVO ? [...s.tiposEntrada, { id: idTipo, nome, fixa: false }] : idTipo === TIPO_TERCEIROS.id && !s.tiposEntrada.some((t) => t.id === idTipo) ? [...s.tiposEntrada, TIPO_TERCEIROS] : s.tiposEntrada,
@@ -65,8 +66,8 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
         <div className="campo">
           <span className="label">Tipo de entrada</span>
           <div className="pills" role="group" aria-label="Tipo de entrada">
-            {tipoId === TIPO_TERCEIROS.id && !tipos.some((t) => t.id === TIPO_TERCEIROS.id) && <button type="button" className="pill on">{TIPO_TERCEIROS.nome}</button>}
-            {tipos.map((t) => <button type="button" key={t.id} className={`pill${tipoId === t.id ? ' on' : ''}`} onClick={() => setTipoId(t.id)}>{t.nome}{t.fixa ? ' · fixa' : ''}</button>)}
+            {tipos.map((t) => <button type="button" key={t.id} className={`pill${tipoId === t.id ? ' on' : ''}`} onClick={() => { setTipoId(t.id); setPendenciaId('') }}>{t.nome}{t.fixa ? ' · fixa' : ''}</button>)}
+            {(listaPend.length > 0 || tipoId === TIPO_TERCEIROS.id) && <button type="button" className={`pill${tipoId === TIPO_TERCEIROS.id ? ' on' : ''}`} onClick={() => { setTipoId(TIPO_TERCEIROS.id); if (!pendenciaId && listaPend.length === 1) setPendenciaId(listaPend[0].id) }}>{TIPO_TERCEIROS.nome}</button>}
             <button type="button" className={`pill${tipoId === NOVO ? ' on' : ''}`} onClick={() => setTipoId(NOVO)}>+ Novo tipo</button>
           </div>
           {tipoId === NOVO && <input className="input" aria-label="Nome do novo tipo" placeholder="Ex.: Freela" value={novoNome} onChange={(e) => setNovoNome(e.target.value)} />}
@@ -79,16 +80,65 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
         </div>
         <div className="campo"><label className="label" htmlFor="e-obs">Observação (opcional)</label>
           <input id="e-obs" className="input" placeholder="Ex.: salário de dezembro" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
-        {listaPend.length > 0 && (
-          <div className="campo"><label className="label" htmlFor="e-pend">Alguém te pagou o que devia? (opcional)</label>
-            <select id="e-pend" className="input" value={pendenciaId} onChange={(e) => { setPendenciaId(e.target.value); if (e.target.value && !orig) { setTipoId(TIPO_TERCEIROS.id); setValor(valorParaCampo(saldoDaPendencia(estado, e.target.value))) } }}>
-              <option value="">Não, é uma entrada comum</option>
+        {tipoId === TIPO_TERCEIROS.id && (
+          <div className="campo"><label className="label" htmlFor="e-pend">Quem pagou?</label>
+            <select id="e-pend" className="input" value={pendenciaId} onChange={(e) => { setPendenciaId(e.target.value); if (e.target.value && !orig) setValor(valorParaCampo(saldoDaPendencia(estado, e.target.value))) }}>
+              <option value="">Escolha…</option>
               {listaPend.map((p) => <option key={p.id} value={p.id}>{p.pessoa}{p.descricao ? ` · ${p.descricao}` : ''} (falta {fmt(saldoDaPendencia(estado, p.id))})</option>)}
             </select></div>
         )}
         {prev?.previsto ? <div className="nota">Previsão de {tipo?.nome} no ciclo {nomeCiclo(estado, ciclo)}: {fmt(prev.previsto)} · já recebido {fmt(prev.recebido)}{prev.falta > 0 ? ` · falta ${fmt(prev.falta)}` : ''}. Pode lançar aos poucos, quantas vezes precisar.</div> : null}
         {erro && <div className="erro" role="alert">{erro}</div>}
         <button type="submit" className="btn red">{orig ? 'Salvar alterações' : 'Salvar entrada'}</button>
+      </form>
+    </Janela>
+  )
+}
+
+/** "Recebi" das Entradas previstas: a entrada já é conhecida, só falta o valor. */
+export function RecebiRapido({ tipoId, onFechar }: { tipoId: string; onFechar: () => void }) {
+  const { estado, atualizar } = useStore()
+  const tipo = estado.tiposEntrada.find((t) => t.id === tipoId)
+  const [data, setData] = useState(hojeISO())
+  const ciclo = cicloDaData(estado, /^\d{4}-\d{2}-\d{2}$/.test(data) ? data : hojeISO())
+  const prev = previsoesDoCiclo(estado, ciclo).find((p) => p.tipoId === tipoId)
+  const sugerido = prev?.previsto ? prev.falta : tipo?.valorPrevisto ?? 0
+  const [valor, setValor] = useState(sugerido ? valorParaCampo(sugerido) : '')
+  const [obs, setObs] = useState('')
+  const [erro, setErro] = useState('')
+  const valorRef = useRef<HTMLInputElement>(null)
+  useEffect(() => { valorRef.current?.focus() }, [])
+  if (!tipo) return null
+
+  function gravar(v: number) {
+    if (!(v > 0)) { setErro('Digite um valor maior que zero.'); valorRef.current?.focus(); return }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErro('Escolha a data.'); return }
+    atualizar((s) => ({ ...s, rendas: [...s.rendas, { id: uid(), data, valor: v, descricao: obs.trim() || tipo!.nome, tipoId }] }))
+    toast(`${tipo!.nome}: ${fmt(v)} recebido`)
+    onFechar()
+  }
+  return (
+    <Janela titulo={`Recebi · ${tipo.nome}`} onFechar={onFechar} largura={460}>
+      <form onSubmit={(e) => { e.preventDefault(); gravar(parseValor(valor)) }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {prev?.previsto
+          ? <div className="sub">Previsto no ciclo {nomeCiclo(estado, ciclo)}: <strong>{fmt(prev.previsto)}</strong> · já recebido {fmt(prev.recebido)}{prev.falta > 0 ? ` · falta ${fmt(prev.falta)}` : ''}</div>
+          : null}
+        <div className="campo"><label className="label" htmlFor="rr-valor">Quanto entrou (R$)</label>
+          <input id="rr-valor" ref={valorRef} className="input grande" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
+        <details className="mais-opcoes">
+          <summary>Mais opções (data {data === hojeISO() ? 'de hoje' : data.split('-').reverse().join('/')})</summary>
+          <div className="grid2" style={{ marginTop: 10 }}>
+            <div className="campo"><label className="label" htmlFor="rr-data">Data</label>
+              <input id="rr-data" type="date" className="input" value={data} onChange={(e) => setData(e.target.value)} /></div>
+            <div className="campo"><label className="label" htmlFor="rr-obs">Observação</label>
+              <input id="rr-obs" className="input" placeholder="Opcional" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
+          </div>
+        </details>
+        {erro && <div className="erro" role="alert">{erro}</div>}
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <button type="submit" className="btn red">Salvar</button>
+          {prev?.previsto && prev.falta > 0 && <button type="button" className="btn" onClick={() => gravar(prev.falta)}>Recebi o valor todo ({fmt(prev.falta)})</button>}
+        </div>
       </form>
     </Janela>
   )

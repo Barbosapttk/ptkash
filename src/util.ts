@@ -11,7 +11,8 @@ export function parseValor(s: string): number {
   const n = Number(t)
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN
 }
-export const valorParaCampo = (n: number) => n.toFixed(2).replace('.', ',')
+/** Valor para preencher um campo: 1234.5 → "1.234,50" (mesmo formato da vírgula automática). */
+export const valorParaCampo = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export const mesDe = (data: string) => data.slice(0, 7)
 const NOMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']

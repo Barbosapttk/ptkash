@@ -8,6 +8,7 @@ import { COR_GRUPO } from '../components/graficos'
 import { Atualizacao } from '../components/Atualizacao'
 import { AjustesGoogle } from '../components/GoogleAgenda'
 import { CampoDiaCiclo } from '../components/CampoDiaCiclo'
+import { JaNoCartao } from '../components/JaNoCartao'
 
 type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados'
 const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['google', 'Google Agenda'], ['dados', 'Dados e backup']]
@@ -86,7 +87,7 @@ function Categorias() {
         <div className="campo"><label className="label" htmlFor="nc-grupo">Grupo</label>
           <select id="nc-grupo" className="input" value={grupo} onChange={(e) => setGrupo(e.target.value as Grupo)}>{GRUPOS.map((x) => <option key={x}>{x}</option>)}</select></div>
         <button className="btn claro" type="submit">Adicionar categoria</button>
-        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>As categorias vieram da sua planilha. Renomeie direto no campo (salva ao sair dele), troque o grupo ou exclua.</p>
+        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Renomeie direto no campo (salva ao sair dele), troque o grupo ou exclua.</p>
       </form>
     </div>
   )
@@ -219,7 +220,11 @@ function CartoesConfig() {
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="forte">{fmt(r.valor)}/mês</span><button className="btn peq" onClick={() => encerrar(r.id, r.descricao)}>Encerrar</button></div>
                 </div>
               ))}
-              <p className="sub" style={{ margin: 0 }}>Parcelamentos são lançados no "Novo gasto", escolhendo o cartão e o número de parcelas.</p>
+              <p className="sub" style={{ margin: 0 }}>Compras novas parceladas são lançadas no "Novo gasto", escolhendo o cartão e o número de parcelas.</p>
+              <details className="pa-ja">
+                <summary>O que já estava neste cartão antes do PTKash? <span className="sub">compras do mês, fatura fechada, parcelamentos, assinaturas</span></summary>
+                <JaNoCartao cartao={c} />
+              </details>
             </section>
           )
         })}

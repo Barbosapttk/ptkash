@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { cicloDaData, faturaDoMes, soma, useStore, valorContaNoCiclo } from '../store'
+import { cicloDaData, contasDoMes, faturaDoMes, pagarConta, soma, useStore, valorContaNoCiclo } from '../store'
 import { GRUPOS, type Conta } from '../types'
-import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
+import { fmt, hojeISO, mesDe, nomeMes, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
 
 export function Contas() {
@@ -72,6 +72,7 @@ export function Contas() {
     toast('Conta fixa adicionada')
   }
 
+  const fechadas = contasDoMes(estado, mes).filter((x) => x.fechadaAnterior)
   return (
     <>
       <Topo sub="Contas a pagar" />
@@ -84,6 +85,18 @@ export function Contas() {
         <Icone n="bell" cor="var(--yel)" />
         <span>Preencha o dia de vencimento de cada conta. Quando o Google Agenda for conectado (etapa 4), elas viram lembretes automáticos.</span>
       </div>
+      {fechadas.length > 0 && (
+        <section className="card">
+          <h2>Faturas fechadas sem pagar</h2>
+          {fechadas.map((x) => (
+            <div className="linha conta-linha" key={x.chave}>
+              <div><div className="forte">{x.conta.nome} de {nomeMes(x.mesRef)}</div><div className="sub amarelo">{x.vence ? `Vence dia ${Number(x.vence.slice(8))}` : 'Vencimento a definir'}</div></div>
+              <span className="conta-dir"><span className="forte">{fmt(x.valor)}</span>
+                <button className="btn peq" onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} de ${nomeMes(x.mesRef)} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
+            </div>
+          ))}
+        </section>
+      )}
       <section className="card" style={{ padding: '8px 20px 12px' }}>
         <div className="tabela-wrap">
           <table style={{ minWidth: 680 }}>

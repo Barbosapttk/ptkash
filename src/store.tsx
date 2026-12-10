@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { Estado, ItemDespesa, Lancamento } from './types'
+import type { Conta, Estado, ItemDespesa, Lancamento } from './types'
 import { estadoBase, estadoInicial, migrar } from './seed'
-import { hojeISO, mesDe, mesFatura, somaMes } from './util'
+import { hojeISO, mesDe, mesFatura, somaMes, uid } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
 
@@ -10,7 +10,7 @@ import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } 
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
 export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'pendencias' | 'planos' | 'resumo' | 'ajustes'
-export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string }
+export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
 
@@ -97,7 +97,7 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
 
   const atualizar = useCallback((fn: (e: Estado) => Estado) => aplicar(fn(atual.current)), [aplicar])
   const substituir = useCallback((e: Estado) => { aplicar(e); setMes(mesComDados(e)) }, [aplicar])
-  const restaurarTeste = useCallback(() => { const e = { ...estadoInicial(), configurado: true }; aplicar(e); setMes(mesComDados(e)) }, [aplicar])
+  const restaurarTeste = useCallback(() => { const e = { ...estadoInicial(), configurado: true }; aplicar(e); setMes(mesComDados(e)); irPara('inicio') }, [aplicar])
   const sair = useCallback(() => { supabase.auth.signOut() }, [])
 
   const salvarFoto = useCallback(async (id: string, b: Blob) => { if (local) await set(`ptkash:foto:${id}`, b); else await enviarFoto(uid, id, b) }, [uid, local])
@@ -279,3 +279,39 @@ export const valorContaNoCiclo = (e: Estado, contaId: string, ciclo: string) =>
   e.planejamentos[ciclo]?.contas?.[contaId] ?? e.contas.find((c) => c.id === contaId)?.valor ?? 0
 
 export const mesAnterior = (m: string) => somaMes(m, -1)
+
+// ---------- Contas a pagar do mês (painel e avisos) ----------
+export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean }
+const diaMes = (mes: string, dia: number) => {
+  const ult = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()
+  return `${mes}-${String(Math.min(dia, ult)).padStart(2, '0')}`
+}
+/** Contas fixas e faturas do mês, mais a fatura do mês anterior que ficou sem pagar (cadastrada como "fatura fechada"). */
+export function contasDoMes(e: Estado, mes: string): ItemConta[] {
+  const lista: ItemConta[] = []
+  for (const c of e.contas) {
+    // Fatura: vence no dia de vencimento do cartão
+    const dv = c.diaVencimento ?? (c.tipo === 'fatura' ? e.cartoes.find((k) => k.id === c.cartaoId)?.diaVencimento : undefined)
+    const vence = dv ? diaMes(mes, dv) : undefined
+    if (c.tipo === 'despesa') {
+      const lanc = e.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes)
+      const valor = lanc?.valor ?? valorContaNoCiclo(e, c.id, cicloDaData(e, vence ?? `${mes}-01`))
+      lista.push({ chave: c.id, conta: c, mesRef: mes, valor, pago: !!lanc, vence, lancId: lanc?.id })
+    } else if (c.cartaoId) {
+      lista.push({ chave: c.id, conta: c, mesRef: mes, valor: soma(faturaDoMes(e, c.cartaoId, mes)), pago: c.faturasPagas.includes(mes), vence })
+      const ant = somaMes(mes, -1)
+      const cartao = e.cartoes.find((k) => k.id === c.cartaoId)
+      const temFechada = e.lancamentos.some((l) => l.contaId === c.id && l.cartaoId === c.cartaoId && mesFatura(l.data, cartao?.diaFechamento) === ant)
+      if (temFechada && !c.faturasPagas.includes(ant)) lista.push({ chave: `${c.id}:${ant}`, conta: c, mesRef: ant, valor: soma(faturaDoMes(e, c.cartaoId, ant)), pago: false, vence, fechadaAnterior: true })
+    }
+  }
+  return lista.sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9'))
+}
+/** Marca uma conta como paga: conta fixa vira um gasto do mês; fatura só fica marcada (as compras já contam). */
+export function pagarConta(s: Estado, item: ItemConta): Estado {
+  const c = item.conta
+  if (c.tipo === 'fatura') return { ...s, contas: s.contas.map((x) => (x.id === c.id ? { ...x, faturasPagas: [...x.faturasPagas, item.mesRef] } : x)) }
+  const hoje = hojeISO()
+  const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
+  return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
+}

@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useStore, type Pagina } from './store'
 import { Confirmacao, Icone, Toast, type NomeIcone } from './components/ui'
 import { LancarGasto } from './components/LancarGasto'
-import { NovaEntrada } from './components/NovaEntrada'
+import { NovaEntrada, RecebiRapido } from './components/NovaEntrada'
 import { PrimeiroAcesso, precisaPrimeiroAcesso } from './components/PrimeiroAcesso'
 import { Atualizacao } from './components/Atualizacao'
 import { Inicio } from './pages/Inicio'
@@ -79,6 +79,7 @@ export default function App() {
       {pronto && modal?.startsWith('gasto') && <LancarGasto key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('entrada') && <NovaEntrada key={modal} tipoInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('planejar:') && <PlanejarCiclo key={modal} ciclo={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
+      {pronto && modal?.startsWith('recebi:') && <RecebiRapido key={modal} tipoId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('receber:') && <NovaEntrada key={modal} pendenciaInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       <Toast />

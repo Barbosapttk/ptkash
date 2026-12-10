@@ -2,9 +2,10 @@ import { useState } from 'react'
 import logo from '../assets/logo.webp'
 import { useStore } from '../store'
 import { CampoDiaCiclo } from './CampoDiaCiclo'
+import { JaNoCartao } from './JaNoCartao'
 import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
-import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
+import { hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { COR_GRUPO } from './graficos'
 import { Icone, toast } from './ui'
 
@@ -15,7 +16,7 @@ export function precisaPrimeiroAcesso(e: Estado) {
   return e.lancamentos.every((l) => l.id.startsWith('seed-')) && e.rendas.every((r) => /^r\d$/.test(r.id))
 }
 
-const PASSOS = ['Boas-vindas', 'Categorias', 'Entradas', 'Cartões', 'Cobranças no cartão', 'Contas fixas', 'Pronto']
+const PASSOS = ['Boas-vindas', 'Categorias', 'Entradas', 'Cartões', 'Contas fixas', 'Pronto']
 const CORES = ['#7A1C1C', '#2F3238', '#1F3A5F', '#3D2B5C', '#1E4D3A', '#5C4A12']
 const SUG_CONTAS = ['Aluguel', 'Conta de luz', 'Conta de água', 'Internet', 'Telefone', 'Academia', 'Condomínio']
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
@@ -23,7 +24,7 @@ const valorOuVazio = (t: string) => (t.trim() ? parseValor(t) : undefined)
 const diaOuVazio = (t: string) => { if (t === '') return undefined; const n = Number(t); return n >= 1 && n <= 31 ? Math.floor(n) : null }
 
 export function PrimeiroAcesso() {
-  const { estado, atualizar, substituir, setMes, restaurarTeste } = useStore()
+  const { estado, atualizar, substituir, setMes, restaurarTeste, irPara } = useStore()
   const [passo, setPasso] = useState(0)
   const mesAtual = mesDe(hojeISO())
   const temTeste = estado.configurado !== false && (estado.lancamentos.length > 0 || estado.rendas.length > 0)
@@ -37,6 +38,7 @@ export function PrimeiroAcesso() {
   function concluir() {
     atualizar((s) => ({ ...s, configurado: true }))
     setMes(mesAtual)
+    irPara('inicio')
     toast('Tudo pronto! Bom uso do PTKash')
   }
 
@@ -56,18 +58,17 @@ export function PrimeiroAcesso() {
           {passo === 1 && <PassoCategorias />}
           {passo === 2 && <PassoEntradas />}
           {passo === 3 && <PassoCartoes />}
-          {passo === 4 && <PassoCobrancas mesAtual={mesAtual} />}
-          {passo === 5 && <PassoContas />}
-          {passo === 6 && <PassoPronto />}
+          {passo === 4 && <PassoContas />}
+          {passo === 5 && <PassoPronto />}
         </div>
         <div className="pa-rodape">
           {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button>
             /* Só para a fase de testes (até dez/2026): abre o app com novembro, dezembro e janeiro de teste */
             : <button className="btn" title="Abre o app com os dados de teste: novembro (planilha), dezembro e janeiro (simulados)" onClick={restaurarTeste}>Inserir dados de teste</button>}
-          <span className="sub">{passo > 0 && passo < 6 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
+          <span className="sub">{passo > 0 && passo < 5 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
           {passo === 0 && <button className="btn red" onClick={comecar}>Começar configuração</button>}
-          {passo > 0 && passo < 6 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={() => setPasso(passo + 1)}>Continuar</button>}
-          {passo === 6 && <button className="btn red" onClick={concluir}>Começar a usar</button>}
+          {passo > 0 && passo < 5 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={() => setPasso(passo + 1)}>Continuar</button>}
+          {passo === 5 && <button className="btn red" onClick={concluir}>Começar a usar</button>}
         </div>
       </div>
     </div>
@@ -78,12 +79,11 @@ function BoasVindas({ temTeste }: { temTeste: boolean }) {
   return (
     <div className="pa-texto">
       <h1>Bem-vindo ao PTKash</h1>
-      <p>O PTKash começa vazio: você cadastra do seu jeito. São 5 etapas rápidas:</p>
+      <p>O PTKash começa vazio: você cadastra do seu jeito. São 4 etapas rápidas:</p>
       <ol className="pa-lista">
         <li><strong>Categorias</strong>: como você quer separar os gastos (mercado, aluguel, lazer…).</li>
         <li><strong>Entradas</strong>: de onde vem o seu dinheiro (salário, comissão…) e o que cai todo mês.</li>
-        <li><strong>Cartões</strong>: limite, dia que a fatura fecha e dia que vence.</li>
-        <li><strong>Cobranças no cartão</strong>: assinaturas e parcelamentos que já estão rolando.</li>
+        <li><strong>Cartões</strong>: limite, dia que fecha e dia que vence, e o que já está lançado em cada um (compras do mês, fatura fechada, parcelamentos e assinaturas).</li>
         <li><strong>Contas fixas</strong>: aluguel, luz, água, internet… com valor e vencimento.</li>
       </ol>
       <p className="muted">Em cada etapa há sugestões que você pode adicionar com um clique. Se não souber algum valor agora, deixe em branco e preencha depois em Ajustes.</p>
@@ -130,6 +130,7 @@ function PassoEntradas() {
 function PassoCartoes() {
   const { estado, atualizar } = useStore()
   const [nome, setNome] = useState('')
+  const [abertos, setAbertos] = useState<string[]>([])
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, cartoes: s.cartoes.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
   function adicionar(e: React.FormEvent) {
     e.preventDefault()
@@ -137,12 +138,13 @@ function PassoCartoes() {
     const id = uid()
     atualizar((s) => ({ ...s, cartoes: [...s.cartoes, { id, nome: nome.trim(), cor: CORES[s.cartoes.length % CORES.length] }], contas: [...s.contas, { id: `c-${id}`, nome: `Fatura ${nome.trim()}`, valor: 0, tipo: 'fatura', cartaoId: id, faturasPagas: [] }] }))
     setNome('')
+    setAbertos((a) => [...a, id]) // já abre o "o que já está neste cartão?"
   }
   const remover = (id: string) => atualizar((s) => ({ ...s, cartoes: s.cartoes.filter((c) => c.id !== id), contas: s.contas.filter((c) => c.cartaoId !== id), recorrentes: s.recorrentes.filter((r) => r.cartaoId !== id) }))
   return (
     <div className="pa-texto">
       <h2>Seus cartões de crédito</h2>
-      <p className="muted">O <strong>dia que fecha</strong> é importante: compras feitas depois dele vão para a fatura do mês seguinte. O <strong>limite</strong> serve para mostrar quanto ainda está disponível.</p>
+      <p className="muted">O <strong>dia que fecha</strong> é importante: compras feitas depois dele vão para a fatura do mês seguinte. O <strong>limite</strong> serve para mostrar quanto ainda está disponível. Em cada cartão, conte o que já está lançado nele para os números já saírem certos.</p>
       {estado.cartoes.map((c) => (
         <div className="pa-cartao" key={c.id} style={{ borderLeftColor: c.cor }}>
           <div className="campo"><label className="label" htmlFor={`pn-${c.id}`}>Nome</label><input id={`pn-${c.id}`} className="input" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && editar(c.id, 'nome', e.target.value.trim())} /></div>
@@ -150,6 +152,10 @@ function PassoCartoes() {
           <div className="campo"><label className="label" htmlFor={`pf-${c.id}`}>Dia que fecha</label><input id={`pf-${c.id}`} className="input" type="number" min={1} max={31} placeholder="—" defaultValue={c.diaFechamento ?? ''} onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(c.id, 'diaFechamento', d) }} /></div>
           <div className="campo"><label className="label" htmlFor={`pv-${c.id}`}>Dia que vence</label><input id={`pv-${c.id}`} className="input" type="number" min={1} max={31} placeholder="—" defaultValue={c.diaVencimento ?? ''} onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(c.id, 'diaVencimento', d) }} /></div>
           <button className="icone-btn mini" style={{ alignSelf: 'end' }} aria-label={`Remover ${c.nome}`} onClick={() => remover(c.id)}><Icone n="lixo" s={16} /></button>
+          <details className="pa-ja" open={abertos.includes(c.id)}>
+            <summary>O que já está neste cartão? <span className="sub">compras do mês, fatura fechada, parcelamentos, assinaturas</span></summary>
+            <JaNoCartao cartao={c} />
+          </details>
         </div>
       ))}
       <form className="pa-add" onSubmit={adicionar}>
@@ -166,74 +172,6 @@ function SeletorCategoria({ id, value, onChange }: { id: string; value: string; 
     <select id={id} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
       {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
     </select>
-  )
-}
-
-function PassoCobrancas({ mesAtual }: { mesAtual: string }) {
-  const { estado, atualizar } = useStore()
-  const primeiro = estado.cartoes[0]?.id ?? ''
-  const cat0 = estado.categorias[0]?.id ?? ''
-  const [rc, setRc] = useState({ cartaoId: primeiro, descricao: '', valor: '', categoriaId: cat0 })
-  const [pc, setPc] = useState({ cartaoId: primeiro, descricao: '', parcela: '', atual: '', total: '', categoriaId: cat0 })
-  const [erro, setErro] = useState('')
-  const nomeCartao = (id: string) => estado.cartoes.find((c) => c.id === id)?.nome ?? ''
-
-  function addRecorrente(e: React.FormEvent) {
-    e.preventDefault()
-    const v = parseValor(rc.valor)
-    if (!rc.cartaoId || !rc.descricao.trim() || !(v > 0)) { setErro('Assinatura: preencha cartão, descrição e valor.'); return }
-    setErro('')
-    atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio: mesAtual }] }))
-    setRc({ ...rc, descricao: '', valor: '' })
-  }
-  function addParcelamento(e: React.FormEvent) {
-    e.preventDefault()
-    const v = parseValor(pc.parcela), atual = Number(pc.atual), total = Number(pc.total)
-    if (!pc.cartaoId || !pc.descricao.trim() || !(v > 0) || !(total >= 2 && total <= 48) || !(atual >= 1 && atual <= total)) { setErro('Parcelamento: preencha cartão, descrição, valor da parcela e "parcela X de Y" (ex.: 3 de 10).'); return }
-    setErro('')
-    // A compra é registrada para que a parcela deste mês seja a X: a 1ª caiu (X−1) meses atrás.
-    const inicio = somaMes(mesAtual, -(atual - 1))
-    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${inicio}-01`, valor: Math.round(v * total * 100) / 100, descricao: pc.descricao.trim(), categoriaId: pc.categoriaId, pagamento: 'cartao', cartaoId: pc.cartaoId, parcelas: total, anterior: true }] }))
-    setPc({ ...pc, descricao: '', parcela: '', atual: '', total: '' })
-  }
-  const recs = estado.recorrentes
-  const parcs = estado.lancamentos.filter((l) => l.pagamento === 'cartao' && (l.parcelas ?? 1) > 1)
-
-  if (!estado.cartoes.length) return <div className="pa-texto"><h2>Cobranças no cartão</h2><p className="muted">Você não cadastrou cartões, então pode pular esta etapa.</p></div>
-  return (
-    <div className="pa-texto">
-      <h2>O que já está sendo cobrado nos cartões</h2>
-      <p className="muted">Cadastre aqui o que já vem na fatura todo mês, para os números de {nomeMes(mesAtual)} em diante já saírem certos.</p>
-      <div className="pa-duas">
-        <form className="card" onSubmit={addRecorrente} aria-label="Assinatura ou cobrança fixa">
-          <h2>Assinaturas e cobranças fixas</h2>
-          <p className="sub" style={{ margin: 0 }}>Ex.: Netflix, Spotify, plano de celular no cartão.</p>
-          <div className="campo"><label className="label" htmlFor="pr-c">Cartão</label><select id="pr-c" className="input" value={rc.cartaoId} onChange={(e) => setRc({ ...rc, cartaoId: e.target.value })}>{estado.cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
-          <div className="grid2">
-            <div className="campo"><label className="label" htmlFor="pr-d">Descrição</label><input id="pr-d" className="input" value={rc.descricao} onChange={(e) => setRc({ ...rc, descricao: e.target.value })} /></div>
-            <div className="campo"><label className="label" htmlFor="pr-v">Valor por mês</label><input id="pr-v" className="input" inputMode="decimal" placeholder="0,00" value={rc.valor} onChange={(e) => setRc({ ...rc, valor: e.target.value })} /></div>
-          </div>
-          <div className="campo"><label className="label" htmlFor="pr-cat">Categoria</label><SeletorCategoria id="pr-cat" value={rc.categoriaId} onChange={(v) => setRc({ ...rc, categoriaId: v })} /></div>
-          <button className="btn" type="submit">Adicionar assinatura</button>
-          {recs.map((r) => <div className="linha" key={r.id}><span className="forte">{r.descricao} <span className="sub">· {nomeCartao(r.cartaoId)}</span></span><span className="forte">{fmt(r.valor)}/mês</span></div>)}
-        </form>
-        <form className="card" onSubmit={addParcelamento} aria-label="Parcelamento em andamento">
-          <h2>Parcelamentos em andamento</h2>
-          <p className="sub" style={{ margin: 0 }}>Compras parceladas antes de começar a usar o app.</p>
-          <div className="campo"><label className="label" htmlFor="pp-c">Cartão</label><select id="pp-c" className="input" value={pc.cartaoId} onChange={(e) => setPc({ ...pc, cartaoId: e.target.value })}>{estado.cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
-          <div className="campo"><label className="label" htmlFor="pp-d">Descrição</label><input id="pp-d" className="input" placeholder="Ex.: Geladeira" value={pc.descricao} onChange={(e) => setPc({ ...pc, descricao: e.target.value })} /></div>
-          <div className="pa-tres">
-            <div className="campo"><label className="label" htmlFor="pp-v">Valor da parcela</label><input id="pp-v" className="input" inputMode="decimal" placeholder="0,00" value={pc.parcela} onChange={(e) => setPc({ ...pc, parcela: e.target.value })} /></div>
-            <div className="campo"><label className="label" htmlFor="pp-a">Parcela deste mês</label><input id="pp-a" className="input" type="number" min={1} placeholder="3" value={pc.atual} onChange={(e) => setPc({ ...pc, atual: e.target.value })} /></div>
-            <div className="campo"><label className="label" htmlFor="pp-t">De quantas</label><input id="pp-t" className="input" type="number" min={2} max={48} placeholder="10" value={pc.total} onChange={(e) => setPc({ ...pc, total: e.target.value })} /></div>
-          </div>
-          <div className="campo"><label className="label" htmlFor="pp-cat">Categoria</label><SeletorCategoria id="pp-cat" value={pc.categoriaId} onChange={(v) => setPc({ ...pc, categoriaId: v })} /></div>
-          <button className="btn" type="submit">Adicionar parcelamento</button>
-          {parcs.map((l) => <div className="linha" key={l.id}><span className="forte">{l.descricao} <span className="sub">· {nomeCartao(l.cartaoId!)}</span></span><span className="forte">{l.parcelas}x de {fmt(l.valor / l.parcelas!)}</span></div>)}
-        </form>
-      </div>
-      {erro && <div className="erro" role="alert">{erro}</div>}
-    </div>
   )
 }
 

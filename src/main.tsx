@@ -9,6 +9,9 @@ import { GoogleProvider } from './components/GoogleAgenda'
 import { supabase } from './db'
 import { Entrar } from './components/Entrar'
 import { Abertura, JanelaUnica } from './components/JanelaUnica'
+import { ativarMascaraDeValor } from './mascara'
+
+ativarMascaraDeValor()
 
 // Sem login o PTKash funciona no modo local (dados neste computador).
 // O login (dados na nuvem) fica disponível em Ajustes, para uma etapa futura.
