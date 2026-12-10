@@ -26,8 +26,8 @@
 :root .side { overflow-y: auto; scrollbar-width: none; }
 /* Legenda discreta sob cada ícone da barra lateral */
 :root .side .rotulo { display: block; font-size: 9.5px; font-weight: 500; letter-spacing: 0.01em; line-height: 1; color: rgba(255, 255, 255, 0.42); white-space: nowrap; text-align: center; transition: color 0.15s; }
-:root .nav button { width: 76px; height: 50px; flex-direction: column; gap: 5px; }
-:root .nav { gap: 3px; }
+:root .nav button { width: 76px; height: 47px; flex-direction: column; gap: 5px; }
+:root .nav { gap: 2px; }
 :root .side .logo-icone { width: 64px; height: 64px; }
 :root .side { padding: 14px 0; gap: 8px; }
 :root .nav button:hover .rotulo { color: rgba(255, 255, 255, 0.75); }

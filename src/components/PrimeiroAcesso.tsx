@@ -1,13 +1,13 @@
 import { NotaCartao, pareceCartao } from './NotaCartao'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.webp'
 import { useStore } from '../store'
 import { CampoDiaCiclo } from './CampoDiaCiclo'
 import { JaNoCartao, cartoesComValorPendente } from './JaNoCartao'
 import { InstalarApp } from './Conta'
-import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS } from '../seed'
+import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS, TIPOS_INVESTIMENTO } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
-import { hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
+import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { COR_GRUPO } from './graficos'
 import { confirmar, Icone, toast } from './ui'
 
@@ -18,7 +18,7 @@ export function precisaPrimeiroAcesso(e: Estado) {
   return e.lancamentos.every((l) => l.id.startsWith('seed-')) && e.rendas.every((r) => /^r\d$/.test(r.id))
 }
 
-const PASSOS = ['Boas-vindas', 'Categorias', 'Entradas', 'Cartões', 'Contas fixas', 'Pronto']
+const PASSOS = ['Boas-vindas', 'Categorias', 'Entradas', 'Cartões', 'Contas fixas', 'Investimentos', 'Pronto']
 const CORES = ['#7A1C1C', '#2F3238', '#1F3A5F', '#3D2B5C', '#1E4D3A', '#5C4A12']
 const SUG_CONTAS = ['Aluguel', 'Conta de luz', 'Conta de água', 'Internet', 'Telefone', 'Academia', 'Condomínio']
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`
@@ -31,6 +31,10 @@ export function PrimeiroAcesso() {
   /** Antes de sair dos cartões: valor digitado sem "Adicionar" não pode se perder. */
   async function avancar() {
     const p = passo === 3 ? cartoesComValorPendente() : []
+    if (passo === 5 && investimentoPendente.atual) {
+      const ok = await confirmar(`Você preencheu "${investimentoPendente.atual.nome}" e não clicou em "Adicionar". Adicionar agora e continuar?`)
+      if (!ok || !investimentoPendente.atual.gravar()) return
+    }
     if (p.length) {
       const nomes = p.map((x) => x.nome).join(', ')
       if (!(await confirmar(`Você digitou um valor em ${nomes} e não clicou em "Adicionar". Adicionar agora e continuar?`))) return
@@ -71,16 +75,17 @@ export function PrimeiroAcesso() {
           {passo === 2 && <PassoEntradas />}
           {passo === 3 && <PassoCartoes />}
           {passo === 4 && <PassoContas />}
-          {passo === 5 && <PassoPronto />}
+          {passo === 5 && <PassoInvestimentos />}
+          {passo === 6 && <PassoPronto />}
         </div>
         <div className="pa-rodape">
           {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button>
             /* Só para a fase de testes (até dez/2026): abre o app com novembro, dezembro e janeiro de teste */
             : <button className="btn" title="Abre o app com os dados de teste: novembro (planilha), dezembro e janeiro (simulados)" onClick={restaurarTeste}>Inserir dados de teste</button>}
-          <span className="sub">{passo > 0 && passo < 5 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
+          <span className="sub">{passo > 0 && passo < 6 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
           {passo === 0 && <button className="btn red" onClick={comecar}>Começar configuração</button>}
-          {passo > 0 && passo < 5 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={avancar}>Continuar</button>}
-          {passo === 5 && <button className="btn red" onClick={concluir}>Começar a usar</button>}
+          {passo > 0 && passo < 6 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={avancar}>Continuar</button>}
+          {passo === 6 && <button className="btn red" onClick={concluir}>Começar a usar</button>}
         </div>
       </div>
     </div>
@@ -91,12 +96,13 @@ function BoasVindas({ temTeste }: { temTeste: boolean }) {
   return (
     <div className="pa-texto">
       <h1>Bem-vindo ao PTKash</h1>
-      <p>O PTKash começa vazio: você cadastra do seu jeito. São 4 etapas rápidas:</p>
+      <p>O PTKash começa vazio: você cadastra do seu jeito. São 5 etapas rápidas:</p>
       <ol className="pa-lista">
         <li><strong>Categorias</strong>: como você quer separar os gastos (mercado, aluguel, lazer…).</li>
         <li><strong>Entradas</strong>: de onde vem o seu dinheiro (salário, comissão…) e o que cai todo mês.</li>
         <li><strong>Cartões</strong>: limite, dia que fecha e dia que vence, e o que já está lançado em cada um (compras do mês, fatura fechada, parcelamentos e assinaturas).</li>
         <li><strong>Contas fixas</strong>: aluguel, luz, água, internet… com valor e vencimento.</li>
+        <li><strong>Investimentos</strong>: onde você já guarda dinheiro e o saldo de hoje (opcional).</li>
       </ol>
       <p className="muted">Em cada etapa há sugestões que você pode adicionar com um clique. Se não souber algum valor agora, deixe em branco e preencha depois em Ajustes.</p>
       {temTeste && <div className="nota">Os dados de teste (planilha de novembro) serão apagados para você começar do zero.</div>}
@@ -267,6 +273,60 @@ function PassoCategorias() {
   )
 }
 
+// Investimento preenchido e ainda não adicionado (o "Continuar" confere)
+const investimentoPendente: { atual: { nome: string; gravar: () => boolean } | null } = { atual: null }
+
+function PassoInvestimentos() {
+  const { estado, atualizar } = useStore()
+  const vazio = { nome: '', tipo: TIPOS_INVESTIMENTO[0], instituicao: '', saldo: '' }
+  const [n, setN] = useState(vazio)
+  const [erro, setErro] = useState('')
+  const lista = estado.investimentos
+  function gravar(): boolean {
+    const v = parseValor(n.saldo)
+    if (!n.nome.trim()) { setErro('Dê um nome para o investimento (ex.: Reserva no Nubank).'); return false }
+    if (!(v >= 0)) { setErro('Digite o saldo de hoje (pode ser 0,00).'); return false }
+    atualizar((s) => ({ ...s, investimentos: [...s.investimentos, { id: uid(), nome: n.nome.trim(), tipo: n.tipo, instituicao: n.instituicao.trim() || undefined, saldos: [{ data: hojeISO(), valor: v }] }] }))
+    setN(vazio); setErro('')
+    return true
+  }
+  const pendente = n.nome.trim() !== '' || n.saldo.trim() !== ''
+  const gravarRef = useRef(gravar)
+  gravarRef.current = gravar
+  useEffect(() => {
+    investimentoPendente.atual = pendente ? { nome: n.nome.trim() || 'um investimento', gravar: () => gravarRef.current() } : null
+    return () => { investimentoPendente.atual = null }
+  }, [pendente, n.nome])
+  return (
+    <div className="pa-texto">
+      <h2>Seus investimentos</h2>
+      <p className="muted">Onde você já guarda dinheiro: reserva, CDB, Tesouro, poupança... Coloque o saldo de hoje. Depois, cada aporte entra nas despesas do mês e cada resgate entra como entrada. Se ainda não investe, é só continuar.</p>
+      <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{SUG_INVEST.filter(([nome]) => !lista.some((i) => i.nome === nome)).map(([nome, tipo]) => <button type="button" key={nome} className="pill" onClick={() => setN({ ...n, nome, tipo })}>+ {nome}</button>)}</div>
+      <div className="pa-tabela">
+        {lista.length === 0 && <p className="vazio">Nenhum investimento ainda.</p>}
+        {lista.length > 0 && <div className="pa-linha cab c3"><span>Investimento</span><span className="direita">Saldo de hoje</span><span /></div>}
+        {lista.map((i) => (
+          <div className="pa-linha c3" key={i.id}>
+            <span><span className="forte">{i.nome}</span><span className="sub" style={{ display: 'block' }}>{[i.tipo, i.instituicao].filter(Boolean).join(' · ')}</span></span>
+            <span className="forte direita">{fmt(i.saldos[0]?.valor ?? 0)}</span>
+            <button className="icone-btn mini" aria-label={`Remover ${i.nome}`} onClick={() => atualizar((s) => ({ ...s, investimentos: s.investimentos.filter((x) => x.id !== i.id) }))}><Icone n="lixo" s={16} /></button>
+          </div>
+        ))}
+      </div>
+      <form className="pa-add pa-inv" onSubmit={(e) => { e.preventDefault(); gravar() }} aria-label="Novo investimento">
+        <input className="input" placeholder="Nome (ex.: Reserva no Nubank)" aria-label="Nome do investimento" value={n.nome} onChange={(e) => setN({ ...n, nome: e.target.value })} />
+        <select className="input" aria-label="Tipo do investimento" value={n.tipo} onChange={(e) => setN({ ...n, tipo: e.target.value })}>{TIPOS_INVESTIMENTO.map((t) => <option key={t}>{t}</option>)}</select>
+        <input className="input" placeholder="Banco ou corretora" aria-label="Instituição" value={n.instituicao} onChange={(e) => setN({ ...n, instituicao: e.target.value })} />
+        <input className="input" inputMode="decimal" placeholder="Saldo de hoje" aria-label="Saldo de hoje" value={n.saldo} onChange={(e) => setN({ ...n, saldo: e.target.value })} />
+        <button className={`btn${pendente ? ' red' : ''}`} type="submit">Adicionar</button>
+      </form>
+      {erro && <div className="erro" role="alert">{erro}</div>}
+      {pendente && !erro && <p className="sub amarelo" style={{ margin: 0 }}>Clique em <strong>Adicionar</strong> para guardar este investimento.</p>}
+    </div>
+  )
+}
+const SUG_INVEST: [string, string][] = [['Reserva de emergência', 'Reserva de emergência'], ['CDB', 'Renda fixa (CDB, LCI, LCA)'], ['Tesouro Selic', 'Tesouro Direto'], ['Poupança', 'Poupança'], ['Ações', 'Ações e FIIs'], ['Previdência', 'Previdência']]
+
 function PassoPronto() {
   const { estado } = useStore()
   const fixas = estado.tiposEntrada.filter((t) => t.fixa)
@@ -280,6 +340,7 @@ function PassoPronto() {
         <li><Icone n="card" s={18} /> {plural(estado.cartoes.length, 'cartão', 'cartões')}{semFechamento.length ? <span className="amarelo"> · falta o dia de fechamento de {semFechamento.map((c) => c.nome).join(', ')}</span> : ''}</li>
         <li><Icone n="repetir" s={18} /> {plural(estado.recorrentes.length, 'assinatura', 'assinaturas')} e {plural(estado.lancamentos.filter((l) => (l.parcelas ?? 1) > 1).length, 'parcelamento', 'parcelamentos')} em andamento</li>
         <li><Icone n="cal" s={18} /> {plural(estado.contas.filter((c) => c.tipo === 'despesa').length, 'conta fixa', 'contas fixas')}</li>
+        <li><Icone n="cresce" s={18} /> {estado.investimentos.length ? <>{plural(estado.investimentos.length, 'investimento', 'investimentos')} · {fmt(estado.investimentos.reduce((t, i) => t + (i.saldos[0]?.valor ?? 0), 0))}</> : 'Nenhum investimento'}</li>
       </ul>
       <h2>No dia a dia</h2>
       <ul className="pa-lista">

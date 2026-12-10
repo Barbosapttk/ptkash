@@ -172,7 +172,7 @@ export function Inicio() {
           </div>
         </section>
         <section className="card col-1">
-          <div className="card-head"><h2>Entradas previstas</h2>{comCiclo ? <span className="sub">Ciclo {nomeCiclo(estado, mes)}</span> : <button className="link" onClick={() => irPara('ajustes')}>Configurar</button>}</div>
+          <div className="card-head"><h2>Entradas previstas</h2><button className="link" title={comCiclo ? `Ciclo ${nomeCiclo(estado, mes)}` : undefined} onClick={() => irPara('receber')}>Ver todas</button></div>
           {previstas.length === 0 && <p className="vazio">Nenhuma entrada prevista. Defina previsões no planejamento do ciclo ou marque um tipo de entrada como fixo em Ajustes.</p>}
           {previstas.map((p) => (
             <div className="previsao" key={p.tipoId}>

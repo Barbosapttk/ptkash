@@ -9,7 +9,7 @@ import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } 
 // Sem login, os dados ficam salvos neste computador (IndexedDB do navegador).
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
-export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
+export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'receber' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
 export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string; investimentoId?: string; desejoId?: string }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'

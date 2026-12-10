@@ -10,6 +10,7 @@ import { Inicio } from './pages/Inicio'
 import { Lancamentos } from './pages/Lancamentos'
 import { Cartoes } from './pages/Cartoes'
 import { Contas } from './pages/Contas'
+import { Receber } from './pages/Receber'
 import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
@@ -26,6 +27,7 @@ const MENU: [Pagina, NomeIcone, string, string][] = [
   ['lancamentos', 'lista', 'Lançamentos', 'Lançamentos'],
   ['cartoes', 'card', 'Cartões', 'Cartões'],
   ['contas', 'cal', 'Contas a pagar', 'A pagar'],
+  ['receber', 'receber', 'Contas a receber', 'A receber'],
   ['pendencias', 'balanca', 'Pendências', 'Pendências'],
   ['investimentos', 'cresce', 'Investimentos', 'Investimentos'],
   ['planos', 'flag', 'Planos', 'Planos'],
@@ -72,6 +74,7 @@ export default function App() {
             {pagina === 'lancamentos' && <Lancamentos />}
             {pagina === 'cartoes' && <Cartoes />}
             {pagina === 'contas' && <Contas />}
+            {pagina === 'receber' && <Receber />}
             {pagina === 'pendencias' && <Pendencias />}
             {pagina === 'investimentos' && <Investimentos />}
             {pagina === 'planos' && <Planos />}

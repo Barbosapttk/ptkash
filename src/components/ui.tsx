@@ -18,6 +18,7 @@ const PATHS = {
   bell: <><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" /><path d="M10 20.5a2 2 0 0 0 4 0" /></>,
   lixo: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   x: <path d="M6 6l12 12M18 6 6 18" />,
+  receber: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10h18" /><path d="M12 13.5v3M10.5 15l1.5 1.5 1.5-1.5" /></>,
   entrada: <><path d="M12 4v11M7 10l5 5 5-5" /><path d="M4 19h16" /></>,
   saida: <><path d="M12 15V4M7 9l5-5 5 5" /><path d="M4 19h16" /></>,
   repetir: <><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></>,

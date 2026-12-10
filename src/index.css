@@ -404,3 +404,6 @@ details.card > summary { cursor: pointer; }
 .oferta-local .card { max-width: 520px; width: 100%; gap: 12px; }
 .oferta-local .acoes { display: flex; gap: 10px; flex-wrap: wrap; }
 .rotulo { display: none; }
+.pa-linha.c3 { grid-template-columns: minmax(0, 1fr) 140px 34px; }
+.pa-inv .input:nth-child(2) { flex: 1 1 170px; } .pa-inv .input:nth-child(3) { flex: 1 1 150px; } .pa-inv .input:nth-child(4) { flex: 0 1 140px; }
+.receber-escolha { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
