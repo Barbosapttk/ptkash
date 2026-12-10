@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Visuais em teste: Bento, Vidro escuro e Editorial.
+   Ativados por <html data-visual="...">. "atual" = estilo original (index.css).
+   ========================================================================== */
+
+.logo-icone { display: none; }
+
+/* Seletor flutuante (fase de testes) */
+.seletor-visual { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 4px; padding: 5px 6px 5px 14px; background: rgba(14, 15, 17, 0.92); border: 1px solid #3a3d44; border-radius: 999px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px); font-family: Inter, sans-serif; }
+.seletor-visual > span { font-size: 12px; color: #a9acb3; margin-right: 6px; text-transform: uppercase; letter-spacing: 0.6px; font-weight: 600; }
+.seletor-visual button { height: 34px; padding: 0 14px; border-radius: 999px; border: 0; background: transparent; color: #d6d7da; font-weight: 600; font-size: 13px; cursor: pointer; }
+.seletor-visual button.on { background: #f4f4f5; color: #0e0f11; }
+.main { padding-bottom: 80px; }
+
+/* --------------------------------------------------------------------------
+   Comuns aos visuais com menu no topo (Bento e Editorial)
+   -------------------------------------------------------------------------- */
+:root[data-visual='bento'] .app, :root[data-visual='editorial'] .app { flex-direction: column; flex-wrap: nowrap; }
+:root[data-visual='bento'] .side, :root[data-visual='editorial'] .side {
+  flex: none; max-width: none; width: 100%; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 14px 20px;
+  padding: 16px 32px; position: sticky; top: 0; z-index: 20;
+}
+:root[data-visual='bento'] .side .logo, :root[data-visual='editorial'] .side .logo { width: auto; height: 52px; max-width: none; margin: 0; align-self: center; order: 0; }
+:root[data-visual='bento'] .side .nav, :root[data-visual='editorial'] .side .nav { flex-direction: row; flex-wrap: wrap; order: 1; flex: 1 1 auto; min-width: 0; }
+:root[data-visual='bento'] .side .acoes-side, :root[data-visual='editorial'] .side .acoes-side { flex-direction: row; order: 2; margin-left: auto; }
+:root[data-visual='bento'] .side .rodape, :root[data-visual='editorial'] .side .rodape { display: none; }
+:root[data-visual='bento'] .main, :root[data-visual='editorial'] .main { width: 100%; max-width: 1480px; margin: 0 auto; }
+
+/* ==========================================================================
+   1 · BENTO
+   ========================================================================== */
+:root[data-visual='bento'] {
+  --bg: #0b0b0d; --surf: #141518; --surf2: #1d1f24; --line: #24262c;
+  --display: 'Plus Jakarta Sans', Inter, sans-serif;
+}
+:root[data-visual='bento'] body { font-family: 'Plus Jakarta Sans', Inter, sans-serif; background: var(--bg); }
+:root[data-visual='bento'] .side { background: rgba(11, 11, 13, 0.88); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+:root[data-visual='bento'] .nav { gap: 4px; padding: 5px; background: var(--surf); border: 1px solid var(--line); border-radius: 999px; flex: 0 1 auto !important; }
+:root[data-visual='bento'] .nav button { min-height: 38px; padding: 0 14px; border-radius: 999px; border-left: 0; font-size: 13.5px; gap: 8px; }
+:root[data-visual='bento'] .nav button.on { background: #f4f4f5; color: #0b0b0d; }
+:root[data-visual='bento'] .nav button svg { width: 17px; height: 17px; }
+:root[data-visual='bento'] .btn { border-radius: 999px; }
+:root[data-visual='bento'] .card, :root[data-visual='bento'] .kpi, :root[data-visual='bento'] .item, :root[data-visual='bento'] .janela, :root[data-visual='bento'] .tile, :root[data-visual='bento'] .pa { border-radius: 24px; }
+:root[data-visual='bento'] .card { padding: 24px; }
+:root[data-visual='bento'] .kpi { border-top: 1px solid var(--line); padding: 20px 22px; }
+:root[data-visual='bento'] h1 { font-size: 38px; font-weight: 800; letter-spacing: -1px; }
+:root[data-visual='bento'] h2 { font-weight: 700; }
+/* Destaque: "Sobrou no mês" vira o bloco principal */
+:root[data-visual='bento'] .kpis.k4 { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)); }
+:root[data-visual='bento'] .kpis.k4 > .kpi:nth-child(3) { order: -1; background: linear-gradient(160deg, #2a1214 0%, var(--surf) 60%); }
+:root[data-visual='bento'] .kpis.k4 > .kpi:nth-child(3) .v { font-size: clamp(30px, 3.4vw, 48px); letter-spacing: -1.5px; }
+:root[data-visual='bento'] .input { border-radius: 12px; }
+:root[data-visual='bento'] .pill { border-radius: 999px; }
+:root[data-visual='bento'] .abas { border-radius: 999px; }
+:root[data-visual='bento'] .abas button { border-radius: 999px; }
+@container main (max-width: 900px) { :root[data-visual='bento'] .kpis.k4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ==========================================================================
+   2 · VIDRO ESCURO
+   ========================================================================== */
+:root[data-visual='vidro'] {
+  --bg: #0c0c0f; --surf: rgba(255, 255, 255, 0.04); --surf2: rgba(255, 255, 255, 0.07); --line: rgba(255, 255, 255, 0.09);
+  --display: 'Sora', Inter, sans-serif;
+}
+:root[data-visual='vidro'] body {
+  font-family: 'Sora', Inter, sans-serif;
+  background: radial-gradient(900px 520px at 88% -8%, rgba(214, 40, 40, 0.26), transparent 62%), radial-gradient(760px 520px at 0% 105%, rgba(51, 140, 237, 0.10), transparent 60%), #0c0c0f fixed;
+}
+:root[data-visual='vidro'] .app { flex-wrap: nowrap; }
+:root[data-visual='vidro'] .side { flex: 0 0 84px; max-width: 84px; padding: 20px 0; align-items: center; gap: 12px; background: rgba(0, 0, 0, 0.28); border-right: 1px solid var(--line); position: sticky; top: 0; height: 100vh; }
+:root[data-visual='vidro'] .side .logo { display: none; }
+:root[data-visual='vidro'] .side .logo-icone { display: block; width: 52px; height: 52px; border-radius: 14px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1); margin-bottom: 8px; }
+:root[data-visual='vidro'] .side .txt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+:root[data-visual='vidro'] .acoes-side { order: 3; margin-top: auto; flex-direction: column !important; }
+:root[data-visual='vidro'] .acoes-side .btn { width: 52px; height: 52px; min-height: 52px; padding: 0; border-radius: 16px; }
+:root[data-visual='vidro'] .acoes-side .btn.red { background: linear-gradient(180deg, #e53939, #b81f1f); box-shadow: 0 8px 24px rgba(214, 40, 40, 0.45); }
+:root[data-visual='vidro'] .nav { order: 2; gap: 6px; }
+:root[data-visual='vidro'] .nav button { width: 48px; height: 48px; padding: 0; justify-content: center; border-left: 0; border-radius: 14px; }
+:root[data-visual='vidro'] .nav button.on { background: rgba(214, 40, 40, 0.18); box-shadow: inset 0 0 0 1px rgba(214, 40, 40, 0.5); color: #fff; }
+:root[data-visual='vidro'] .rodape { display: none; }
+:root[data-visual='vidro'] .card, :root[data-visual='vidro'] .kpi, :root[data-visual='vidro'] .item, :root[data-visual='vidro'] .tile, :root[data-visual='vidro'] .abas {
+  border-radius: 20px; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+:root[data-visual='vidro'] .janela, :root[data-visual='vidro'] .modal, :root[data-visual='vidro'] .pa { background: rgba(24, 25, 30, 0.92); backdrop-filter: blur(18px); border-radius: 20px; }
+:root[data-visual='vidro'] .kpi { border-top: 1px solid var(--line); }
+:root[data-visual='vidro'] .kpi .label::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 4px; margin-right: 8px; background: currentColor; box-shadow: 0 0 10px currentColor; vertical-align: 1px; }
+:root[data-visual='vidro'] .kpis .kpi:nth-child(1) .label { color: #3fd9b5; }
+:root[data-visual='vidro'] .kpis .kpi:nth-child(2) .label { color: #ff8080; }
+:root[data-visual='vidro'] .kpis .kpi:nth-child(3) .label { color: var(--yel); }
+:root[data-visual='vidro'] .input { background: rgba(0, 0, 0, 0.25); border-radius: 12px; }
+:root[data-visual='vidro'] .btn { border-radius: 12px; }
+:root[data-visual='vidro'] .btn.red { background: linear-gradient(180deg, #e53939, #b81f1f); box-shadow: 0 6px 18px rgba(214, 40, 40, 0.3); }
+:root[data-visual='vidro'] .rosca path { stroke: transparent; }
+:root[data-visual='vidro'] .rosca { filter: drop-shadow(0 0 18px rgba(152, 135, 239, 0.22)); }
+:root[data-visual='vidro'] h1 { font-weight: 700; letter-spacing: -0.5px; }
+:root[data-visual='vidro'] h2 { font-weight: 600; }
+:root[data-visual='vidro'] .pa-fundo { background: transparent; }
+
+/* ==========================================================================
+   3 · EDITORIAL
+   ========================================================================== */
+:root[data-visual='editorial'] {
+  --bg: #0d0d0d; --surf: transparent; --surf2: #1a1a1a; --line: rgba(255, 255, 255, 0.14);
+  --display: 'Anton', 'Archivo', sans-serif;
+}
+:root[data-visual='editorial'] body { font-family: 'Archivo', Inter, sans-serif; background: var(--bg); }
+:root[data-visual='editorial'] body::before { content: ''; position: fixed; top: -5vh; right: 10px; width: 5px; height: 110vh; background: #d62828; transform: rotate(1.5deg); opacity: 0.75; pointer-events: none; z-index: 0; }
+:root[data-visual='editorial'] .app { position: relative; z-index: 1; }
+:root[data-visual='editorial'] .side { background: rgba(13, 13, 13, 0.94); border-bottom: 1px solid var(--line); }
+:root[data-visual='editorial'] .nav { gap: 22px; }
+:root[data-visual='editorial'] .nav button { min-height: 40px; padding: 0; border-left: 0; border-radius: 0; border-bottom: 2px solid transparent; background: transparent !important; text-transform: uppercase; letter-spacing: 0.5px; font-size: 13px; }
+:root[data-visual='editorial'] .nav button svg { display: none; }
+:root[data-visual='editorial'] .nav button.on { border-bottom-color: var(--red); color: #fff; font-weight: 800; }
+:root[data-visual='editorial'] .btn { border-radius: 0; text-transform: uppercase; letter-spacing: 0.5px; font-size: 13px; }
+:root[data-visual='editorial'] .btn:not(.red):not(.claro) { border-color: #f4f4f5; }
+:root[data-visual='editorial'] .card, :root[data-visual='editorial'] .kpi, :root[data-visual='editorial'] .item {
+  background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding-left: 0; padding-right: 0; box-shadow: none;
+}
+:root[data-visual='editorial'] .kpi { border-top: 3px solid var(--line); }
+:root[data-visual='editorial'] .kpi .label { letter-spacing: 1.5px; }
+:root[data-visual='editorial'] .kpi .v, :root[data-visual='editorial'] .tile .v { font-family: 'Anton', 'Archivo', sans-serif; font-weight: 400; font-size: clamp(28px, 3vw, 42px); letter-spacing: 0.5px; }
+:root[data-visual='editorial'] .kpis.k4 > .kpi:nth-child(3) .v { font-size: clamp(36px, 4.4vw, 64px); }
+:root[data-visual='editorial'] h1 { font-family: 'Anton', 'Archivo', sans-serif; font-weight: 400; text-transform: uppercase; font-size: 46px; letter-spacing: 0.5px; line-height: 1; }
+:root[data-visual='editorial'] h2 { font-family: 'Anton', 'Archivo', sans-serif; font-weight: 400; text-transform: uppercase; font-size: 21px; letter-spacing: 0.5px; }
+:root[data-visual='editorial'] .janela, :root[data-visual='editorial'] .modal, :root[data-visual='editorial'] .pa { background: #121212; border-radius: 0; }
+:root[data-visual='editorial'] .janela .card, :root[data-visual='editorial'] .pa .card { border-top: 1px solid var(--line); }
+:root[data-visual='editorial'] .input, :root[data-visual='editorial'] .pill, :root[data-visual='editorial'] .abas, :root[data-visual='editorial'] .abas button, :root[data-visual='editorial'] .icone-btn, :root[data-visual='editorial'] .tag { border-radius: 0; }
+:root[data-visual='editorial'] .input { background: transparent; border: 0; border-bottom: 1px solid var(--line); padding-left: 0; }
+:root[data-visual='editorial'] .input:focus { border-bottom-color: #f4f4f5; }
+:root[data-visual='editorial'] .input.mini { border: 1px solid var(--line); padding: 0 8px; }
+:root[data-visual='editorial'] .abas { background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 0; gap: 24px; }
+:root[data-visual='editorial'] .abas button { padding: 0; background: transparent !important; color: var(--mut); border-bottom: 2px solid transparent; text-transform: uppercase; letter-spacing: 0.5px; font-size: 13px; }
+:root[data-visual='editorial'] .abas button.on { color: #fff; border-bottom-color: var(--red); }
+:root[data-visual='editorial'] .tile { border-radius: 0; }
+:root[data-visual='editorial'] .barra, :root[data-visual='editorial'] .barra > div, :root[data-visual='editorial'] .cat-barra, :root[data-visual='editorial'] .cat-barra > div { border-radius: 0; height: 4px; }
+:root[data-visual='editorial'] .cat-barra { height: 4px; }
+:root[data-visual='editorial'] .pa-fundo { background: var(--bg); }
+
+/* Ações duplicadas: nos visuais novos os botões de lançar ficam só no menu */
+:root[data-visual='bento'] .acoes-pagina, :root[data-visual='vidro'] .acoes-pagina, :root[data-visual='editorial'] .acoes-pagina { display: none !important; }
+:root[data-visual='editorial'] .rosca-val { font-family: 'Archivo', Inter, sans-serif; font-weight: 800; }

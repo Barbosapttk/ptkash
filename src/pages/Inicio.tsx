@@ -65,7 +65,7 @@ export function Inicio() {
   return (
     <>
       <Topo sub="Visão geral do mês">
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        <div className="acoes-pagina" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /> Nova entrada</button>
           <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /> Novo gasto</button>
         </div>

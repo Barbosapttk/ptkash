@@ -13,6 +13,8 @@ import { Contas } from './pages/Contas'
 import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
+import { SeletorVisual, useVisual } from './components/Visual'
+import icone from './assets/icone.png'
 
 const MENU: [Pagina, NomeIcone, string][] = [
   ['inicio', 'home', 'Visão geral'],
@@ -26,23 +28,26 @@ const MENU: [Pagina, NomeIcone, string][] = [
 
 export default function App() {
   const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado } = useStore()
+  const [visual, setVisual] = useVisual()
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
 
-  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><Toast /><Confirmacao /></>
+  const seletor = <SeletorVisual visual={visual} onMudar={setVisual} />
+  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><Toast /><Confirmacao />{seletor}</>
 
   return (
     <div className="app">
       <aside className="side">
         <img className="logo" src={logo} alt="PTKash" />
+        <img className="logo-icone" src={icone} alt="PTKash" />
         <div className="acoes-side">
-          <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /> Novo gasto</button>
-          <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /> Nova entrada</button>
+          <button className="btn red" onClick={() => abrirModal('gasto')}><Icone n="saida" s={18} /><span className="txt">Novo gasto</span></button>
+          <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /><span className="txt">Nova entrada</span></button>
         </div>
         <nav className="nav" aria-label="Menu principal">
           {MENU.map(([id, ic, nome]) => (
-            <button key={id} className={pagina === id ? 'on' : ''} aria-current={pagina === id ? 'page' : undefined} onClick={() => irPara(id)}>
-              <Icone n={ic} /><span>{nome}</span>
+            <button key={id} title={nome} className={pagina === id ? 'on' : ''} aria-current={pagina === id ? 'page' : undefined} onClick={() => irPara(id)}>
+              <Icone n={ic} /><span className="txt">{nome}</span>
             </button>
           ))}
         </nav>
@@ -74,6 +79,7 @@ export default function App() {
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       <Toast />
       <Confirmacao />
+      {seletor}
     </div>
   )
 }

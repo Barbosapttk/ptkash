@@ -297,3 +297,4 @@ tr.total td { font-weight: 700; border-top: 2px solid var(--line); border-bottom
 .cat-linha.resumo { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 120px; }
 @container (max-width: 560px) { .cat-linha.resumo { grid-template-columns: minmax(0, 1fr) 110px; } }
 .card > .rosca { align-self: center; max-width: 200px; }
+td.acoes .icone-btn { display: inline-flex; vertical-align: middle; }
