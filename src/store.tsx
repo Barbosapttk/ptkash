@@ -22,6 +22,10 @@ interface Ctx {
   email: string
   modo: 'local' | 'nuvem'
   sair: () => void
+  nome: string
+  ofertaLocal: Estado | null
+  levarLocal: () => Promise<void>
+  ignorarLocal: () => void
   abrirLogin: () => void
   atualizar: (fn: (e: Estado) => Estado) => void
   substituir: (e: Estado) => void
@@ -62,6 +66,7 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
   const [pagina, irPara] = useState<Pagina>('inicio')
   const [rascunho, setRascunho] = useState<Rascunho | null>(null)
   const [modal, abrirModal] = useState<Modal>(null)
+  const [ofertaLocal, setOfertaLocal] = useState<Estado | null>(null)
 
   const aplicar = useCallback((proximo: Estado) => {
     const anterior = atual.current
@@ -79,17 +84,22 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
     let vivo = true
     const fonte = local ? get<{ versao?: number }>(CHAVE_LOCAL).then((e) => (e && (e.versao === 1 || e.versao === 2) ? migrar(e as never) : null)) : carregar()
     fonte
-      .then((salvo) => {
+      .then(async (salvo) => {
         if (!vivo) return
-        // Sem login e sem nada salvo: usuário novo, começa pelo assistente de primeiro acesso.
-        if (!salvo) { const e = estadoBase(); atual.current = e; setEstado(e); setMes(mesComDados(e)); setPronto(true); aplicar(e); return }
+        // Conta nova (nuvem vazia): se este computador tem dados do modo sem conta, oferece levar para a conta
+        if (!salvo && !local) {
+          const loc = await get<{ versao?: number }>(CHAVE_LOCAL).catch(() => undefined)
+          const e = loc && (loc.versao === 1 || loc.versao === 2) ? migrar(loc as never) : null
+          if (vivo && e && (e.lancamentos.length || e.rendas.length || e.categorias.length)) setOfertaLocal(e)
+        }
+        if (!vivo) return
+        // Sem nada salvo: usuário novo, começa pelo assistente de primeiro acesso.
+        if (!salvo) { const e = estadoBase(); atual.current = e; setEstado(e); setMes(mesComDados(e)); setPronto(true); if (local) aplicar(e); return }
         const e = salvo
         atual.current = e
         setEstado(e)
         setMes(mesComDados(e))
         setPronto(true)
-        // Primeiro acesso: cria categorias, cartões e contas fixas padrão.
-        if (e.categorias.length === 0) aplicar({ ...estadoBase(), lancamentos: e.lancamentos, rendas: e.rendas })
       })
       .catch((err) => vivo && setErroCarga(err instanceof Error ? err.message : String(err)))
     return () => { vivo = false }
@@ -99,6 +109,20 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
   const substituir = useCallback((e: Estado) => { aplicar(e); setMes(mesComDados(e)) }, [aplicar])
   const restaurarTeste = useCallback(() => { const e = { ...estadoInicial(), configurado: true }; aplicar(e); setMes(mesComDados(e)); irPara('inicio') }, [aplicar])
   const sair = useCallback(() => { supabase.auth.signOut() }, [])
+  /** Leva os dados guardados neste computador (modo sem conta) para a conta, com as fotos das notas. */
+  const levarLocal = useCallback(async () => {
+    const e = ofertaLocal
+    if (!e) return
+    for (const l of e.lancamentos) {
+      if (!l.fotoId) continue
+      const b = await get<Blob>(`ptkash:foto:${l.fotoId}`).catch(() => undefined)
+      if (b) await enviarFoto(uid, l.fotoId, b).catch(() => undefined)
+    }
+    setOfertaLocal(null)
+    aplicar({ ...e, configurado: true })
+    setMes(mesComDados(e))
+  }, [ofertaLocal, uid, aplicar])
+  const ignorarLocal = useCallback(() => setOfertaLocal(null), [])
 
   const salvarFoto = useCallback(async (id: string, b: Blob) => { if (local) await set(`ptkash:foto:${id}`, b); else await enviarFoto(uid, id, b) }, [uid, local])
   const lerFoto = useCallback(async (id: string) => (local ? get<Blob>(`ptkash:foto:${id}`) : baixarFoto(uid, id)), [uid, local])
@@ -112,9 +136,9 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
   }, [])
 
   const v = useMemo<Ctx>(() => ({
-    estado, pronto, erroCarga, nuvem, email: session?.user.email ?? '', modo: local ? 'local' : 'nuvem', sair, abrirLogin, atualizar, substituir, restaurarTeste,
+    estado, pronto, erroCarga, nuvem, email: session?.user.email ?? '', nome: (session?.user.user_metadata?.nome as string) ?? '', ofertaLocal, levarLocal, ignorarLocal, modo: local ? 'local' : 'nuvem', sair, abrirLogin, atualizar, substituir, restaurarTeste,
     mes, setMes, pagina, irPara, rascunho, setRascunho, modal, abrirModal, salvarFoto, lerFoto, apagarFoto,
-  }), [estado, pronto, erroCarga, nuvem, session?.user.email, local, sair, abrirLogin, atualizar, substituir, restaurarTeste, mes, pagina, rascunho, modal, salvarFoto, lerFoto, apagarFoto])
+  }), [estado, pronto, erroCarga, nuvem, session?.user.email, session?.user.user_metadata?.nome, ofertaLocal, levarLocal, ignorarLocal, local, sair, abrirLogin, atualizar, substituir, restaurarTeste, mes, pagina, rascunho, modal, salvarFoto, lerFoto, apagarFoto])
   return <C.Provider value={v}>{children}</C.Provider>
 }
 

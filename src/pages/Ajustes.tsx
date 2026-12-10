@@ -7,24 +7,29 @@ import { Icone, confirmar, toast } from '../components/ui'
 import { COR_GRUPO } from '../components/graficos'
 import { Atualizacao } from '../components/Atualizacao'
 import { AjustesGoogle } from '../components/GoogleAgenda'
+import { AjustesConta } from '../components/Conta'
+import { googleLiberado } from '../google'
 import { CampoDiaCiclo } from '../components/CampoDiaCiclo'
 import { JaNoCartao } from '../components/JaNoCartao'
 
-type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados'
-const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['google', 'Google Agenda'], ['dados', 'Dados e backup']]
+type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados' | 'conta'
+const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['google', 'Google Agenda'], ['dados', 'Dados e backup'], ['conta', 'Conta']]
 
 export function Ajustes() {
   const [aba, setAba] = useState<Aba>('categorias')
+  const { email, modo } = useStore()
+  const abas = ABAS.filter(([id]) => id !== 'google' || googleLiberado(email, modo))
   return (
     <>
       <header className="topo"><div><div className="sub">Configurações do PTKash</div><h1>Ajustes</h1></div></header>
       <div className="abas" role="tablist" aria-label="Seções de ajustes">
-        {ABAS.map(([id, nome]) => <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)}>{nome}</button>)}
+        {abas.map(([id, nome]) => <button key={id} role="tab" aria-selected={aba === id} className={aba === id ? 'on' : ''} onClick={() => setAba(id)}>{nome}</button>)}
       </div>
       {aba === 'categorias' && <Categorias />}
       {aba === 'entradas' && <TiposEntrada />}
       {aba === 'cartoes' && <CartoesConfig />}
       {aba === 'google' && <AjustesGoogle />}
+      {aba === 'conta' && <AjustesConta />}
       {aba === 'dados' && <Dados />}
     </>
   )
@@ -260,7 +265,7 @@ function CartoesConfig() {
 
 // ---------- Dados e backup ----------
 function Dados() {
-  const { estado, substituir, restaurarTeste, email, sair, modo, abrirLogin } = useStore()
+  const { estado, substituir, restaurarTeste } = useStore()
   const arq = useRef<HTMLInputElement>(null)
   const [erro, setErro] = useState('')
   async function copiar() {
@@ -288,16 +293,6 @@ function Dados() {
   }
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 760 }}>
-      <section className="card">
-        <h2>Onde os dados estão</h2>
-        {modo === 'local' ? (<>
-          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Você está usando o PTKash <strong style={{ color: 'var(--txt)' }}>sem conta</strong>: tudo fica salvo só neste navegador, neste computador.</p>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={abrirLogin}>Entrar / criar conta</button>
-        </>) : (<>
-          <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Conectado como <strong style={{ color: 'var(--txt)' }}>{email}</strong>. Os dados ficam na nuvem.</p>
-          <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={sair}>Sair da conta</button>
-        </>)}
-      </section>
       <section className="card">
         <h2>Backup</h2>
         <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Guarde o arquivo em <code>Projetos Claude\Backups\PTKash</code>. As fotos das notas não vão no backup.</p>

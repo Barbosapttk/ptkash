@@ -31,20 +31,24 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, prazo: p.prazo, data: p.data ?? null, hora: p.hora ?? null, obs: p.obs ?? null, criado_em: p.criadoEm, feito: p.feito })),
     pendencias: m(e.pendencias, (p) => p.id, (p) => ({ id: p.id, tipo: p.tipo, pessoa: p.pessoa, descricao: p.descricao ?? null, valor: p.valor, criada_em: p.criadaEm, obs: p.obs ?? null })),
     planejamentos: m(Object.entries(e.planejamentos), ([c]) => c, ([ciclo, p]) => ({ ciclo, entradas: p.entradas, contas: p.contas, pendencias: p.pendencias, investimentos: p.investimentos ?? {}, revisado_em: p.revisadoEm ?? null })),
-    preferencias: m(e.diaCiclo ? [e.diaCiclo] : [], () => uid, (d) => ({ dia_ciclo: d })),
+    // Uma linha por usuário: dia do ciclo e se o primeiro acesso já foi feito
+    preferencias: m(e.diaCiclo || e.configurado !== undefined ? [e] : [], () => uid, (x) => ({ dia_ciclo: x.diaCiclo ?? null, configurado: x.configurado ?? null })),
     investimentos: m(e.investimentos, (i) => i.id, (i) => ({ id: i.id, nome: i.nome, tipo: i.tipo, instituicao: i.instituicao ?? null, meta: i.meta ?? null, obs: i.obs ?? null, saldos: i.saldos })),
   }
 }
 
-export async function carregar(): Promise<Estado> {
+/** Lê os dados da conta. Devolve null quando a conta ainda não tem nada (conta nova). */
+export async function carregar(): Promise<Estado | null> {
   const res = await Promise.all(TABELAS.map((t) => supabase.from(t).select('*')))
   const erro = res.find((r) => r.error)?.error
   if (erro) throw new Error(erro.message)
   const [cat, tip, car, rec, con, lan, ren, orc, des, pla, pen, plj, pref, inv] = res.map((r) => (r.data ?? []) as Linha[])
+  if (res.every((r) => !r.data?.length)) return null
   const orcamentos: Estado['orcamentos'] = {}
   for (const o of orc) (orcamentos[o.mes as string] ??= {})[o.categoria_id as string] = Number(o.valor)
   return {
     versao: 2,
+    configurado: pref[0]?.configurado === null || pref[0]?.configurado === undefined ? undefined : !!pref[0].configurado,
     categorias: cat.map((c) => ({ id: c.id as string, nome: c.nome as string, grupo: c.grupo as Estado['categorias'][0]['grupo'] })),
     tiposEntrada: tip.map((t) => ({ id: t.id as string, nome: t.nome as string, fixa: !!t.fixa, valorPrevisto: n(t.valor_previsto), dia: n(t.dia) })),
     recorrentes: rec.map((x) => ({ id: x.id as string, cartaoId: x.cartao_id as string, descricao: x.descricao as string, valor: Number(x.valor), categoriaId: x.categoria_id as string, inicio: x.inicio as string, fim: (x.fim as string) ?? undefined })),

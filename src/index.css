@@ -386,3 +386,20 @@ details.card > summary { cursor: pointer; }
 .col-lado { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .valor-invest { font-size: 20px; }
 .tipo-invest { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+
+/* Tela de acesso (entrar / criar conta) */
+.acesso { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.acesso-card { width: 100%; max-width: 420px; gap: 14px; }
+.acesso-logo { width: 100%; max-width: 260px; align-self: center; height: auto; }
+.acesso-topo { display: flex; flex-direction: column; gap: 4px; text-align: center; }
+.acesso-topo h1 { font-size: 24px; margin: 0; }
+.acesso-link { align-self: center; }
+.acesso-sep { display: flex; align-items: center; gap: 10px; color: var(--mut); font-size: 12.5px; }
+.acesso-sep::before, .acesso-sep::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.senha-linha { display: flex; gap: 8px; }
+.senha-linha .input { flex: 1; min-width: 0; }
+
+/* Levar dados deste computador para a conta */
+.oferta-local { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(8, 8, 10, 0.82); backdrop-filter: blur(6px); }
+.oferta-local .card { max-width: 520px; width: 100%; gap: 12px; }
+.oferta-local .acoes { display: flex; gap: 10px; flex-wrap: wrap; }

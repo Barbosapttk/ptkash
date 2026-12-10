@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { conectar, desconectar, eventosDoEstado, lerInfo, sincronizar, temAcesso, type InfoGoogle } from '../google'
+import { conectar, desconectar, eventosDoEstado, googleLiberado, lerInfo, sincronizar, temAcesso, type InfoGoogle } from '../google'
 import { Icone, confirmar, toast } from './ui'
 
 type Situacao = 'parado' | 'sincronizando' | 'erro'
@@ -10,7 +10,8 @@ export const useGoogle = () => useContext(GoogleCtx)!
 
 /** Mantém a agenda PTKash atualizada: enquanto o acesso do Google estiver válido, cada mudança no app é enviada sozinha. */
 export function GoogleProvider({ children }: { children: ReactNode }) {
-  const { estado } = useStore()
+  const { estado, email, modo } = useStore()
+  const liberado = googleLiberado(email, modo)
   const [info, setInfo] = useState<InfoGoogle>(lerInfo)
   const [situacao, setSituacao] = useState<Situacao>('parado')
   const [erro, setErro] = useState('')
@@ -38,19 +39,19 @@ export function GoogleProvider({ children }: { children: ReactNode }) {
 
   // Envio automático: só quando o que vai para a agenda mudou e o acesso ainda vale
   useEffect(() => {
-    if (!info.calendarioId || !temAcesso()) return
+    if (!liberado || !info.calendarioId || !temAcesso()) return
     const ass = JSON.stringify(eventosDoEstado(estado))
     if (ass === ultimaAssinatura.current) return
     const t = setTimeout(enviar, 2500)
     return () => clearTimeout(t)
-  }, [estado, info.calendarioId, enviar])
+  }, [estado, info.calendarioId, enviar, liberado])
 
   // Atualiza a tela quando o acesso de 1 hora vence
   useEffect(() => { const t = setInterval(() => forcar((n) => n + 1), 60_000); return () => clearInterval(t) }, [])
 
   const sair = useCallback(() => { desconectar(); setInfo({}); setSituacao('parado'); setErro(''); ultimaAssinatura.current = '' }, [])
 
-  return <GoogleCtx.Provider value={{ info, situacao, erro, conectado: !!info.calendarioId, sincronizarAgora, sair }}>{children}</GoogleCtx.Provider>
+  return <GoogleCtx.Provider value={{ info, situacao, erro, conectado: liberado && !!info.calendarioId, sincronizarAgora, sair }}>{children}</GoogleCtx.Provider>
 }
 
 const hora = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '')

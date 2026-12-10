@@ -5,6 +5,10 @@
 import type { Estado } from './types'
 import { hojeISO } from './util'
 
+/** Por enquanto o Google Agenda fica liberado só para estas contas (e na prévia de demonstração, sem conta). */
+const LIBERADOS = ['barbosa.a.patrick@gmail.com']
+export const googleLiberado = (email: string, modo: 'local' | 'nuvem') => modo === 'local' || LIBERADOS.includes(email.trim().toLowerCase())
+
 export const GOOGLE_CLIENT_ID = '167540336845-ig1a378beej3hb37n60sapmnsiifi3g0.apps.googleusercontent.com'
 const ESCOPO = 'https://www.googleapis.com/auth/calendar.app.created'
 const API = 'https://www.googleapis.com/calendar/v3'

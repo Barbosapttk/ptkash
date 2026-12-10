@@ -3,6 +3,7 @@ import logo from '../assets/logo.webp'
 import { useStore } from '../store'
 import { CampoDiaCiclo } from './CampoDiaCiclo'
 import { JaNoCartao } from './JaNoCartao'
+import { InstalarApp } from './Conta'
 import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
 import { hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
@@ -274,6 +275,9 @@ function PassoPronto() {
         <li>Pagou uma conta fixa? Marque em <strong>Contas a pagar</strong>.</li>
         <li>Compromissos e tarefas vão em <strong>Planos → A fazer</strong>.</li>
       </ul>
+      <h2>No computador</h2>
+      <p className="muted" style={{ margin: 0 }}>Instale o PTKash para abrir direto pela área de trabalho, como um programa. Dá para fazer depois em Ajustes → Conta.</p>
+      <InstalarApp />
     </div>
   )
 }

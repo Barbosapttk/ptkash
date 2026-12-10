@@ -16,6 +16,7 @@ import { Resumo } from './pages/Resumo'
 import { Pendencias } from './pages/Pendencias'
 import { Investimentos, MovimentoInvestimento } from './pages/Investimentos'
 import { PlanejarCiclo } from './components/PlanejarCiclo'
+import { OfertaDadosLocais } from './components/Conta'
 import icone from './assets/icone.png'
 import { avisarPronto } from './components/JanelaUnica'
 
@@ -37,7 +38,7 @@ export default function App() {
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
 
 
-  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><Toast /><Confirmacao /></>
+  if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><OfertaDadosLocais /><Toast /><Confirmacao /></>
 
   return (
     <div className="app">
@@ -88,6 +89,7 @@ export default function App() {
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       <Toast />
       <Confirmacao />
+      <OfertaDadosLocais />
     </div>
   )
 }
