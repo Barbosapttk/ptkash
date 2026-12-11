@@ -412,3 +412,7 @@ details.card > summary { cursor: pointer; }
 .conf-linha { grid-template-columns: minmax(0, 1fr) auto; }
 .conf-dir { display: flex; align-items: center; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 .conf-acoes { display: flex; gap: 10px; flex-wrap: wrap; }
+.conf-itens summary { cursor: pointer; font-size: 12px; color: var(--mut); margin-top: 4px; }
+.conf-itens ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.conf-itens li { display: flex; justify-content: space-between; gap: 12px; }
+.conf-itens li span:first-child { min-width: 0; overflow-wrap: anywhere; }

@@ -105,9 +105,15 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
     return () => { vivo = false }
   }, [aplicar, local])
 
-  const atualizar = useCallback((fn: (e: Estado) => Estado) => aplicar(fn(atual.current)), [aplicar])
+  // Todo gasto ou entrada novo ganha a data/hora em que foi lançado (a conferência da semana usa)
+  const atualizar = useCallback((fn: (e: Estado) => Estado) => aplicar(carimbar(fn(atual.current))), [aplicar])
   const substituir = useCallback((e: Estado) => { aplicar(e); setMes(mesComDados(e)) }, [aplicar])
-  const restaurarTeste = useCallback(() => { const e = { ...estadoInicial(), configurado: true }; aplicar(e); setMes(mesComDados(e)); irPara('inicio') }, [aplicar])
+  const restaurarTeste = useCallback(() => {
+    const b = estadoInicial()
+    // Dados de teste contam como lançados no próprio dia (não entram todos na conferência da semana)
+    const e = { ...b, configurado: true, lancamentos: b.lancamentos.map((l) => ({ ...l, criadoEm: `${l.data}T12:00:00` })), rendas: b.rendas.map((r) => ({ ...r, criadoEm: `${r.data}T12:00:00` })) }
+    aplicar(e); setMes(mesComDados(e)); irPara('inicio')
+  }, [aplicar])
   const sair = useCallback(() => { supabase.auth.signOut() }, [])
   /** Leva os dados guardados neste computador (modo sem conta) para a conta, com as fotos das notas. */
   const levarLocal = useCallback(async () => {
@@ -256,6 +262,16 @@ export function parcelamentosAtivos(e: Estado, cartaoId: string, mes: string) {
 const ultimoDiaMes = (mes: string) => new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()
 const diaNoMes = (mes: string, dia: number) => `${mes}-${String(Math.min(dia, ultimoDiaMes(mes))).padStart(2, '0')}`
 export const diaCiclo = (e: Estado) => e.diaCiclo ?? 1
+/** Põe `criadoEm` (agora) nos gastos e entradas que ainda não têm. */
+function carimbar(e: Estado): Estado {
+  if (e.lancamentos.every((l) => l.criadoEm) && e.rendas.every((r) => r.criadoEm)) return e
+  const agora = new Date().toISOString()
+  return {
+    ...e,
+    lancamentos: e.lancamentos.some((l) => !l.criadoEm) ? e.lancamentos.map((l) => (l.criadoEm ? l : { ...l, criadoEm: agora })) : e.lancamentos,
+    rendas: e.rendas.some((r) => !r.criadoEm) ? e.rendas.map((r) => (r.criadoEm ? r : { ...r, criadoEm: agora })) : e.rendas,
+  }
+}
 export function periodoCiclo(e: Estado, ciclo: string) {
   const inicio = diaNoMes(ciclo, diaCiclo(e))
   const d = new Date(diaNoMes(somaMes(ciclo, 1), diaCiclo(e)) + 'T12:00:00'); d.setDate(d.getDate() - 1)

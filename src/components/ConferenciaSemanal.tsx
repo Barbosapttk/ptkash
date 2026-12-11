@@ -1,11 +1,13 @@
 import { useState } from 'react'
-import { contasDoMes, estimativaInvestimento, faturaDoMes, pagarConta, soma, useStore } from '../store'
+import { contasDoMes, estimativaInvestimento, faturaDoMes, mesDaParcela, pagarConta, soma, useStore } from '../store'
 import type { Estado } from '../types'
-import { dataBR, fmt, hojeISO, mesDe, mesFatura, parseValor, somaMes, valorParaCampo } from '../util'
+import { dataBR, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, valorParaCampo, vencimentoDaFatura } from '../util'
 import { Icone, Janela, toast } from './ui'
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
 const PASSOS = ['Lançamentos', 'Cartões', 'Contas', 'Investimentos']
+/** Data local (AAAA-MM-DD) de um carimbo de data/hora. */
+const diaLocal = (ts: string) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const somaDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
 
 /** Último dia da conferência (o dia da semana escolhido) até hoje. */
@@ -48,9 +50,12 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
   const hoje = hojeISO()
   const desde = desdeDe(estado)
 
-  // 1. Lançamentos desde a última conferência
-  const gastos = estado.lancamentos.filter((l) => !l.anterior && l.data > desde && l.data <= hoje).sort((a, b) => b.data.localeCompare(a.data))
-  const entradas = estado.rendas.filter((r) => r.data > desde && r.data <= hoje).sort((a, b) => b.data.localeCompare(a.data))
+  // 1. Lançamentos desde a última conferência: pela data OU por quando foram lançados
+  //    (um saldo de cartão cadastrado hoje tem a data da fatura, que pode ser antiga)
+  const novo = (x: { data: string; criadoEm?: string }) => (x.data > desde && x.data <= hoje) || (!!x.criadoEm && diaLocal(x.criadoEm) > desde && diaLocal(x.criadoEm) <= hoje)
+  const gastos = estado.lancamentos.filter(novo).sort((a, b) => (b.criadoEm ?? b.data).localeCompare(a.criadoEm ?? a.data))
+  const entradas = estado.rendas.filter(novo).sort((a, b) => (b.criadoEm ?? b.data).localeCompare(a.criadoEm ?? a.data))
+  const nomeCartao = Object.fromEntries(estado.cartoes.map((k) => [k.id, k.nome]))
   const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c.nome]))
   const tipos = Object.fromEntries(estado.tiposEntrada.map((t) => [t.id, t.nome]))
   // Abrir outro formulário fecha a conferência; o cartão no painel continua lá para retomar
@@ -82,7 +87,7 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
           <div className="plan-tabela">
             {gastos.slice(0, 40).map((l) => (
               <div className="plan-linha conf-linha" key={l.id}>
-                <div><div className="forte">{l.descricao || cats[l.categoriaId]}</div><div className="sub">{dataBR(l.data)} · {cats[l.categoriaId] ?? 'Sem categoria'}{l.pagamento === 'cartao' ? ' · cartão' : ''}</div></div>
+                <div><div className="forte">{l.descricao || cats[l.categoriaId]}</div><div className="sub">{dataBR(l.data)} · {cats[l.categoriaId] ?? 'Sem categoria'}{l.pagamento === 'cartao' ? ` · ${nomeCartao[l.cartaoId ?? ''] ?? 'cartão'}, fatura de ${nomeMes(mesDaParcela(estado, l, 0)).toLowerCase()}` : ''}</div></div>
                 <span className="conf-dir"><span className="forte">{fmt(l.valor)}</span><button className="icone-btn mini" aria-label={`Editar ${l.descricao}`} title="Editar" onClick={() => lancar(`gasto:${l.id}`)}><Icone n="editar" s={15} /></button></span>
               </div>
             ))}
@@ -106,7 +111,7 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
 
       {passo === 1 && (
         <div className="plan-passo">
-          <p className="muted">Compare a fatura de cada cartão com o app do banco. Se o banco mostra mais, faltou lançar alguma compra.</p>
+          <p className="muted">Compare cada fatura com o app do banco: a fechada que ainda não foi paga e a que está aberta. Se o banco mostra mais, faltou lançar alguma compra.</p>
           {estado.cartoes.length === 0 && <p className="vazio">Nenhum cartão cadastrado.</p>}
           <div className="plan-tabela">{estado.cartoes.map((k) => <ConferirCartao key={k.id} id={k.id} onLancar={() => lancar('gasto')} />)}</div>
         </div>
@@ -149,24 +154,43 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
   )
 }
 
+/** Por cartão: a fatura fechada ainda sem pagar (se houver) e a fatura aberta. */
 function ConferirCartao({ id, onLancar }: { id: string; onLancar: () => void }) {
   const { estado } = useStore()
   const k = estado.cartoes.find((x) => x.id === id)!
-  const mes = mesFatura(hojeISO(), k.diaFechamento)
-  const total = soma(faturaDoMes(estado, id, mes))
+  const aberta = mesFatura(hojeISO(), k.diaFechamento)
+  const fechada = somaMes(aberta, -1)
+  const conta = estado.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === id)
+  const totalFechada = soma(faturaDoMes(estado, id, fechada))
+  const fechadaPendente = totalFechada > 0 && !conta?.faturasPagas.includes(fechada)
+  return <>
+    {fechadaPendente && <ConferirFatura id={id} mes={fechada} fechada onLancar={onLancar} />}
+    <ConferirFatura id={id} mes={aberta} onLancar={onLancar} />
+  </>
+}
+
+function ConferirFatura({ id, mes, fechada, onLancar }: { id: string; mes: string; fechada?: boolean; onLancar: () => void }) {
+  const { estado } = useStore()
+  const k = estado.cartoes.find((x) => x.id === id)!
+  const itens = faturaDoMes(estado, id, mes)
+  const total = soma(itens)
+  const vence = vencimentoDaFatura(mes, k.diaFechamento, k.diaVencimento)
   const [banco, setBanco] = useState('')
   const [ok, setOk] = useState(false)
   const dif = banco.trim() ? Math.round((parseValor(banco) - total) * 100) / 100 : 0
   return (
     <div className="plan-linha conf-linha conf-cartao">
-      <div><div className="forte">{k.nome}</div><div className="sub">Fatura aberta no app: {fmt(total)}</div>
+      <div><div className="forte">{k.nome} · fatura de {nomeMes(mes).toLowerCase()}</div>
+        <div className="sub">{fechada ? `Fechada, a pagar${vence ? ` até ${dataBR(vence)}` : ''}` : `Aberta${vence ? `, vence ${dataBR(vence)}` : ''}`} · no app: <strong>{fmt(total)}</strong></div>
+        {itens.length > 0 && <details className="conf-itens"><summary>{itens.length} {itens.length === 1 ? 'compra' : 'compras'}</summary>
+          <ul>{itens.map((x) => <li key={x.chave}><span>{x.descricao}{x.parcelas && x.parcelas > 1 ? ` (${x.parcela}/${x.parcelas})` : ''}</span><span className="forte">{fmt(x.valor)}</span></li>)}</ul></details>}
         {dif > 0 && <div className="sub amarelo">Faltam {fmt(dif)} em compras. <button className="link" onClick={onLancar}>Lançar agora</button></div>}
         {dif < 0 && <div className="sub amarelo">O app tem {fmt(-dif)} a mais que o banco: veja se algo foi lançado duas vezes.</div>}
         {banco.trim() && dif === 0 && <div className="sub verde">Bate com o banco ✓</div>}
       </div>
       <span className="conf-dir">
         {ok ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Confere</span> : <>
-          <input className="input mini" inputMode="decimal" placeholder="Valor no banco" aria-label={`Fatura de ${k.nome} no app do banco`} value={banco} onChange={(e) => setBanco(e.target.value)} style={{ width: 140 }} />
+          <input className="input mini" inputMode="decimal" placeholder="Valor no banco" aria-label={`Fatura de ${nomeMes(mes).toLowerCase()} de ${k.nome} no app do banco`} value={banco} onChange={(e) => setBanco(e.target.value)} style={{ width: 140 }} />
           <button className="btn peq" onClick={() => setOk(true)}>Confere</button></>}
       </span>
     </div>
