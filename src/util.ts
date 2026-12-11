@@ -32,10 +32,28 @@ export function hojeISO() {
 export const dataBR = (iso: string) => iso.split('-').reverse().join('/')
 
 /** Mês da fatura em que uma compra no cartão cai. Sem dia de fechamento, é o mês da compra. */
+/** Fatura em que cai uma compra. Como nos bancos, a fatura fecha NO dia de fechamento:
+ *  compra feita nesse dia (o "melhor dia de compra") já vai para a fatura seguinte. */
 export function mesFatura(data: string, diaFechamento?: number) {
   const mes = mesDe(data)
   if (!diaFechamento) return mes
-  return Number(data.slice(8, 10)) > diaFechamento ? somaMes(mes, 1) : mes
+  const dia = Number(data.slice(8, 10))
+  const fecha = Math.min(diaFechamento, ultimoDia(mes)) // fechamento dia 31 em mês de 30 dias fecha no dia 30
+  return dia >= fecha ? somaMes(mes, 1) : mes
+}
+const ultimoDia = (mes: string) => new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()
+/** Dia em que vence a fatura `mesRef`: no próprio mês, ou no seguinte quando o vencimento é antes do fechamento (ex.: fecha 28, vence 5). */
+export function vencimentoDaFatura(mesRef: string, diaFechamento?: number, diaVencimento?: number) {
+  if (!diaVencimento) return undefined
+  const mes = diaFechamento && diaVencimento <= diaFechamento ? somaMes(mesRef, 1) : mesRef
+  return `${mes}-${String(Math.min(diaVencimento, ultimoDia(mes))).padStart(2, '0')}`
+}
+/** Uma data qualquer que cai dentro da fatura `mesRef` (usada para lançar saldos e parcelas antigas). */
+export function dataNaFatura(mesRef: string, diaFechamento?: number) {
+  if (!diaFechamento) return `${mesRef}-01`
+  const ant = somaMes(mesRef, -1)
+  // Primeiro dia da fatura: o dia de fechamento do mês anterior (se existir nele); senão, dia 1 do próprio mês
+  return diaFechamento <= ultimoDia(ant) ? `${ant}-${String(diaFechamento).padStart(2, '0')}` : `${mesRef}-01`
 }
 
 /** Reduz a foto da nota para no máximo 1280px em JPEG, para ocupar pouco espaço. */

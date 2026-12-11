@@ -187,8 +187,8 @@ export function estadoInicial(): Estado {
     ],
     planejamentos: {},
     investimentos: [
-      { id: 'inv-reserva', nome: 'Reserva de emergência', tipo: 'Reserva de emergência', instituicao: 'Nubank (caixinha)', meta: 15000, saldos: [{ data: '2026-11-30', valor: 4000 }, { data: '2026-12-08', valor: 4812.3, ajuste: 12.3 }] },
-      { id: 'inv-tesouro', nome: 'Tesouro Selic 2029', tipo: 'Tesouro Direto', instituicao: 'XP', saldos: [{ data: '2026-11-30', valor: 5200 }, { data: '2026-12-08', valor: 5231.2, ajuste: 31.2 }] },
+      { id: 'inv-reserva', nome: 'Reserva de emergência', tipo: 'Reserva de emergência', instituicao: 'Nubank (caixinha)', meta: 15000, rendimento: { tipo: 'cdi', taxa: 100 }, saldos: [{ data: '2026-11-30', valor: 4000 }, { data: '2026-12-08', valor: 4812.3, ajuste: 12.3 }] },
+      { id: 'inv-tesouro', nome: 'Tesouro Selic 2029', tipo: 'Tesouro Direto', instituicao: 'XP', rendimento: { tipo: 'cdi', taxa: 100 }, saldos: [{ data: '2026-11-30', valor: 5200 }, { data: '2026-12-08', valor: 5231.2, ajuste: 31.2 }] },
     ],
     orcamentos: {},
     cartoes: [

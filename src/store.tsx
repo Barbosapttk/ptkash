@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { Conta, Estado, ItemDespesa, Lancamento } from './types'
+import type { Conta, Estado, Investimento, ItemDespesa, Lancamento } from './types'
 import { estadoBase, estadoInicial, migrar } from './seed'
-import { hojeISO, mesDe, mesFatura, somaMes, uid } from './util'
+import { hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
 
@@ -315,8 +315,8 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
   const lista: ItemConta[] = []
   for (const c of e.contas) {
     // Fatura: vence no dia de vencimento do cartão
-    const dv = c.diaVencimento ?? (c.tipo === 'fatura' ? e.cartoes.find((k) => k.id === c.cartaoId)?.diaVencimento : undefined)
-    const vence = dv ? diaMes(mes, dv) : undefined
+    const k = c.tipo === 'fatura' ? e.cartoes.find((x) => x.id === c.cartaoId) : undefined
+    const vence = k ? vencimentoDaFatura(mes, k.diaFechamento, k.diaVencimento) : c.diaVencimento ? diaMes(mes, c.diaVencimento) : undefined
     if (c.tipo === 'despesa') {
       const lanc = e.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes)
       const valor = lanc?.valor ?? valorContaNoCiclo(e, c.id, cicloDaData(e, vence ?? `${mes}-01`))
@@ -326,7 +326,7 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
       const ant = somaMes(mes, -1)
       const cartao = e.cartoes.find((k) => k.id === c.cartaoId)
       const temFechada = e.lancamentos.some((l) => l.contaId === c.id && l.cartaoId === c.cartaoId && mesFatura(l.data, cartao?.diaFechamento) === ant)
-      if (temFechada && !c.faturasPagas.includes(ant)) lista.push({ chave: `${c.id}:${ant}`, conta: c, mesRef: ant, valor: soma(faturaDoMes(e, c.cartaoId, ant)), pago: false, vence, fechadaAnterior: true })
+      if (temFechada && !c.faturasPagas.includes(ant)) lista.push({ chave: `${c.id}:${ant}`, conta: c, mesRef: ant, valor: soma(faturaDoMes(e, c.cartaoId, ant)), pago: false, vence: vencimentoDaFatura(ant, cartao?.diaFechamento, cartao?.diaVencimento), fechadaAnterior: true })
     }
   }
   return lista.sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9'))
@@ -356,6 +356,44 @@ function contasInvestimento(e: Estado, id: string) {
   return { saldo: Math.round((ini.valor + ap - rs + rendimento) * 100) / 100, rendimento: Math.round(rendimento * 100) / 100 }
 }
 export const saldoInvestimento = (e: Estado, id: string) => contasInvestimento(e, id).saldo
+/** Taxa ao ano (fração, ex.: 0,1415) de um investimento; null = sem estimativa (variável ou falta a taxa de referência). */
+export function taxaAnual(e: Estado, inv: Investimento): number | null {
+  const r = inv.rendimento, cdi = (e.taxas?.cdi ?? NaN) / 100, ipca = (e.taxas?.ipca ?? NaN) / 100
+  if (!r || r.tipo === 'variavel') return null
+  let t: number
+  // % do CDI vale sobre a taxa de cada dia útil: (1 + CDI diário × %)^252
+  if (r.tipo === 'cdi') t = Math.pow(1 + (Math.pow(1 + cdi, 1 / 252) - 1) * ((r.taxa ?? 100) / 100), 252) - 1
+  else if (r.tipo === 'pre') t = (r.taxa ?? NaN) / 100
+  else if (r.tipo === 'ipca') t = (1 + ipca) * (1 + (r.taxa ?? 0) / 100) - 1
+  else t = cdi > 0.085 ? Math.pow(1.005, 12) - 1 : 0.7 * cdi // poupança: 0,5% ao mês (Selic acima de 8,5%) ou 70% da taxa básica
+  return Number.isFinite(t) ? t : null
+}
+/** Dias úteis (seg a sex) depois de `de` até `ate`, inclusive. Feriados não entram: é uma estimativa. */
+export function diasUteis(de: string, ate: string) {
+  let n = 0
+  const d = new Date(de + 'T12:00:00'), fim = new Date(ate + 'T12:00:00')
+  d.setDate(d.getDate() + 1)
+  for (; d <= fim; d.setDate(d.getDate() + 1)) { const w = d.getDay(); if (w !== 0 && w !== 6) n++ }
+  return n
+}
+/** Saldo bruto estimado para hoje: parte do último saldo conferido e faz render, dia útil a dia útil, ele e os aportes/resgates feitos depois.
+ *  `conferido` é o saldo sem o rendimento estimado; `estimado` é null quando não dá para estimar. */
+export function estimativaInvestimento(e: Estado, id: string) {
+  const inv = e.investimentos.find((i) => i.id === id)
+  const conferido = saldoInvestimento(e, id)
+  const base = inv?.saldos[inv.saldos.length - 1]
+  const t = inv ? taxaAnual(e, inv) : null
+  if (!inv || !base || t === null) return { conferido, estimado: null as number | null, rendeu: 0, desde: base?.data }
+  const hoje = hojeISO()
+  const cresce = (data: string) => Math.pow(1 + t, diasUteis(data, hoje) / 252)
+  let est = base.valor * cresce(base.data)
+  for (const l of aportesDe(e, id)) if (l.data > base.data && l.data <= hoje) est += l.valor * cresce(l.data)
+  for (const r of resgatesDe(e, id)) if (r.data > base.data && r.data <= hoje) est -= r.valor * cresce(r.data)
+  const estimado = Math.round(est * 100) / 100
+  return { conferido, estimado, rendeu: Math.round((estimado - conferido) * 100) / 100, desde: base.data }
+}
+/** Saldo para mostrar: o estimado (quando dá para estimar) ou o conferido. */
+export const saldoAtualInvestimento = (e: Estado, id: string) => { const x = estimativaInvestimento(e, id); return x.estimado ?? x.conferido }
 /** Quanto saiu do seu bolso (saldo inicial + aportes − resgates) e quanto rendeu além disso. */
 export function rendimentoInvestimento(e: Estado, id: string) {
   const { saldo, rendimento } = contasInvestimento(e, id)

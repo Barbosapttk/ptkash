@@ -5,8 +5,9 @@ import { fmt, hojeISO, mesDe, nomeMes, parseValor, uid, valorParaCampo } from '.
 import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
 
 export function Contas() {
-  const { estado, mes, atualizar } = useStore()
+  const { estado, mes, atualizar, irPara } = useStore()
   const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c]))
+  const cartoes = Object.fromEntries(estado.cartoes.map((k) => [k.id, k]))
 
   const linhas = estado.contas.map((c) => {
     const lanc = c.tipo === 'despesa' ? estado.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes) : undefined
@@ -14,7 +15,7 @@ export function Contas() {
     // Valor do boleto deste ciclo (definido no planejamento) ou o valor padrão da conta
     const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : lanc?.valor ?? valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(Math.min(c.diaVencimento ?? 1, 28)).padStart(2, '0')}`))
     return { c, lanc, pago, valor }
-  }).sort((a, b) => (a.c.diaVencimento ?? 99) - (b.c.diaVencimento ?? 99))
+  }).sort((a, b) => ((a.c.tipo === 'fatura' ? cartoes[a.c.cartaoId!]?.diaVencimento : a.c.diaVencimento) ?? 99) - ((b.c.tipo === 'fatura' ? cartoes[b.c.cartaoId!]?.diaVencimento : b.c.diaVencimento) ?? 99))
   const previsto = soma(linhas.map((x) => ({ valor: x.valor })))
   const pagoTotal = soma(linhas.filter((x) => x.pago).map((x) => ({ valor: x.valor })))
 
@@ -107,9 +108,16 @@ export function Contas() {
                   <td className="forte">{c.nome}</td>
                   <td className="muted">{c.tipo === 'fatura' ? 'Soma das compras do cartão' : cats[c.categoriaId!]?.nome}</td>
                   <td>
-                    <label className="sr" htmlFor={`d-${c.id}`}>Dia de vencimento de {c.nome}</label>
-                    <input id={`d-${c.id}`} type="number" min={1} max={31} className="input mini" style={{ textAlign: 'left', width: 90, borderColor: c.diaVencimento ? undefined : 'var(--yel)' }} placeholder="definir"
-                      defaultValue={c.diaVencimento ?? ''} onBlur={(e) => editar(c.id, 'diaVencimento', e.target.value)} />
+                    {c.tipo === 'fatura' ? (
+                      // Fatura: o vencimento é o do cartão (definido no cadastro do cartão)
+                      cartoes[c.cartaoId!]?.diaVencimento
+                        ? <span title="Vencimento do cartão. Para mudar: Ajustes → Cartões">Dia {cartoes[c.cartaoId!].diaVencimento}</span>
+                        : <button className="link amarelo" onClick={() => irPara('ajustes')}>Definir no cartão</button>
+                    ) : <>
+                      <label className="sr" htmlFor={`d-${c.id}`}>Dia de vencimento de {c.nome}</label>
+                      <input id={`d-${c.id}`} type="number" min={1} max={31} className="input mini" style={{ textAlign: 'left', width: 90, borderColor: c.diaVencimento ? undefined : 'var(--yel)' }} placeholder="definir"
+                        defaultValue={c.diaVencimento ?? ''} onBlur={(e) => editar(c.id, 'diaVencimento', e.target.value)} />
+                    </>}
                   </td>
                   <td className="direita">
                     {c.tipo === 'fatura' || pago ? <span className="forte">{fmt(valor)}</span> : (

@@ -11,6 +11,7 @@ import { Lancamentos } from './pages/Lancamentos'
 import { Cartoes } from './pages/Cartoes'
 import { Contas } from './pages/Contas'
 import { Receber } from './pages/Receber'
+import { ConferenciaSemanal } from './components/ConferenciaSemanal'
 import { Planos } from './pages/Planos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
@@ -88,6 +89,7 @@ export default function App() {
       {pronto && modal?.startsWith('entrada') && <NovaEntrada key={modal} tipoInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('invest:') && <MovimentoInvestimento key={modal} acao={modal.split(':')[1] as 'aporte' | 'resgate' | 'saldo'} id={modal.split(':')[2]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('planejar:') && <PlanejarCiclo key={modal} ciclo={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
+      {pronto && modal === 'conferir' && <ConferenciaSemanal onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('recebi:') && <RecebiRapido key={modal} tipoId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('receber:') && <NovaEntrada key={modal} pendenciaInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}

@@ -5,8 +5,9 @@ import { useStore } from '../store'
 import { CampoDiaCiclo } from './CampoDiaCiclo'
 import { JaNoCartao, cartoesComValorPendente } from './JaNoCartao'
 import { InstalarApp } from './Conta'
+import { descreverRendimento, montarRendimento } from '../pages/Investimentos'
 import { estadoBase, SUGESTOES_CATEGORIAS, SUGESTOES_ENTRADAS, TIPOS_INVESTIMENTO } from '../seed'
-import { GRUPOS, type Estado, type Grupo } from '../types'
+import { GRUPOS, NOME_RENDIMENTO, type Estado, type Grupo, type TipoRendimento } from '../types'
 import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { COR_GRUPO } from './graficos'
 import { confirmar, Icone, toast } from './ui'
@@ -52,7 +53,8 @@ export function PrimeiroAcesso() {
     setPasso(1)
   }
   function concluir() {
-    atualizar((s) => ({ ...s, configurado: true }))
+    // A primeira conferência da semana fica para o próximo domingo (dá para mudar o dia na própria conferência)
+    atualizar((s) => ({ ...s, configurado: true, conferencia: s.conferencia ?? { dia: 0, ultima: hojeISO() } }))
     setMes(mesAtual)
     irPara('inicio')
     toast('Tudo pronto! Bom uso do PTKash')
@@ -278,7 +280,7 @@ const investimentoPendente: { atual: { nome: string; gravar: () => boolean } | n
 
 function PassoInvestimentos() {
   const { estado, atualizar } = useStore()
-  const vazio = { nome: '', tipo: TIPOS_INVESTIMENTO[0], instituicao: '', saldo: '' }
+  const vazio = { nome: '', tipo: TIPOS_INVESTIMENTO[0], instituicao: '', saldo: '', rTipo: 'cdi' as TipoRendimento, rTaxa: '100' }
   const [n, setN] = useState(vazio)
   const [erro, setErro] = useState('')
   const lista = estado.investimentos
@@ -286,7 +288,9 @@ function PassoInvestimentos() {
     const v = parseValor(n.saldo)
     if (!n.nome.trim()) { setErro('Dê um nome para o investimento (ex.: Reserva no Nubank).'); return false }
     if (!(v >= 0)) { setErro('Digite o saldo de hoje (pode ser 0,00).'); return false }
-    atualizar((s) => ({ ...s, investimentos: [...s.investimentos, { id: uid(), nome: n.nome.trim(), tipo: n.tipo, instituicao: n.instituicao.trim() || undefined, saldos: [{ data: hojeISO(), valor: v }] }] }))
+    const rend = montarRendimento(n.rTipo, n.rTaxa)
+    if (typeof rend === 'string') { setErro(rend); return false }
+    atualizar((s) => ({ ...s, investimentos: [...s.investimentos, { id: uid(), nome: n.nome.trim(), tipo: n.tipo, instituicao: n.instituicao.trim() || undefined, rendimento: rend, saldos: [{ data: hojeISO(), valor: v }] }] }))
     setN(vazio); setErro('')
     return true
   }
@@ -300,14 +304,14 @@ function PassoInvestimentos() {
   return (
     <div className="pa-texto">
       <h2>Seus investimentos</h2>
-      <p className="muted">Onde você já guarda dinheiro: reserva, CDB, Tesouro, poupança... Coloque o saldo de hoje. Depois, cada aporte entra nas despesas do mês e cada resgate entra como entrada. Se ainda não investe, é só continuar.</p>
+      <p className="muted">Onde você já guarda dinheiro: reserva, CDB, Tesouro, poupança... Coloque o saldo de hoje e como ele rende (ex.: 100% do CDI): com isso o app estima o saldo bruto a cada dia, e você confere com o banco uma vez por semana. Cada aporte entra nas despesas do mês e cada resgate entra como entrada. Se ainda não investe, é só continuar.</p>
       <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{SUG_INVEST.filter(([nome]) => !lista.some((i) => i.nome === nome)).map(([nome, tipo]) => <button type="button" key={nome} className="pill" onClick={() => setN({ ...n, nome, tipo })}>+ {nome}</button>)}</div>
       <div className="pa-tabela">
         {lista.length === 0 && <p className="vazio">Nenhum investimento ainda.</p>}
         {lista.length > 0 && <div className="pa-linha cab c3"><span>Investimento</span><span className="direita">Saldo de hoje</span><span /></div>}
         {lista.map((i) => (
           <div className="pa-linha c3" key={i.id}>
-            <span><span className="forte">{i.nome}</span><span className="sub" style={{ display: 'block' }}>{[i.tipo, i.instituicao].filter(Boolean).join(' · ')}</span></span>
+            <span><span className="forte">{i.nome}</span><span className="sub" style={{ display: 'block' }}>{[i.tipo, i.instituicao, i.rendimento && descreverRendimento(i.rendimento)].filter(Boolean).join(' · ')}</span></span>
             <span className="forte direita">{fmt(i.saldos[0]?.valor ?? 0)}</span>
             <button className="icone-btn mini" aria-label={`Remover ${i.nome}`} onClick={() => atualizar((s) => ({ ...s, investimentos: s.investimentos.filter((x) => x.id !== i.id) }))}><Icone n="lixo" s={16} /></button>
           </div>
@@ -318,6 +322,10 @@ function PassoInvestimentos() {
         <select className="input" aria-label="Tipo do investimento" value={n.tipo} onChange={(e) => setN({ ...n, tipo: e.target.value })}>{TIPOS_INVESTIMENTO.map((t) => <option key={t}>{t}</option>)}</select>
         <input className="input" placeholder="Banco ou corretora" aria-label="Instituição" value={n.instituicao} onChange={(e) => setN({ ...n, instituicao: e.target.value })} />
         <input className="input" inputMode="decimal" placeholder="Saldo de hoje" aria-label="Saldo de hoje" value={n.saldo} onChange={(e) => setN({ ...n, saldo: e.target.value })} />
+        <select className="input" aria-label="Como rende" value={n.rTipo} onChange={(e) => { const t = e.target.value as TipoRendimento; setN({ ...n, rTipo: t, rTaxa: t === 'cdi' ? '100' : t === 'pre' ? '12' : t === 'ipca' ? '6' : '' }) }}>
+          {(['cdi', 'pre', 'ipca', 'poupanca', 'variavel'] as TipoRendimento[]).map((t) => <option key={t} value={t}>{NOME_RENDIMENTO[t]}</option>)}
+        </select>
+        {['cdi', 'pre', 'ipca'].includes(n.rTipo) && <input className="input" inputMode="decimal" data-sem-mascara="1" aria-label={n.rTipo === 'cdi' ? 'Quantos % do CDI' : n.rTipo === 'pre' ? 'Taxa ao ano (%)' : 'IPCA + quanto (% ao ano)'} placeholder={n.rTipo === 'cdi' ? '% do CDI' : '% ao ano'} value={n.rTaxa} onChange={(e) => setN({ ...n, rTaxa: e.target.value.replace(/[^\d,.]/g, '') })} />}
         <button className={`btn${pendente ? ' red' : ''}`} type="submit">Adicionar</button>
       </form>
       {erro && <div className="erro" role="alert">{erro}</div>}

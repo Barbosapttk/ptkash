@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { aportesDe, rendimentoInvestimento, resgatesDe, saldoInvestimento, useStore } from '../store'
+import { aportesDe, estimativaInvestimento, rendimentoInvestimento, resgatesDe, saldoAtualInvestimento, saldoInvestimento, taxaAnual, useStore } from '../store'
 import { CAT_INVEST, TIPO_RESGATE, TIPOS_INVESTIMENTO } from '../seed'
-import type { Investimento } from '../types'
+import { NOME_RENDIMENTO, type Investimento, type Rendimento, type TipoRendimento } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, Janela, Kpi, confirmar, toast } from '../components/ui'
 
@@ -11,13 +11,14 @@ const pct = (v: number, base: number) => (base > 0 ? `${v >= 0 ? '+' : ''}${((v 
 export function Investimentos() {
   const { estado, atualizar, abrirModal } = useStore()
   const [editando, setEditando] = useState<string | null>(null)
-  const lista = [...estado.investimentos].sort((a, b) => saldoInvestimento(estado, b.id) - saldoInvestimento(estado, a.id))
-  const total = lista.reduce((s, i) => s + saldoInvestimento(estado, i.id), 0)
-  const rend = lista.reduce((s, i) => s + rendimentoInvestimento(estado, i.id).rendimento, 0)
+  const lista = [...estado.investimentos].sort((a, b) => saldoAtualInvestimento(estado, b.id) - saldoAtualInvestimento(estado, a.id))
+  const total = lista.reduce((s, i) => s + saldoAtualInvestimento(estado, i.id), 0)
+  const estimado = lista.reduce((s, i) => s + estimativaInvestimento(estado, i.id).rendeu, 0)
+  const rend = lista.reduce((s, i) => s + rendimentoInvestimento(estado, i.id).rendimento, 0) + estimado
   const mes = mesDe(hojeISO())
   const aportesMes = estado.lancamentos.filter((l) => l.investimentoId && mesDe(l.data) === mes).reduce((s, l) => s + l.valor, 0)
   // Quanto há em cada tipo de investimento
-  const porTipo = Object.entries(lista.reduce<Record<string, number>>((m, i) => ({ ...m, [i.tipo]: (m[i.tipo] ?? 0) + saldoInvestimento(estado, i.id) }), {})).sort((a, b) => b[1] - a[1])
+  const porTipo = Object.entries(lista.reduce<Record<string, number>>((m, i) => ({ ...m, [i.tipo]: (m[i.tipo] ?? 0) + saldoAtualInvestimento(estado, i.id) }), {})).sort((a, b) => b[1] - a[1])
 
   async function excluir(i: Investimento) {
     const movs = aportesDe(estado, i.id).length + resgatesDe(estado, i.id).length
@@ -36,7 +37,7 @@ export function Investimentos() {
 
       <div className="kpis kpis-invest">
         <Kpi label="Total investido" valor={fmt(total)} nota={`${lista.length} ${lista.length === 1 ? 'aplicação' : 'aplicações'}`} />
-        <Kpi label="Rendimento" valor={`${rend >= 0 ? '' : '−'}${fmt(Math.abs(rend))}`} nota={rend ? `${pct(rend, total - rend)} sobre o que você colocou` : 'Atualize o saldo para ver quanto rendeu'} cor={rend >= 0 ? '#5fc9ae' : 'var(--red-txt)'} />
+        <Kpi label="Rendimento" valor={`${rend >= 0 ? '' : '−'}${fmt(Math.abs(rend))}`} nota={rend ? `${pct(rend, total - rend)} sobre o que você colocou${estimado ? ` · ${fmt(estimado)} estimado` : ''}` : 'Diga como cada um rende ou confira o saldo'} cor={rend >= 0 ? '#5fc9ae' : 'var(--red-txt)'} />
         <Kpi label="Aportes este mês" valor={fmt(aportesMes)} nota="Entram nas despesas do mês" />
       </div>
 
@@ -55,6 +56,7 @@ export function Investimentos() {
             <h2>Novo investimento</h2>
             {editando === null ? <FormInvestimento /> : <p className="sub" style={{ margin: 0 }}>Termine a edição para adicionar outro.</p>}
           </section>
+          <TaxasReferencia />
           {porTipo.length > 0 && total > 0 && (
             <section className="card">
               <h2>Onde está o dinheiro</h2>
@@ -74,8 +76,13 @@ export function Investimentos() {
 
 function ItemInvestimento({ i, onEditar, onExcluir, abrir }: { i: Investimento; onEditar: () => void; onExcluir: () => void; abrir: (acao: 'aporte' | 'resgate' | 'saldo') => void }) {
   const { estado } = useStore()
-  const saldo = saldoInvestimento(estado, i.id)
-  const { investido, rendimento } = rendimentoInvestimento(estado, i.id)
+  const est = estimativaInvestimento(estado, i.id)
+  const saldo = est.estimado ?? est.conferido
+  const { investido, rendimento: rendConferido } = rendimentoInvestimento(estado, i.id)
+  const rendimento = Math.round((rendConferido + (est.estimado !== null ? est.rendeu : 0)) * 100) / 100
+  const t = taxaAnual(estado, i)
+  const comoRende = i.rendimento ? descreverRendimento(i.rendimento) : ''
+  const faltaTaxa = i.rendimento && i.rendimento.tipo !== 'variavel' && t === null
   const ult = i.saldos.length > 1 ? i.saldos.at(-1) : undefined
   const historico = [
     ...aportesDe(estado, i.id).map((l) => ({ id: l.id, data: l.data, txt: 'Aporte', v: l.valor, sinal: '+' })),
@@ -87,13 +94,15 @@ function ItemInvestimento({ i, onEditar, onExcluir, abrir }: { i: Investimento; 
       <div className="pend-topo">
         <div>
           <div className="forte">{i.nome}</div>
-          <div className="sub">{i.tipo}{i.instituicao ? ` · ${i.instituicao}` : ''}</div>
+          <div className="sub">{i.tipo}{i.instituicao ? ` · ${i.instituicao}` : ''}{comoRende ? ` · ${comoRende}` : ''}</div>
         </div>
         <div className="pend-valor">
           <div className="forte valor-invest">{fmt(saldo)}</div>
           <div className="sub" style={{ color: rendimento > 0 ? '#5fc9ae' : rendimento < 0 ? 'var(--red-txt)' : undefined }}>
             {rendimento ? `${rendimento > 0 ? 'rendeu' : 'perdeu'} ${fmt(Math.abs(rendimento))} (${pct(rendimento, investido)})` : 'sem rendimento informado'}
           </div>
+          {est.estimado !== null && est.estimado !== est.conferido && <div className="sub" title="Estimativa bruta, antes do imposto. Confira com o banco na conferência da semana.">estimado · conferido {fmt(est.conferido)} em {dataBR(est.desde!)}</div>}
+          {faltaTaxa && <div className="sub amarelo">informe o {i.rendimento!.tipo === 'ipca' ? 'IPCA' : 'CDI'} para estimar</div>}
         </div>
       </div>
       {i.meta ? <>
@@ -104,7 +113,7 @@ function ItemInvestimento({ i, onEditar, onExcluir, abrir }: { i: Investimento; 
       <div className="pend-acoes">
         <button className="btn peq red" onClick={() => abrir('aporte')}><Icone n="plus" s={14} /> Aporte</button>
         <button className="btn peq" onClick={() => abrir('resgate')}>Resgate</button>
-        <button className="btn peq" title="Informe o saldo que aparece no banco/corretora para calcular o rendimento" onClick={() => abrir('saldo')}><Icone n="repetir" s={14} /> Atualizar saldo</button>
+        <button className="btn peq" title="Confira com o saldo que aparece no banco ou na corretora" onClick={() => abrir('saldo')}><Icone n="check" s={14} /> Conferir saldo</button>
         <button className="icone-btn mini" aria-label={`Editar ${i.nome}`} title="Editar" onClick={onEditar}><Icone n="editar" s={16} /></button>
         <button className="icone-btn mini" aria-label={`Excluir ${i.nome}`} title="Excluir" onClick={onExcluir}><Icone n="lixo" s={16} /></button>
         <details className="pend-hist">
@@ -124,6 +133,8 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
   const [saldo, setSaldo] = useState('')
   const [meta, setMeta] = useState(orig?.meta ? valorParaCampo(orig.meta) : '')
   const [obs, setObs] = useState(orig?.obs ?? '')
+  const [rTipo, setRTipo] = useState<TipoRendimento>(orig ? orig.rendimento?.tipo ?? 'variavel' : 'cdi')
+  const [rTaxa, setRTaxa] = useState(orig?.rendimento?.taxa !== undefined ? String(orig.rendimento.taxa).replace('.', ',') : '100')
   const [erro, setErro] = useState('')
   const id = orig?.id ?? 'novo'
   function salvar(e: React.FormEvent) {
@@ -132,7 +143,9 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
     const s = parseValor(saldo)
     if (!orig && !(s >= 0)) { setErro('Digite quanto tem aplicado hoje (pode ser 0,00).'); return }
     const m = meta.trim() ? parseValor(meta) : undefined
-    const novo: Investimento = { id: orig?.id ?? uid(), nome: nome.trim(), tipo, instituicao: instituicao.trim() || undefined, meta: m && m > 0 ? m : undefined, obs: obs.trim() || undefined, saldos: orig?.saldos ?? [{ data: hojeISO(), valor: s || 0 }] }
+    const rend = montarRendimento(rTipo, rTaxa)
+    if (typeof rend === 'string') { setErro(rend); return }
+    const novo: Investimento = { rendimento: rend, id: orig?.id ?? uid(), nome: nome.trim(), tipo, instituicao: instituicao.trim() || undefined, meta: m && m > 0 ? m : undefined, obs: obs.trim() || undefined, saldos: orig?.saldos ?? [{ data: hojeISO(), valor: s || 0 }] }
     atualizar((st) => ({ ...st, investimentos: orig ? st.investimentos.map((x) => (x.id === orig.id ? novo : x)) : [...st.investimentos, novo] }))
     toast(orig ? 'Investimento atualizado' : `${novo.nome} adicionado`)
     if (!orig) { setNome(''); setInstituicao(''); setSaldo(''); setMeta(''); setObs(''); setErro('') }
@@ -144,6 +157,7 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
         <input id={`in-${id}`} className="input" placeholder="Ex.: Reserva de emergência" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
       <div className="campo"><label className="label" htmlFor={`it-${id}`}>Tipo</label>
         <select id={`it-${id}`} className="input" value={tipo} onChange={(e) => setTipo(e.target.value)}>{TIPOS_INVESTIMENTO.map((t) => <option key={t}>{t}</option>)}</select></div>
+      <CamposRendimento id={id} tipo={rTipo} taxa={rTaxa} onTipo={setRTipo} onTaxa={setRTaxa} />
       <div className="campo"><label className="label" htmlFor={`ii-${id}`}>Onde está (opcional)</label>
         <input id={`ii-${id}`} className="input" placeholder="Ex.: Nubank, XP, Inter" value={instituicao} onChange={(e) => setInstituicao(e.target.value)} /></div>
       {!orig && <div className="campo"><label className="label" htmlFor={`is-${id}`}>Quanto tem hoje (R$)</label>
@@ -151,7 +165,7 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
       <div className="campo"><label className="label" htmlFor={`im-${id}`}>Meta (opcional)</label>
         <input id={`im-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={meta} onChange={(e) => setMeta(e.target.value)} /></div>
       <div className="campo largo"><label className="label" htmlFor={`io-${id}`}>Observação (opcional)</label>
-        <input id={`io-${id}`} className="input" placeholder="Ex.: rende 100% do CDI, liquidez diária" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
+        <input id={`io-${id}`} className="input" placeholder="Ex.: liquidez diária, vence em 2029" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
       {erro && <div className="erro largo" role="alert">{erro}</div>}
       <div className="largo" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <button type="submit" className="btn red">{orig ? 'Salvar alterações' : 'Adicionar'}</button>
@@ -161,24 +175,81 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
   )
 }
 
+const TIPOS_REND: TipoRendimento[] = ['cdi', 'pre', 'ipca', 'poupanca', 'variavel']
+const ROTULO_TAXA: Partial<Record<TipoRendimento, [string, string]>> = { cdi: ['Quantos % do CDI', '100'], pre: ['Taxa ao ano (%)', '12'], ipca: ['IPCA + quanto (% ao ano)', '6'] }
+/** "110% do CDI", "12% ao ano", "IPCA + 6%", "Poupança", "Variável". */
+export function descreverRendimento(r: Rendimento) {
+  const n = (x?: number) => (x ?? 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+  return r.tipo === 'cdi' ? `${n(r.taxa ?? 100)}% do CDI` : r.tipo === 'pre' ? `${n(r.taxa)}% ao ano` : r.tipo === 'ipca' ? `IPCA + ${n(r.taxa)}%` : r.tipo === 'poupanca' ? 'Poupança' : 'Variável'
+}
+/** Valida o que foi digitado; devolve o rendimento ou a mensagem de erro. */
+export function montarRendimento(tipo: TipoRendimento, taxa: string): Rendimento | string {
+  if (!ROTULO_TAXA[tipo]) return { tipo }
+  const v = Number(taxa.replace(/\./g, '').replace(',', '.'))
+  if (!(v > 0) || v > 1000) return `Digite ${tipo === 'cdi' ? 'quantos % do CDI rende (ex.: 100)' : 'a taxa ao ano (ex.: 12)'}.`
+  return { tipo, taxa: v }
+}
+/** "Como rende?" + a taxa, no cadastro do investimento. */
+export function CamposRendimento({ id, tipo, taxa, onTipo, onTaxa }: { id: string; tipo: TipoRendimento; taxa: string; onTipo: (t: TipoRendimento) => void; onTaxa: (t: string) => void }) {
+  const r = ROTULO_TAXA[tipo]
+  return <>
+    <div className="campo"><label className="label" htmlFor={`ir-${id}`}>Como rende</label>
+      <select id={`ir-${id}`} className="input" value={tipo} onChange={(e) => { const t = e.target.value as TipoRendimento; onTipo(t); if (ROTULO_TAXA[t]) onTaxa(ROTULO_TAXA[t]![1]) }}>
+        {TIPOS_REND.map((t) => <option key={t} value={t}>{NOME_RENDIMENTO[t]}</option>)}
+      </select></div>
+    {r && <div className="campo"><label className="label" htmlFor={`irt-${id}`}>{r[0]}</label>
+      <input id={`irt-${id}`} className="input" inputMode="decimal" data-sem-mascara="1" placeholder={r[1]} value={taxa} onChange={(e) => onTaxa(e.target.value.replace(/[^\d,.]/g, ''))} /></div>}
+  </>
+}
+
+/** CDI e IPCA que você informa (% ao ano). Servem para estimar quanto os investimentos renderam. */
+function TaxasReferencia() {
+  const { estado, atualizar } = useStore()
+  const tx = estado.taxas ?? {}
+  const [cdi, setCdi] = useState(tx.cdi !== undefined ? String(tx.cdi).replace('.', ',') : '')
+  const [ipca, setIpca] = useState(tx.ipca !== undefined ? String(tx.ipca).replace('.', ',') : '')
+  const num = (t: string) => { const v = Number(t.replace(',', '.')); return t.trim() && v > 0 && v < 100 ? v : undefined }
+  const mudou = num(cdi) !== tx.cdi || num(ipca) !== tx.ipca
+  const antiga = tx.atualizadoEm && (Date.now() - new Date(tx.atualizadoEm + 'T12:00:00').getTime()) / 86400000 > 45
+  function salvar(e: React.FormEvent) {
+    e.preventDefault()
+    atualizar((s) => ({ ...s, taxas: { cdi: num(cdi), ipca: num(ipca), atualizadoEm: hojeISO() } }))
+    toast('Taxas atualizadas: as estimativas já usam os novos valores')
+  }
+  return (
+    <form className="card" onSubmit={salvar} aria-label="Taxas de referência">
+      <div className="card-head"><h2>Taxas de referência</h2>{tx.atualizadoEm && <span className={`sub${antiga ? ' amarelo' : ''}`}>atualizadas em {dataBR(tx.atualizadoEm)}</span>}</div>
+      <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Valores ao ano. O CDI e o IPCA mudam de tempos em tempos: veja no app do seu banco ou no site do Banco Central.</p>
+      <div className="taxas-ref">
+        <div className="campo"><label className="label" htmlFor="tx-cdi">CDI (% ao ano)</label>
+          <input id="tx-cdi" className="input" inputMode="decimal" data-sem-mascara="1" placeholder="ex.: 14,15" value={cdi} onChange={(e) => setCdi(e.target.value.replace(/[^\d,.]/g, ''))} /></div>
+        <div className="campo"><label className="label" htmlFor="tx-ipca">IPCA 12 meses (%)</label>
+          <input id="tx-ipca" className="input" inputMode="decimal" data-sem-mascara="1" placeholder="ex.: 4,50" value={ipca} onChange={(e) => setIpca(e.target.value.replace(/[^\d,.]/g, ''))} /></div>
+      </div>
+      <button className={`btn${mudou ? ' red' : ''}`} type="submit" disabled={!mudou} style={{ alignSelf: 'flex-start' }}>Salvar taxas</button>
+    </form>
+  )
+}
+
 /** Janela de aporte, resgate ou atualização de saldo. */
 export function MovimentoInvestimento({ acao, id, onFechar }: { acao: 'aporte' | 'resgate' | 'saldo'; id: string; onFechar: () => void }) {
   const { estado, atualizar } = useStore()
   const inv = estado.investimentos.find((i) => i.id === id)
   const saldo = saldoInvestimento(estado, id)
-  const [valor, setValor] = useState(acao === 'saldo' ? valorParaCampo(saldo) : '')
+  const atual = saldoAtualInvestimento(estado, id)
+  const [valor, setValor] = useState(acao === 'saldo' ? valorParaCampo(atual) : '')
   const [data, setData] = useState(hojeISO())
   const [erro, setErro] = useState('')
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => { ref.current?.focus() }, [])
   if (!inv) return null
-  const titulo = acao === 'aporte' ? `Aporte · ${inv.nome}` : acao === 'resgate' ? `Resgate · ${inv.nome}` : `Atualizar saldo · ${inv.nome}`
+  const titulo = acao === 'aporte' ? `Aporte · ${inv.nome}` : acao === 'resgate' ? `Resgate · ${inv.nome}` : `Conferir saldo · ${inv.nome}`
   function salvar(e: React.FormEvent) {
     e.preventDefault()
     const v = parseValor(valor)
     if (!(v > 0) && !(acao === 'saldo' && v === 0)) { setErro('Digite um valor maior que zero.'); return }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { setErro('Escolha a data.'); return }
-    if (acao === 'resgate' && v > saldo + 0.001) { setErro(`O saldo é ${fmt(saldo)}. Atualize o saldo antes, se rendeu mais.`); return }
+    if (acao === 'resgate' && v > atual + 0.001) { setErro(`O saldo é ${fmt(atual)}. Confira o saldo antes, se rendeu mais.`); return }
     if (acao === 'aporte') {
       // Aporte é dinheiro que sai do mês: vira gasto na categoria "Aportes em investimentos"
       atualizar((s) => ({
@@ -205,7 +276,7 @@ export function MovimentoInvestimento({ acao, id, onFechar }: { acao: 'aporte' |
   return (
     <Janela titulo={titulo} onFechar={onFechar} largura={460}>
       <form onSubmit={salvar} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <div className="sub">Saldo agora: <strong>{fmt(saldo)}</strong>{acao === 'aporte' ? ' · o aporte entra nas despesas do mês' : acao === 'resgate' ? ' · o resgate entra como entrada do mês' : ' · digite o valor que aparece no banco ou na corretora'}</div>
+        <div className="sub">{atual !== saldo ? <>Estimado agora: <strong>{fmt(atual)}</strong></> : <>Saldo agora: <strong>{fmt(saldo)}</strong></>}{acao === 'aporte' ? ' · o aporte entra nas despesas do mês' : acao === 'resgate' ? ' · o resgate entra como entrada do mês' : ' · se o banco mostra outro valor, digite o do banco'}</div>
         <div className="campo"><label className="label" htmlFor="mv-valor">{acao === 'saldo' ? 'Saldo atual (R$)' : 'Valor (R$)'}</label>
           <input id="mv-valor" ref={ref} className="input grande" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
         <div className="campo"><label className="label" htmlFor="mv-data">Data</label>

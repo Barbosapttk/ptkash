@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useStore } from '../store'
 import { GRUPOS, type Cartao, type Estado } from '../types'
-import { fmt, hojeISO, mesFatura, nomeMes, parseValor, somaMes, uid } from '../util'
+import { dataNaFatura, fmt, hojeISO, mesFatura, vencimentoDaFatura, nomeMes, parseValor, somaMes, uid } from '../util'
 import { Icone } from './ui'
 
 type Aba = 'mes' | 'fechada' | 'parcelas' | 'assinaturas'
@@ -50,15 +50,13 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
       atualizar((s) => ({ ...comCategoriaSaldo(s), lancamentos: [...s.lancamentos, { id: uid(), data: hoje, valor: v, descricao: DESC_FATURA_ATUAL, categoriaId: CAT_SALDO_CARTAO.id, pagamento: 'cartao', cartaoId: id }] }))
     } else if (aba === 'fechada') {
       // Fatura do mês anterior, já fechada e ainda não paga: aparece em Contas a pagar
-      const dia = cartao.diaFechamento ? String(Math.min(cartao.diaFechamento, 28)).padStart(2, '0') : '01'
-      atualizar((s) => ({ ...comCategoriaSaldo(s), lancamentos: [...s.lancamentos, { id: uid(), data: `${fechada}-${dia}`, valor: v, descricao: DESC_FATURA_FECHADA, categoriaId: CAT_SALDO_CARTAO.id, pagamento: 'cartao', cartaoId: id, anterior: true, contaId: contaFatura }] }))
+      atualizar((s) => ({ ...comCategoriaSaldo(s), lancamentos: [...s.lancamentos, { id: uid(), data: dataNaFatura(fechada, cartao.diaFechamento), valor: v, descricao: DESC_FATURA_FECHADA, categoriaId: CAT_SALDO_CARTAO.id, pagamento: 'cartao', cartaoId: id, anterior: true, contaId: contaFatura }] }))
     } else if (aba === 'parcelas') {
       const a = Number(atual), t = Number(total)
       if (!desc.trim() || !(t >= 2 && t <= 48) || !(a >= 1 && a <= t)) { setErro('Preencha a descrição e "parcela X de Y" (ex.: 3 de 10).'); return false }
       // A parcela desta fatura é a X: a 1ª caiu (X−1) faturas atrás
       const inicio = somaMes(aberta, -(a - 1))
-      const dia = cartao.diaFechamento ? String(Math.min(cartao.diaFechamento, 28)).padStart(2, '0') : '01'
-      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: `${inicio}-${dia}`, valor: Math.round(v * t * 100) / 100, descricao: desc.trim(), categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, parcelas: t, anterior: true }] }))
+      atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: dataNaFatura(inicio, cartao.diaFechamento), valor: Math.round(v * t * 100) / 100, descricao: desc.trim(), categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, parcelas: t, anterior: true }] }))
     } else {
       if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: Netflix).'); return false }
       atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: id, descricao: desc.trim(), valor: v, categoriaId: catPadrao, inicio: aberta }] }))
@@ -77,10 +75,14 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
   const removerLanc = (lid: string) => atualizar((s) => ({ ...s, lancamentos: s.lancamentos.filter((l) => l.id !== lid) }))
   const removerRec = (rid: string) => atualizar((s) => ({ ...s, recorrentes: s.recorrentes.filter((r) => r.id !== rid) }))
 
-  const dd = (mesRef: string, dia?: number) => (dia ? `${String(Math.min(dia, 28)).padStart(2, '0')}/${mesRef.slice(5, 7)}` : '')
-  const fechaA = dd(aberta, cartao.diaFechamento), venceA = dd(aberta, cartao.diaVencimento)
-  const fechaF = dd(fechada, cartao.diaFechamento), venceF = dd(fechada, cartao.diaVencimento)
-  const venceuF = cartao.diaVencimento ? `${fechada}-${String(Math.min(cartao.diaVencimento, 28)).padStart(2, '0')}` < hoje : false
+  const dm = (iso?: string) => (iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : '')
+  // A fatura X fecha no dia em que começa a fatura seguinte
+  const fechaA = cartao.diaFechamento ? dm(dataNaFatura(somaMes(aberta, 1), cartao.diaFechamento)) : ''
+  const fechaF = cartao.diaFechamento ? dm(dataNaFatura(aberta, cartao.diaFechamento)) : ''
+  const vAberta = vencimentoDaFatura(aberta, cartao.diaFechamento, cartao.diaVencimento)
+  const vFechada = vencimentoDaFatura(fechada, cartao.diaFechamento, cartao.diaVencimento)
+  const venceA = dm(vAberta), venceF = dm(vFechada)
+  const venceuF = vFechada ? vFechada < hoje : false
   const ajuda: Record<Aba, string> = {
     mes: `Fatura de ${nomeMes(aberta)}${fechaA ? `: fecha ${fechaA}` : ''}${venceA ? ` e vence ${venceA}` : ''}. Coloque o total que já está nela hoje, tirando as parcelas e assinaturas (essas você cadastra nas outras abas, senão contam duas vezes).`,
     fechada: `Fatura de ${nomeMes(fechada)}${fechaF ? `: fechou ${fechaF}` : ''}${venceF ? ` e ${venceuF ? 'venceu' : 'vence'} ${venceF}` : ''}. Só preencha se ela ainda não foi paga${venceuF ? ' (se você já pagou, deixe em branco)' : ''}. Ela aparece em Contas a pagar.`,

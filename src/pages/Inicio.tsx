@@ -1,3 +1,4 @@
+import { CartaoConferencia } from '../components/ConferenciaSemanal'
 import { useMemo } from 'react'
 import { contasDoMes, nomeCiclo, pagarConta, previsoesDoCiclo, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, type Grupo } from '../types'
@@ -73,6 +74,7 @@ export function Inicio() {
 
       <Avisos />
       <Planejamento />
+      <CartaoConferencia />
 
       <div className="kpis k4">
         <div className="kpi" style={{ borderTopColor: '#00a888' }}>

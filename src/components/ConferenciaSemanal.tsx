@@ -1,0 +1,203 @@
+import { useState } from 'react'
+import { contasDoMes, estimativaInvestimento, faturaDoMes, pagarConta, soma, useStore } from '../store'
+import type { Estado } from '../types'
+import { dataBR, fmt, hojeISO, mesDe, mesFatura, parseValor, somaMes, valorParaCampo } from '../util'
+import { Icone, Janela, toast } from './ui'
+
+const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
+const PASSOS = ['Lançamentos', 'Cartões', 'Contas', 'Investimentos']
+const somaDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+
+/** Último dia da conferência (o dia da semana escolhido) até hoje. */
+function ultimoDiaDaConferencia(dia: number, hoje = hojeISO()) {
+  const w = new Date(hoje + 'T12:00:00').getDay()
+  return somaDias(hoje, -((w - dia + 7) % 7))
+}
+/** A conferência da semana está pendente? (o dia escolhido já chegou e ela não foi feita desde então) */
+export function conferenciaPendente(e: Estado) {
+  if (e.configurado === false) return false
+  const c = e.conferencia
+  return !c?.ultima || c.ultima < ultimoDiaDaConferencia(c?.dia ?? 0)
+}
+/** Desde quando olhar os lançamentos: a última conferência, ou 7 dias atrás. */
+const desdeDe = (e: Estado) => e.conferencia?.ultima ?? somaDias(hojeISO(), -7)
+
+/** Cartão no painel: chama para a conferência da semana. */
+export function CartaoConferencia() {
+  const { estado, abrirModal } = useStore()
+  if (!conferenciaPendente(estado)) return null
+  return (
+    <section className="card planejar">
+      <div className="planejar-txt">
+        <Icone n="check" s={22} cor="var(--yel)" />
+        <div>
+          <div className="forte">Conferência da semana</div>
+          <div className="sub">Uns 2 minutos: confira os lançamentos, as faturas, as contas e o saldo dos investimentos com o app do banco.</div>
+        </div>
+      </div>
+      <div className="planejar-acoes"><button className="btn red" onClick={() => abrirModal('conferir')}>Conferir agora</button></div>
+    </section>
+  )
+}
+
+/** Passo a passo da conferência semanal. */
+export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
+  const { estado, atualizar, abrirModal } = useStore()
+  const [passo, setPasso] = useState(0)
+  const [dia, setDia] = useState(estado.conferencia?.dia ?? 0)
+  const hoje = hojeISO()
+  const desde = desdeDe(estado)
+
+  // 1. Lançamentos desde a última conferência
+  const gastos = estado.lancamentos.filter((l) => !l.anterior && l.data > desde && l.data <= hoje).sort((a, b) => b.data.localeCompare(a.data))
+  const entradas = estado.rendas.filter((r) => r.data > desde && r.data <= hoje).sort((a, b) => b.data.localeCompare(a.data))
+  const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c.nome]))
+  const tipos = Object.fromEntries(estado.tiposEntrada.map((t) => [t.id, t.nome]))
+  // Abrir outro formulário fecha a conferência; o cartão no painel continua lá para retomar
+  const lancar = (m: string) => { onFechar(); abrirModal(m) }
+
+  // 3. Contas vencidas ou que vencem nos próximos 7 dias
+  const limite = somaDias(hoje, 7)
+  const contas = [mesDe(hoje), somaMes(mesDe(hoje), 1)].flatMap((m) => contasDoMes(estado, m))
+    .filter((x) => !x.pago && x.vence && x.vence <= limite && x.valor > 0)
+    .filter((x, i, a) => a.findIndex((y) => y.chave === x.chave && y.mesRef === x.mesRef) === i)
+
+  function concluir() {
+    atualizar((s) => ({ ...s, conferencia: { dia, ultima: hoje } }))
+    toast(`Conferência feita. A próxima é ${DIAS[dia] === 'sábado' || DIAS[dia] === 'domingo' ? 'no' : 'na'} ${DIAS[dia]}`)
+    onFechar()
+  }
+
+  return (
+    <Janela titulo="Conferência da semana" onFechar={onFechar} largura={760}>
+      <ol className="pa-passos plan-passos" aria-label="Etapas">
+        {PASSOS.map((t, i) => <li key={t} className={i === passo ? 'on' : i < passo ? 'ok' : ''} aria-current={i === passo ? 'step' : undefined}><span>{i + 1}</span>{t}</li>)}
+      </ol>
+
+      {passo === 0 && (
+        <div className="plan-passo">
+          <p className="muted">O que entrou e saiu desde {dataBR(desde)}. Confira com o extrato e os apps dos bancos: faltou alguma coisa? Algum valor errado?</p>
+          <h3 className="plan-sub">Gastos ({gastos.length}) · {fmt(soma(gastos))}</h3>
+          {gastos.length === 0 && <p className="vazio">Nenhum gasto lançado no período.</p>}
+          <div className="plan-tabela">
+            {gastos.slice(0, 40).map((l) => (
+              <div className="plan-linha conf-linha" key={l.id}>
+                <div><div className="forte">{l.descricao || cats[l.categoriaId]}</div><div className="sub">{dataBR(l.data)} · {cats[l.categoriaId] ?? 'Sem categoria'}{l.pagamento === 'cartao' ? ' · cartão' : ''}</div></div>
+                <span className="conf-dir"><span className="forte">{fmt(l.valor)}</span><button className="icone-btn mini" aria-label={`Editar ${l.descricao}`} title="Editar" onClick={() => lancar(`gasto:${l.id}`)}><Icone n="editar" s={15} /></button></span>
+              </div>
+            ))}
+          </div>
+          <h3 className="plan-sub">Entradas ({entradas.length}) · {fmt(soma(entradas))}</h3>
+          {entradas.length === 0 && <p className="vazio">Nenhuma entrada lançada no período.</p>}
+          <div className="plan-tabela">
+            {entradas.slice(0, 40).map((r) => (
+              <div className="plan-linha conf-linha" key={r.id}>
+                <div><div className="forte">{r.descricao || tipos[r.tipoId ?? '']}</div><div className="sub">{dataBR(r.data)}{r.tipoId ? ` · ${tipos[r.tipoId] ?? ''}` : ''}</div></div>
+                <span className="conf-dir"><span className="forte verde">{fmt(r.valor)}</span><button className="icone-btn mini" aria-label={`Editar ${r.descricao}`} title="Editar" onClick={() => lancar(`editar-entrada:${r.id}`)}><Icone n="editar" s={15} /></button></span>
+              </div>
+            ))}
+          </div>
+          <div className="conf-acoes">
+            <button className="btn peq" onClick={() => lancar('gasto')}><Icone n="plus" s={14} /> Faltou um gasto</button>
+            <button className="btn peq" onClick={() => lancar('entrada')}><Icone n="plus" s={14} /> Faltou uma entrada</button>
+          </div>
+        </div>
+      )}
+
+      {passo === 1 && (
+        <div className="plan-passo">
+          <p className="muted">Compare a fatura de cada cartão com o app do banco. Se o banco mostra mais, faltou lançar alguma compra.</p>
+          {estado.cartoes.length === 0 && <p className="vazio">Nenhum cartão cadastrado.</p>}
+          <div className="plan-tabela">{estado.cartoes.map((k) => <ConferirCartao key={k.id} id={k.id} onLancar={() => lancar('gasto')} />)}</div>
+        </div>
+      )}
+
+      {passo === 2 && (
+        <div className="plan-passo">
+          <p className="muted">Contas atrasadas ou que vencem até {dataBR(limite)}.</p>
+          {contas.length === 0 && <p className="vazio">Nada vencendo nos próximos 7 dias. Tudo em dia.</p>}
+          <div className="plan-tabela">
+            {contas.map((x) => (
+              <div className="plan-linha conf-linha" key={`${x.chave}-${x.mesRef}`}>
+                <div><div className="forte">{x.conta.nome}</div><div className={`sub${x.vence! < hoje ? ' amarelo' : ''}`}>{x.vence! < hoje ? 'Venceu' : 'Vence'} {dataBR(x.vence!)}</div></div>
+                <span className="conf-dir"><span className="forte">{fmt(x.valor)}</span>
+                  <button className="btn peq" onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {passo === 3 && (
+        <div className="plan-passo">
+          <p className="muted">O saldo abaixo é a estimativa bruta do app (antes do imposto). Confira com o banco ou a corretora: se bater, é só clicar em "Confere".</p>
+          {!estado.taxas?.cdi && estado.investimentos.some((i) => i.rendimento && ['cdi', 'poupanca'].includes(i.rendimento.tipo)) && <p className="nota" style={{ margin: 0 }}>Informe o CDI em Investimentos → Taxas de referência para o app estimar o rendimento.</p>}
+          {estado.investimentos.length === 0 && <p className="vazio">Nenhum investimento cadastrado.</p>}
+          <div className="plan-tabela">{estado.investimentos.map((i) => <ConferirInvestimento key={i.id} id={i.id} />)}</div>
+          <div className="campo" style={{ maxWidth: 280 }}>
+            <label className="label" htmlFor="conf-dia">Fazer a conferência toda</label>
+            <select id="conf-dia" className="input" value={dia} onChange={(e) => setDia(Number(e.target.value))}>{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
+          </div>
+        </div>
+      )}
+
+      <div className="pa-rodape plan-rodape">
+        {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button> : <span />}
+        {passo < 3 ? <button className="btn red" onClick={() => setPasso(passo + 1)}>Continuar</button> : <button className="btn red" onClick={concluir}>Concluir conferência</button>}
+      </div>
+    </Janela>
+  )
+}
+
+function ConferirCartao({ id, onLancar }: { id: string; onLancar: () => void }) {
+  const { estado } = useStore()
+  const k = estado.cartoes.find((x) => x.id === id)!
+  const mes = mesFatura(hojeISO(), k.diaFechamento)
+  const total = soma(faturaDoMes(estado, id, mes))
+  const [banco, setBanco] = useState('')
+  const [ok, setOk] = useState(false)
+  const dif = banco.trim() ? Math.round((parseValor(banco) - total) * 100) / 100 : 0
+  return (
+    <div className="plan-linha conf-linha conf-cartao">
+      <div><div className="forte">{k.nome}</div><div className="sub">Fatura aberta no app: {fmt(total)}</div>
+        {dif > 0 && <div className="sub amarelo">Faltam {fmt(dif)} em compras. <button className="link" onClick={onLancar}>Lançar agora</button></div>}
+        {dif < 0 && <div className="sub amarelo">O app tem {fmt(-dif)} a mais que o banco: veja se algo foi lançado duas vezes.</div>}
+        {banco.trim() && dif === 0 && <div className="sub verde">Bate com o banco ✓</div>}
+      </div>
+      <span className="conf-dir">
+        {ok ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Confere</span> : <>
+          <input className="input mini" inputMode="decimal" placeholder="Valor no banco" aria-label={`Fatura de ${k.nome} no app do banco`} value={banco} onChange={(e) => setBanco(e.target.value)} style={{ width: 140 }} />
+          <button className="btn peq" onClick={() => setOk(true)}>Confere</button></>}
+      </span>
+    </div>
+  )
+}
+
+function ConferirInvestimento({ id }: { id: string }) {
+  const { estado, atualizar } = useStore()
+  const inv = estado.investimentos.find((i) => i.id === id)!
+  const est = estimativaInvestimento(estado, id)
+  const atual = est.estimado ?? est.conferido
+  const [valor, setValor] = useState(valorParaCampo(atual))
+  const [feito, setFeito] = useState(false)
+  function conferir() {
+    const v = parseValor(valor)
+    if (!(v >= 0)) return
+    // Guarda o saldo do banco; a diferença para o calculado vira o rendimento do período
+    const dif = Math.round((v - est.conferido) * 100) / 100
+    atualizar((s) => ({ ...s, investimentos: s.investimentos.map((x) => (x.id === id ? { ...x, saldos: [...x.saldos, { data: hojeISO(), valor: v, ajuste: dif }] } : x)) }))
+    setFeito(true)
+    toast(`${inv.nome}: saldo conferido${dif ? ` (${dif > 0 ? 'rendeu' : 'caiu'} ${fmt(Math.abs(dif))})` : ''}`)
+  }
+  return (
+    <div className="plan-linha conf-linha">
+      <div><div className="forte">{inv.nome}</div>
+        <div className="sub">{est.estimado !== null ? `Estimado ${fmt(est.estimado)} · conferido ${fmt(est.conferido)} em ${dataBR(est.desde!)}` : `Último saldo ${fmt(est.conferido)}${est.desde ? ` em ${dataBR(est.desde)}` : ''}`}</div></div>
+      <span className="conf-dir">
+        {feito ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Conferido</span> : <>
+          <input className="input mini" inputMode="decimal" aria-label={`Saldo de ${inv.nome} no banco`} value={valor} onChange={(e) => setValor(e.target.value)} style={{ width: 140 }} />
+          <button className="btn peq" onClick={conferir}>Confere</button></>}
+      </span>
+    </div>
+  )
+}

@@ -59,7 +59,16 @@ export interface Investimento {
   meta?: number
   obs?: string
   saldos: { data: string; valor: number; ajuste?: number }[] // o primeiro é o saldo inicial; os outros, atualizações (valor informado e a diferença = rendimento)
+  rendimento?: Rendimento // como rende: usado para estimar o saldo bruto entre uma conferência e outra
 }
+/** Como um investimento rende. `taxa` em %: % do CDI (ex.: 100), % ao ano (pré) ou o X do IPCA + X%. */
+export type TipoRendimento = 'cdi' | 'pre' | 'ipca' | 'poupanca' | 'variavel'
+export interface Rendimento { tipo: TipoRendimento; taxa?: number }
+export const NOME_RENDIMENTO: Record<TipoRendimento, string> = { cdi: '% do CDI', pre: 'Taxa fixa ao ano (pré)', ipca: 'IPCA + taxa', poupanca: 'Poupança', variavel: 'Variável (ações, fundos, cripto)' }
+/** Taxas de referência informadas pelo usuário (% ao ano). */
+export interface Taxas { cdi?: number; ipca?: number; atualizadoEm?: string }
+/** Conferência semanal: dia da semana (0 = domingo) e a data da última feita. */
+export interface Conferencia { dia: number; ultima?: string }
 
 export interface Estado {
   versao: 2
@@ -78,6 +87,8 @@ export interface Estado {
   investimentos: Investimento[]
   planejamentos: Record<string, Planejamento>
   diaCiclo?: number // dia em que começa o ciclo financeiro (dia do salário); sem valor = dia 1
+  taxas?: Taxas
+  conferencia?: Conferencia
 }
 
 /** Uma linha de despesa já atribuída a um mês: compra à vista, parcela de cartão ou recorrente do cartão. */
