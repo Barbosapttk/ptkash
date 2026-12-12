@@ -233,13 +233,15 @@ export function mediaPorCategoria(e: Estado, mes: string) {
 export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
   const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
   const pagas = new Set(conta?.faturasPagas ?? [])
+  const anterior = somaMes(mesAtual, -1)
   let usado = 0
   for (const l of e.lancamentos) {
     if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId) continue
     const n = Math.max(1, l.parcelas ?? 1)
     for (let i = 0; i < n; i++) {
       const m = mesDaParcela(e, l, i)
-      if (m >= mesAtual && !pagas.has(m)) usado += valorParcela(l.valor, n, i)
+      // Faturas deste mês em diante e a do mês anterior se ainda não foi paga (atrasada ou vencendo)
+      if ((m >= mesAtual || m === anterior) && !pagas.has(m)) usado += valorParcela(l.valor, n, i)
     }
   }
   if (!pagas.has(mesAtual)) usado += soma(e.recorrentes.filter((r) => r.cartaoId === cartaoId && r.inicio <= mesAtual && (!r.fim || r.fim >= mesAtual)))

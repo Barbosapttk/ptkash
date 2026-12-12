@@ -7,7 +7,7 @@ import { Icone, Janela, VerFoto, toast } from './ui'
 import { lerNota } from '../ocr'
 
 // Atalhos de categoria mais usados; o resto fica no seletor.
-const ATALHOS = ['supermercado', 'comer-fora', 'academia', 'gasolina', 'mac']
+const ATALHOS = ['supermercado', 'comer-fora', 'academia', 'gasolina']
 const normalizar = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
 /** Janela "Novo gasto" (ou "Editar gasto", quando recebe o id de um lançamento). */

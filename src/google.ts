@@ -152,6 +152,15 @@ export function eventosDoEstado(e: Estado, hoje = hojeISO()): EventoPTKash[] {
     const ev1 = horario('ciclo', 'Planejar o ciclo no PTKash', proximo(e.diaCiclo), '09:00', 30, [0])
     ev.push({ ...ev1, recurrence: mensal(e.diaCiclo), colorId: '5' })
   }
+  // Conferência da semana: toda semana no dia escolhido (padrão domingo), 10h
+  {
+    const dia = e.conferencia?.dia ?? 0
+    const hojeD = new Date(hoje + 'T12:00:00')
+    hojeD.setDate(hojeD.getDate() + ((dia - hojeD.getDay() + 7) % 7))
+    const prox = iso(hojeD.getFullYear(), hojeD.getMonth() + 1, hojeD.getDate())
+    const ev1 = horario('conferencia', 'Conferência da semana no PTKash', prox, '10:00', 20, [0])
+    ev.push({ ...ev1, recurrence: [`RRULE:FREQ=WEEKLY;BYDAY=${['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'][dia]}`], colorId: '5' })
+  }
   // A fazer (só o que não foi feito)
   for (const p of e.planos) {
     if (p.feito) continue
