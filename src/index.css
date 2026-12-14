@@ -420,3 +420,8 @@ details.card > summary { cursor: pointer; }
 .cartoes-filtro .pill { display: inline-flex; align-items: center; gap: 6px; }
 .bola { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex: none; box-shadow: 0 0 0 1px rgba(255,255,255,.25); }
 .cartao-nome { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* A receber: recebimentos de cada entrada */
+.recebido-link { font-weight: 700; color: inherit; display: inline-flex; gap: 6px; align-items: center; }
+.recebimentos { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); }
+.recebimentos .linha { gap: 10px; }

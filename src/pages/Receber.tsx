@@ -1,9 +1,9 @@
-import { useState } from 'react'
-import { nomeCiclo, pagoDaPendencia, pendenciasAbertas, previsoesDoCiclo, saldoDaPendencia, useStore, type Previsao } from '../store'
+import { Fragment, useState } from 'react'
+import { nomeCiclo, pagoDaPendencia, periodoCiclo, pendenciasAbertas, previsoesDoCiclo, saldoDaPendencia, useStore, type Previsao } from '../store'
 import { TIPO_RESGATE, TIPO_TERCEIROS } from '../seed'
 import type { Estado } from '../types'
-import { fmt, parseValor, valorParaCampo } from '../util'
-import { Icone, Kpi, Topo } from '../components/ui'
+import { dataBR, fmt, parseValor, valorParaCampo } from '../util'
+import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 // Tipos que não são "previstos": dependem de uma pendência ou de um investimento
@@ -60,7 +60,7 @@ export function Receber() {
             <thead><tr><th>Entrada</th><th>Costuma cair</th><th className="direita">Previsto</th><th className="direita">Recebido</th><th className="direita">Status</th></tr></thead>
             <tbody>
               {previstas.length === 0 && <tr><td colSpan={5} className="vazio">Nenhuma entrada prevista neste ciclo. Coloque um valor em "Outras entradas", abaixo.</td></tr>}
-              {previstas.map((p) => <LinhaPrevista key={p.tipoId} p={p} onMudar={(t) => mudou(p.tipoId, t, p.previsto)} onRecebi={() => abrirModal(`recebi:${p.tipoId}`)} escolha={escolha(p.tipoId)} />)}
+              {previstas.map((p) => <LinhaPrevista key={p.tipoId} p={p} ciclo={ciclo} onMudar={(t) => mudou(p.tipoId, t, p.previsto)} onRecebi={() => abrirModal(`recebi:${p.tipoId}`)} escolha={escolha(p.tipoId)} />)}
             </tbody>
           </table>
         </div>
@@ -102,22 +102,53 @@ export function Receber() {
   )
 }
 
-function LinhaPrevista({ p, onMudar, onRecebi, escolha }: { p: Previsao; onMudar: (t: string) => void; onRecebi: () => void; escolha: React.ReactNode }) {
+/** Uma entrada prevista. Clicar no valor recebido abre os recebimentos do ciclo, com editar e apagar. */
+function LinhaPrevista({ p, ciclo, onMudar, onRecebi, escolha }: { p: Previsao; ciclo: string; onMudar: (t: string) => void; onRecebi: () => void; escolha: React.ReactNode }) {
+  const { estado, atualizar, abrirModal } = useStore()
+  const [aberto, setAberto] = useState(false)
+  const { inicio, fim } = periodoCiclo(estado, ciclo)
+  const lista = estado.rendas.filter((r) => r.tipoId === p.tipoId && r.data >= inicio && r.data <= fim).sort((a, b) => a.data.localeCompare(b.data))
+  async function apagar(id: string) {
+    const r = estado.rendas.find((x) => x.id === id)
+    if (!r || !(await confirmar(`Apagar o recebimento de ${fmt(r.valor)} em ${dataBR(r.data)}?`))) return
+    atualizar((s) => ({ ...s, rendas: s.rendas.filter((x) => x.id !== id) }))
+    toast('Recebimento apagado')
+  }
   return (
-    <tr>
-      <td><span className="forte">{p.nome}</span>
-        {p.previsto ? <div className="barra" aria-hidden="true" style={{ marginTop: 6, maxWidth: 220 }}><div className={p.completa ? '' : 'yel'} style={{ width: `${Math.min(100, (p.recebido / p.previsto) * 100)}%`, background: p.completa ? '#00a888' : undefined }} /></div> : null}</td>
-      <td className="muted">{p.dia ? `Dia ${p.dia}` : '—'}</td>
-      <td className="direita">
-        {escolha || <><label className="sr" htmlFor={`rp-${p.tipoId}`}>Valor previsto de {p.nome}</label>
-          <input id={`rp-${p.tipoId}`} key={`${p.tipoId}-${p.previsto}`} className="input mini" inputMode="decimal" defaultValue={p.previsto ? valorParaCampo(p.previsto) : ''} placeholder="0,00" onBlur={(e) => onMudar(e.target.value)} /></>}
-      </td>
-      <td className="direita forte">{fmt(p.recebido)}</td>
-      <td className="direita">
-        {p.completa ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Recebida</span>
-          : <button className="btn peq" onClick={onRecebi} aria-label={`Registrar recebimento de ${p.nome}`}><Icone n="check" s={14} w={2.6} /> Recebi</button>}
-      </td>
-    </tr>
+    <Fragment>
+      <tr>
+        <td><span className="forte">{p.nome}</span>
+          {p.previsto ? <div className="barra" aria-hidden="true" style={{ marginTop: 6, maxWidth: 220 }}><div className={p.completa ? '' : 'yel'} style={{ width: `${Math.min(100, (p.recebido / p.previsto) * 100)}%`, background: p.completa ? '#00a888' : undefined }} /></div> : null}</td>
+        <td className="muted">{p.dia ? `Dia ${p.dia}` : '—'}</td>
+        <td className="direita">
+          {escolha || <><label className="sr" htmlFor={`rp-${p.tipoId}`}>Valor previsto de {p.nome}</label>
+            <input id={`rp-${p.tipoId}`} key={`${p.tipoId}-${p.previsto}`} className="input mini" inputMode="decimal" defaultValue={p.previsto ? valorParaCampo(p.previsto) : ''} placeholder="0,00" onBlur={(e) => onMudar(e.target.value)} /></>}
+        </td>
+        <td className="direita forte">
+          {lista.length ? <button className="link recebido-link" aria-expanded={aberto} onClick={() => setAberto(!aberto)} title="Ver, editar ou apagar os recebimentos">{fmt(p.recebido)}{lista.length > 1 ? ` (${lista.length})` : ''} <Icone n={aberto ? 'x' : 'editar'} s={12} /></button> : fmt(p.recebido)}
+        </td>
+        <td className="direita">
+          {p.completa ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Recebida</span>
+            : <button className="btn peq" onClick={onRecebi} aria-label={`Registrar recebimento de ${p.nome}`}><Icone n="check" s={14} w={2.6} /> Recebi</button>}
+        </td>
+      </tr>
+      {aberto && <tr className="recebimentos-linha"><td colSpan={5}>
+        <div className="recebimentos">
+          <div className="sub">Recebimentos de {p.nome} neste ciclo{p.previsto && p.recebido > p.previsto ? ` · passou ${fmt(p.recebido - p.previsto)} do previsto: confira se algum foi registrado duas vezes` : ''}</div>
+          {lista.map((r) => (
+            <div className="linha" key={r.id}>
+              <span>{dataBR(r.data)}{r.descricao && r.descricao !== p.nome ? ` · ${r.descricao}` : ''}</span>
+              <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                <span className="forte">{fmt(r.valor)}</span>
+                <button className="icone-btn mini" aria-label={`Editar o recebimento de ${fmt(r.valor)} em ${dataBR(r.data)}`} onClick={() => abrirModal(`editar-entrada:${r.id}`)}><Icone n="editar" s={16} /></button>
+                <button className="icone-btn mini" aria-label={`Apagar o recebimento de ${fmt(r.valor)} em ${dataBR(r.data)}`} onClick={() => apagar(r.id)}><Icone n="lixo" s={16} /></button>
+              </span>
+            </div>
+          ))}
+          <button className="link" style={{ alignSelf: 'flex-start' }} onClick={onRecebi}>+ Registrar outro recebimento</button>
+        </div>
+      </td></tr>}
+    </Fragment>
   )
 }
 
