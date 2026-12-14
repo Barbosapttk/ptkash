@@ -58,7 +58,7 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
       const inicio = somaMes(aberta, -(a - 1))
       atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: dataNaFatura(inicio, cartao.diaFechamento), valor: Math.round(v * t * 100) / 100, descricao: desc.trim(), categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, parcelas: t, anterior: true }] }))
     } else {
-      if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: Netflix).'); return false }
+      if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: streaming de filmes).'); return false }
       atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: id, descricao: desc.trim(), valor: v, categoriaId: catPadrao, inicio: aberta }] }))
     }
     setValor(''); setDesc(''); setAtual(''); setTotal(''); setErro('')
@@ -87,7 +87,7 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
     mes: `Fatura de ${nomeMes(aberta)}${fechaA ? `: fecha ${fechaA}` : ''}${venceA ? ` e vence ${venceA}` : ''}. Coloque o total que já está nela hoje, tirando as parcelas e assinaturas (essas você cadastra nas outras abas, senão contam duas vezes).`,
     fechada: `Fatura de ${nomeMes(fechada)}${fechaF ? `: fechou ${fechaF}` : ''}${venceF ? ` e ${venceuF ? 'venceu' : 'vence'} ${venceF}` : ''}. Só preencha se ela ainda não foi paga${venceuF ? ' (se você já pagou, deixe em branco)' : ''}. Ela aparece em Contas a pagar.`,
     parcelas: 'Compras parceladas que ainda estão sendo pagas. O app lança as parcelas que faltam nas próximas faturas.',
-    assinaturas: 'Cobranças que vêm todo mês neste cartão (Netflix, Spotify, plano de celular…).',
+    assinaturas: 'Cobranças que vêm todo mês neste cartão (streaming, música, plano de celular…).',
   }
   const lista = aba === 'mes' ? itensMes.map((l) => ({ id: l.id, txt: 'Total da fatura atual', v: fmt(l.valor), rm: () => removerLanc(l.id) }))
     : aba === 'fechada' ? itensFechada.map((l) => ({ id: l.id, txt: `Fatura de ${nomeMes(fechada)}`, v: fmt(l.valor), rm: () => removerLanc(l.id) }))
@@ -104,7 +104,7 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
       <form className="ja-form" onSubmit={adicionar}>
         {(aba === 'parcelas' || aba === 'assinaturas') && (
           <div className="campo"><label className="label" htmlFor={`jd-${id}`}>Descrição</label>
-            <input id={`jd-${id}`} className="input" placeholder={aba === 'parcelas' ? 'Ex.: Geladeira' : 'Ex.: Netflix'} value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
+            <input id={`jd-${id}`} className="input" placeholder={aba === 'parcelas' ? 'Ex.: Geladeira' : 'Ex.: Streaming de filmes'} value={desc} onChange={(e) => setDesc(e.target.value)} /></div>
         )}
         <div className="campo"><label className="label" htmlFor={`jv-${id}`}>{aba === 'parcelas' ? 'Valor da parcela' : aba === 'assinaturas' ? 'Valor por mês' : 'Valor total'}</label>
           <input id={`jv-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>

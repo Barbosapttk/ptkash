@@ -7,7 +7,7 @@ import { Icone, Kpi, confirmar, toast } from '../components/ui'
 
 type Lado = 'devo' | 'recebo'
 const TEXTO: Record<Lado, { aba: string; pessoa: string; exemplo: string; acao: string; vazio: string; quitada: string }> = {
-  devo: { aba: 'Eu devo', pessoa: 'Para quem você deve', exemplo: 'Ex.: Banco Itaú, Lucas', acao: 'Registrar pagamento', vazio: 'Nenhuma dívida em aberto.', quitada: 'Quitadas' },
+  devo: { aba: 'Eu devo', pessoa: 'Para quem você deve', exemplo: 'Ex.: um banco, um amigo', acao: 'Registrar pagamento', vazio: 'Nenhuma dívida em aberto.', quitada: 'Quitadas' },
   recebo: { aba: 'Me devem', pessoa: 'Quem te deve', exemplo: 'Ex.: Ricardo', acao: 'Registrar recebimento', vazio: 'Ninguém te deve nada no momento.', quitada: 'Recebidas' },
 }
 

@@ -139,7 +139,7 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
   const id = orig?.id ?? 'novo'
   function salvar(e: React.FormEvent) {
     e.preventDefault()
-    if (!nome.trim()) { setErro('Dê um nome (ex.: Reserva de emergência, CDB Inter).'); return }
+    if (!nome.trim()) { setErro('Dê um nome (ex.: Reserva de emergência, CDB do banco).'); return }
     const s = parseValor(saldo)
     if (!orig && !(s >= 0)) { setErro('Digite quanto tem aplicado hoje (pode ser 0,00).'); return }
     const m = meta.trim() ? parseValor(meta) : undefined
@@ -159,7 +159,7 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
         <select id={`it-${id}`} className="input" value={tipo} onChange={(e) => setTipo(e.target.value)}>{TIPOS_INVESTIMENTO.map((t) => <option key={t}>{t}</option>)}</select></div>
       <CamposRendimento id={id} tipo={rTipo} taxa={rTaxa} onTipo={setRTipo} onTaxa={setRTaxa} />
       <div className="campo"><label className="label" htmlFor={`ii-${id}`}>Onde está (opcional)</label>
-        <input id={`ii-${id}`} className="input" placeholder="Ex.: Nubank, XP, Inter" value={instituicao} onChange={(e) => setInstituicao(e.target.value)} /></div>
+        <input id={`ii-${id}`} className="input" placeholder="Ex.: banco ou corretora" value={instituicao} onChange={(e) => setInstituicao(e.target.value)} /></div>
       {!orig && <div className="campo"><label className="label" htmlFor={`is-${id}`}>Quanto tem hoje (R$)</label>
         <input id={`is-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></div>}
       <div className="campo"><label className="label" htmlFor={`im-${id}`}>Meta (opcional)</label>

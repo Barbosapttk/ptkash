@@ -243,7 +243,7 @@ function CartoesConfig() {
           <h2>Nova cobrança recorrente</h2>
           <div className="campo"><label className="label" htmlFor="rc-c">Cartão</label>
             <select id="rc-c" className="input" value={rc.cartaoId} onChange={(e) => setRc({ ...rc, cartaoId: e.target.value })}>{estado.cartoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
-          <div className="campo"><label className="label" htmlFor="rc-d">Descrição</label><input id="rc-d" className="input" placeholder="Ex.: Netflix, Spotify" value={rc.descricao} onChange={(e) => setRc({ ...rc, descricao: e.target.value })} /></div>
+          <div className="campo"><label className="label" htmlFor="rc-d">Descrição</label><input id="rc-d" className="input" placeholder="Ex.: Streaming, plano de celular" value={rc.descricao} onChange={(e) => setRc({ ...rc, descricao: e.target.value })} /></div>
           <div className="grid2">
             <div className="campo"><label className="label" htmlFor="rc-v">Valor por mês</label><input id="rc-v" className="input" inputMode="decimal" placeholder="0,00" value={rc.valor} onChange={(e) => setRc({ ...rc, valor: e.target.value })} /></div>
             <div className="campo"><label className="label" htmlFor="rc-i">A partir de</label><input id="rc-i" className="input" type="month" value={rc.inicio} onChange={(e) => setRc({ ...rc, inicio: e.target.value || mesAtual })} /></div>
@@ -257,7 +257,7 @@ function CartoesConfig() {
         </form>
         <form className="card" onSubmit={adicionarCartao} aria-label="Novo cartão">
           <h2>Novo cartão</h2>
-          <div className="campo"><label className="label" htmlFor="ncart">Nome</label><input id="ncart" className="input" placeholder="Ex.: Cartão Nubank" value={novoCartao} onChange={(e) => setNovoCartao(e.target.value)} /></div>
+          <div className="campo"><label className="label" htmlFor="ncart">Nome</label><input id="ncart" className="input" placeholder="Ex.: Cartão principal" value={novoCartao} onChange={(e) => setNovoCartao(e.target.value)} /></div>
           <button className="btn" type="submit">Adicionar cartão</button>
         </form>
       </div>

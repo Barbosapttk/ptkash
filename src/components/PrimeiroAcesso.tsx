@@ -179,7 +179,7 @@ function PassoCartoes() {
         </div>
       ))}
       <form className="pa-add" onSubmit={adicionar}>
-        <input className="input" placeholder="Outro cartão (ex.: Nubank)" aria-label="Novo cartão" value={nome} onChange={(e) => setNome(e.target.value)} />
+        <input className="input" placeholder="Outro cartão (ex.: Cartão principal)" aria-label="Novo cartão" value={nome} onChange={(e) => setNome(e.target.value)} />
         <button className="btn" type="submit">Adicionar cartão</button>
       </form>
     </div>
@@ -286,7 +286,7 @@ function PassoInvestimentos() {
   const lista = estado.investimentos
   function gravar(): boolean {
     const v = parseValor(n.saldo)
-    if (!n.nome.trim()) { setErro('Dê um nome para o investimento (ex.: Reserva no Nubank).'); return false }
+    if (!n.nome.trim()) { setErro('Dê um nome para o investimento (ex.: Reserva no banco).'); return false }
     if (!(v >= 0)) { setErro('Digite o saldo de hoje (pode ser 0,00).'); return false }
     const rend = montarRendimento(n.rTipo, n.rTaxa)
     if (typeof rend === 'string') { setErro(rend); return false }
@@ -318,7 +318,7 @@ function PassoInvestimentos() {
         ))}
       </div>
       <form className="pa-add pa-inv" onSubmit={(e) => { e.preventDefault(); gravar() }} aria-label="Novo investimento">
-        <input className="input" placeholder="Nome (ex.: Reserva no Nubank)" aria-label="Nome do investimento" value={n.nome} onChange={(e) => setN({ ...n, nome: e.target.value })} />
+        <input className="input" placeholder="Nome (ex.: Reserva no banco)" aria-label="Nome do investimento" value={n.nome} onChange={(e) => setN({ ...n, nome: e.target.value })} />
         <select className="input" aria-label="Tipo do investimento" value={n.tipo} onChange={(e) => setN({ ...n, tipo: e.target.value })}>{TIPOS_INVESTIMENTO.map((t) => <option key={t}>{t}</option>)}</select>
         <input className="input" placeholder="Banco ou corretora" aria-label="Instituição" value={n.instituicao} onChange={(e) => setN({ ...n, instituicao: e.target.value })} />
         <input className="input" inputMode="decimal" placeholder="Saldo de hoje" aria-label="Saldo de hoje" value={n.saldo} onChange={(e) => setN({ ...n, saldo: e.target.value })} />

@@ -186,7 +186,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               )
             })}
           </div>
-          {economias.length > 0 && <p className="sub">{economias.map((c) => c.nome).join(', ')} {economias.length === 1 ? 'é economia e fica' : 'são economias e ficam'} na próxima etapa, junto dos investimentos.</p>}
+          {economias.length > 0 && <p className="sub">Contas fixas de economia (dinheiro que você guarda todo mês) ficam na próxima etapa, junto dos investimentos.</p>}
           {faturas.length > 0 && <>
             <h3 className="plan-sub">Faturas dos cartões</h3>
             <div className="plan-tabela">
@@ -240,7 +240,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
           </>}
           {estado.investimentos.length > 0 && <>
             <h3 className="plan-sub">Investimentos</h3>
-            {economias.length > 0 && <p className="nota" style={{ margin: 0 }}>{economias.map((c) => `${c.nome} (${fmt(p.contas[c.id] ?? c.valor)})`).join(', ')} {economias.length === 1 ? 'é dinheiro guardado' : 'são dinheiro guardado'}: conta só aqui, no investimento onde ele vai, e não nas contas a pagar.</p>}
+            {economias.length > 0 && <p className="nota" style={{ margin: 0 }}>Suas contas fixas de economia somam {fmt(economias.reduce((t, c) => t + (p.contas[c.id] ?? c.valor), 0))} e contam só aqui, no investimento onde o dinheiro vai.</p>}
             <div className="plan-tabela">
               {estado.investimentos.map((x) => (
                 <div className="plan-linha" key={x.id}>
