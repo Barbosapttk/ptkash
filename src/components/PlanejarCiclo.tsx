@@ -19,14 +19,31 @@ function vencimentoNoCiclo(e: Estado, ciclo: string, dia: number) {
 }
 
 /** Totais do planejamento: o que deve entrar, o que deve sair e quanto sobra. */
+/** Conta fixa de economia (categoria do grupo Economias, ex.: "Fundo de emergência"): é dinheiro guardado, não gasto.
+ *  No planejamento ela conta só uma vez, em Investimentos. */
+export function contaDeEconomia(e: Estado, c: Estado['contas'][0]) {
+  return c.tipo === 'despesa' && e.categorias.find((x) => x.id === c.categoriaId)?.grupo === 'Economias'
+}
+/** Total das contas de economia no ciclo. */
+function totalEconomia(e: Estado, p: Plano) {
+  return e.contas.filter((c) => contaDeEconomia(e, c)).reduce((s, c) => s + (p.contas[c.id] ?? c.valor), 0)
+}
+/** Quanto aplicar no investimento neste ciclo: o digitado; com um investimento só, o padrão são as contas de economia. */
+export function aplicarNoCiclo(e: Estado, p: Plano, id: string) {
+  const v = p.investimentos?.[id]
+  if (v !== undefined) return v
+  return e.investimentos.length === 1 ? totalEconomia(e, p) : 0
+}
+
 export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
   const prev = previsoesDoCiclo({ ...e, planejamentos: { ...e.planejamentos, [ciclo]: p } }, ciclo)
   const entradas = prev.reduce((s, x) => s + (x.previsto ?? x.recebido), 0)
-  const contas = e.contas.filter((c) => c.tipo === 'despesa').reduce((s, c) => s + (p.contas[c.id] ?? c.valor), 0)
+  const contas = e.contas.filter((c) => c.tipo === 'despesa' && !contaDeEconomia(e, c)).reduce((s, c) => s + (p.contas[c.id] ?? c.valor), 0)
   const faturas = e.cartoes.filter((k) => k.diaVencimento).reduce((s, k) => s + soma(faturaDoMes(e, k.id, mesDe(vencimentoNoCiclo(e, ciclo, k.diaVencimento!)))), 0)
   const devo = e.pendencias.filter((x) => x.tipo === 'devo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
   const recebo = e.pendencias.filter((x) => x.tipo === 'recebo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
-  const investir = e.investimentos.reduce((s, x) => s + (p.investimentos?.[x.id] ?? 0), 0)
+  // Contas de economia: sem investimento cadastrado, entram aqui direto; com investimento, a pessoa diz em qual vai
+  const investir = e.investimentos.length ? e.investimentos.reduce((s, x) => s + aplicarNoCiclo(e, p, x.id), 0) : totalEconomia(e, p)
   const entra = entradas + recebo
   const sai = contas + faturas + devo + investir
   const { inicio, fim } = periodoCiclo(e, ciclo)
@@ -117,7 +134,8 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
     return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0
   }
   const previsoes = previsoesDoCiclo({ ...estado, tiposEntrada: estado.tiposEntrada.map((t) => ({ ...t, fixa: true })) }, ciclo)
-  const contas = estado.contas.filter((c) => c.tipo === 'despesa').map((c) => ({ c, vence: c.diaVencimento ? vencimentoNoCiclo(estado, ciclo, c.diaVencimento) : undefined })).sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9'))
+  const economias = estado.contas.filter((c) => contaDeEconomia(estado, c))
+  const contas = estado.contas.filter((c) => c.tipo === 'despesa' && !contaDeEconomia(estado, c)).map((c) => ({ c, vence: c.diaVencimento ? vencimentoNoCiclo(estado, ciclo, c.diaVencimento) : undefined })).sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9'))
   const faturas = estado.cartoes.map((k) => {
     const vence = k.diaVencimento ? vencimentoNoCiclo(estado, ciclo, k.diaVencimento) : undefined
     return { k, vence, valor: vence ? soma(faturaDoMes(estado, k.id, mesDe(vence))) : 0 }
@@ -168,6 +186,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               )
             })}
           </div>
+          {economias.length > 0 && <p className="sub">{economias.map((c) => c.nome).join(', ')} {economias.length === 1 ? 'é economia e fica' : 'são economias e ficam'} na próxima etapa, junto dos investimentos.</p>}
           {faturas.length > 0 && <>
             <h3 className="plan-sub">Faturas dos cartões</h3>
             <div className="plan-tabela">
@@ -208,13 +227,25 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               ))}
             </div>
           </>}
+          {economias.length > 0 && estado.investimentos.length === 0 && <>
+            <h3 className="plan-sub">Economias</h3>
+            <div className="plan-tabela">
+              {economias.map((c) => (
+                <div className="plan-linha" key={c.id}>
+                  <div><div className="forte">{c.nome}</div><div className="sub">Conta fixa de economia</div></div>
+                  <input className="input" inputMode="decimal" aria-label={`Quanto guardar em ${c.nome} neste ciclo`} defaultValue={valorParaCampo(p.contas[c.id] ?? c.valor)} onBlur={(e) => definir('contas', c.id, e.target.value)} />
+                </div>
+              ))}
+            </div>
+          </>}
           {estado.investimentos.length > 0 && <>
             <h3 className="plan-sub">Investimentos</h3>
+            {economias.length > 0 && <p className="nota" style={{ margin: 0 }}>{economias.map((c) => `${c.nome} (${fmt(p.contas[c.id] ?? c.valor)})`).join(', ')} {economias.length === 1 ? 'é dinheiro guardado' : 'são dinheiro guardado'}: conta só aqui, no investimento onde ele vai, e não nas contas a pagar.</p>}
             <div className="plan-tabela">
               {estado.investimentos.map((x) => (
                 <div className="plan-linha" key={x.id}>
                   <div><div className="forte">{x.nome}</div><div className="sub">Saldo {fmt(saldoInvestimento(estado, x.id))}{x.meta ? ` · meta ${fmt(x.meta)}` : ''}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Quanto aplicar em ${x.nome} neste ciclo`} placeholder="0,00" defaultValue={p.investimentos?.[x.id] !== undefined ? valorParaCampo(p.investimentos[x.id]) : ''} onBlur={(e) => definir('investimentos', x.id, e.target.value)} />
+                  <input className="input" inputMode="decimal" aria-label={`Quanto aplicar em ${x.nome} neste ciclo`} placeholder="0,00" defaultValue={aplicarNoCiclo(estado, p, x.id) ? valorParaCampo(aplicarNoCiclo(estado, p, x.id)) : ''} onBlur={(e) => definir('investimentos', x.id, e.target.value)} />
                 </div>
               ))}
             </div>
