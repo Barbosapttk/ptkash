@@ -133,7 +133,8 @@ export function RecebiRapido({ tipoId, onFechar }: { tipoId: string; onFechar: (
       <form onSubmit={(e) => { e.preventDefault(); gravar(parseValor(valor)) }} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         {prev?.previsto
           ? <div className="sub">Previsto no ciclo {nomeCiclo(estado, ciclo)}: <strong>{fmt(prev.previsto)}</strong> · já recebido {fmt(prev.recebido)}{prev.falta > 0 ? ` · falta ${fmt(prev.falta)}` : ''}</div>
-          : null}
+          : prev?.recebido ? <div className="sub">Já recebido no ciclo {nomeCiclo(estado, ciclo)}: <strong>{fmt(prev.recebido)}</strong></div> : null}
+        {prev && prev.recebido > 0 && (prev.previsto ? prev.falta === 0 : true) && <div className="nota" style={{ margin: 0 }}>Já existe recebimento de {tipo.nome} neste ciclo. Salve só se entrou um valor a mais; se foi registrado duas vezes, apague o repetido em Lançamentos.</div>}
         <div className="campo"><label className="label" htmlFor="rr-valor">Quanto entrou (R$)</label>
           <input id="rr-valor" ref={valorRef} className="input grande" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
         <details className="mais-opcoes">

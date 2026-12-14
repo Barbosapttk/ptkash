@@ -148,7 +148,7 @@ function TiposEntrada() {
         <h2>Novo tipo de entrada</h2>
         <div className="campo"><label className="label" htmlFor="nt-nome">Nome</label><input id="nt-nome" className="input" placeholder="Ex.: Freela" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
         <button className="btn claro" type="submit">Adicionar tipo</button>
-        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Marque como <strong>fixa</strong> a entrada que cai todo mês (como o salário): ela aparece em "Entradas previstas" na Visão geral até você confirmar o recebimento.</p>
+        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Entrada com <strong>valor previsto</strong> aparece em "Entradas previstas" e em A receber, e você vai registrando o que chegar. Marque como <strong>fixa</strong> a que cai todo mês mesmo sem valor certo.</p>
       </form>
       </div>
     </div>

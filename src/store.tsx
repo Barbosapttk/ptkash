@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import type { Conta, Estado, Investimento, ItemDespesa, Lancamento } from './types'
-import { estadoBase, estadoInicial, migrar } from './seed'
+import { TIPO_RESGATE, TIPO_TERCEIROS, estadoBase, estadoInicial, migrar } from './seed'
 import { hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
@@ -296,11 +296,16 @@ export interface Previsao { tipoId: string; nome: string; dia?: number; previsto
 export function previsoesDoCiclo(e: Estado, ciclo: string): Previsao[] {
   const { inicio, fim } = periodoCiclo(e, ciclo)
   const plano = e.planejamentos[ciclo]?.entradas ?? {}
+  const recebidoDe = (id: string) => r2(e.rendas.filter((r) => r.tipoId === id && r.data >= inicio && r.data <= fim).reduce((s, r) => s + r.valor, 0))
+  // Valor esperado: o do planejamento do ciclo ou, sem ele, o valor previsto do tipo (fixo ou não)
+  const esperado = (t: Estado['tiposEntrada'][0]) => plano[t.id] ?? ((t.valorPrevisto ?? 0) > 0 ? t.valorPrevisto : undefined)
+  const especial = (id: string) => id === TIPO_TERCEIROS.id || id === TIPO_RESGATE.id
+  // Entra na lista: tem valor esperado, é fixo, ou já recebeu algo no ciclo (para o recebido sempre aparecer)
   return e.tiposEntrada
-    .filter((t) => t.fixa || (plano[t.id] ?? 0) > 0)
+    .filter((t) => !especial(t.id) && ((esperado(t) ?? 0) > 0 || (t.fixa && plano[t.id] !== 0) || recebidoDe(t.id) > 0))
     .map((t) => {
-      const previsto = plano[t.id] ?? (t.fixa ? t.valorPrevisto : undefined)
-      const recebido = r2(e.rendas.filter((r) => r.tipoId === t.id && r.data >= inicio && r.data <= fim).reduce((s, r) => s + r.valor, 0))
+      const previsto = (esperado(t) ?? 0) > 0 ? esperado(t) : undefined
+      const recebido = recebidoDe(t.id)
       const falta = previsto ? Math.max(0, r2(previsto - recebido)) : 0
       return { tipoId: t.id, nome: t.nome, dia: t.dia, previsto, recebido, falta, completa: previsto ? recebido >= previsto : recebido > 0 }
     })
