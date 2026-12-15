@@ -74,7 +74,7 @@ export interface Taxas { cdi?: number; ipca?: number; atualizadoEm?: string }
 export interface Conferencia { dia: number; ultima?: string }
 
 /** Saldo das contas (corrente, carteira digital…) informado pela pessoa numa data: é a referência do saldo atual. */
-export interface SaldoConta { data: string; valor: number; em?: string /* momento em que foi informado */ }
+export interface SaldoConta { data: string; valor: number; em?: string /* momento em que foi informado */; ja?: string[] /* o que já estava lançado (e faturas já pagas) quando o saldo foi informado */ }
 
 export interface Estado {
   versao: 2

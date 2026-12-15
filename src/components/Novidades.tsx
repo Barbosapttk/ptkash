@@ -10,6 +10,10 @@ import { Janela } from './ui'
 export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-15', data: '15/12/2026', titulo: 'Correções no Saldo atual e na virada do dia',
+    abas: [{ aba: 'Visão geral', texto: 'o Saldo atual não depende mais do relógio do computador, e o app atualiza sozinho quando o dia vira com ele aberto' }],
+  },
+  {
     id: '2026-12-14c', data: '14/12/2026', titulo: 'Contas sem valor fixo',
     abas: [{ aba: 'Contas a pagar', texto: 'conta fixa pode ser cadastrada sem valor (luz, água); o valor de cada mês você informa depois' }, { aba: 'Conferência da semana' }, { aba: 'Planejamento do ciclo' }],
   },

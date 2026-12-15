@@ -105,6 +105,18 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
     return () => { vivo = false }
   }, [aplicar, local])
 
+  // Virada do dia com o app aberto: à meia-noite (e ao voltar para a janela) a tela é redesenhada com a data nova
+  useEffect(() => {
+    let dia = hojeISO()
+    const refazer = () => { if (hojeISO() !== dia) { dia = hojeISO(); setEstado({ ...atual.current }) } }
+    let t: ReturnType<typeof setTimeout>
+    const agendar = () => { const a = new Date(), m = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1, 0, 0, 5); t = setTimeout(() => { refazer(); agendar() }, m.getTime() - a.getTime()) }
+    agendar()
+    const vis = () => { if (document.visibilityState === 'visible') refazer() }
+    document.addEventListener('visibilitychange', vis); window.addEventListener('focus', refazer)
+    return () => { clearTimeout(t); document.removeEventListener('visibilitychange', vis); window.removeEventListener('focus', refazer) }
+  }, [])
+
   // Todo gasto ou entrada novo ganha a data/hora em que foi lançado (a conferência da semana usa)
   const atualizar = useCallback((fn: (e: Estado) => Estado) => aplicar(carimbar(fn(atual.current))), [aplicar])
   const substituir = useCallback((e: Estado) => { aplicar(e); setMes(mesComDados(e)) }, [aplicar])
@@ -414,25 +426,48 @@ const diaLocal = (iso: string) => { const d = new Date(iso); return `${d.getFull
  * "Depois" = com data posterior ao dia do saldo OU lançado/pago depois do momento em que o saldo foi informado
  * (pagar uma conta no mesmo dia em que informou o saldo também desconta).
  */
+/** Quantos dias para trás o "já estava lançado" do saldo cobre (lançamento mais antigo que isso, feito depois, não mexe no saldo). */
+const JANELA_SALDO = 90
+const diasAntes = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10) }
+/**
+ * O que já está lançado no momento em que a pessoa informa o saldo (gastos fora do cartão, entradas e faturas pagas):
+ * isso já está no saldo do banco e não conta de novo. Comparar pelo que existe (e não pelo relógio) evita erro
+ * quando o relógio do computador e o do servidor não batem.
+ */
+export function jaNoSaldo(e: Estado, data: string): string[] {
+  const ini = diasAntes(data, JANELA_SALDO)
+  const ok = (d: string) => d >= ini && d <= data
+  return [
+    ...e.lancamentos.filter((l) => l.pagamento !== 'cartao' && ok(l.data)).map((l) => `l:${l.id}`),
+    ...e.rendas.filter((r) => ok(r.data)).map((r) => `r:${r.id}`),
+    ...e.contas.filter((c) => c.tipo === 'fatura').flatMap((c) => c.faturasPagas.map((m) => `f:${c.id}:${m}`)),
+  ]
+}
+/**
+ * Saldo em conta hoje = último saldo informado + o que entrou − o que saiu fora do cartão − faturas pagas, DEPOIS dele.
+ * "Depois" = com data posterior ao dia do saldo OU lançado/pago depois que o saldo foi informado (o que não estava em `ja`).
+ */
 export function saldoEmConta(e: Estado, hoje = hojeISO()) {
   const ref = [...(e.saldoConta ?? [])].filter((s) => s.data <= hoje).sort((a, b) => a.data.localeCompare(b.data) || (a.em ?? '').localeCompare(b.em ?? '')).pop()
   if (!ref) return null
-  // Saldos antigos (sem hora): vale o começo do dia
+  const ja = ref.ja ? new Set(ref.ja) : null
+  const ini = diasAntes(ref.data, JANELA_SALDO)
+  // Saldos antigos (sem a lista do que já estava lançado): compara pela hora; sem hora, o começo do dia
   const refEm = ref.em ?? new Date(`${ref.data}T00:00:00`).toISOString()
-  const depois = (data: string, criado?: string) => data <= hoje && (data > ref.data || (!!criado && criado > refEm))
+  const depois = (chave: string, data: string, criado?: string) => data <= hoje && (data > ref.data ||
+    (ja ? !ja.has(chave) && data >= ini : !!criado && criado > refEm))
   // Conta paga antes do vencimento: o dinheiro saiu no dia em que foi marcada como paga
   const dataSaida = (l: Estado['lancamentos'][0]) => (l.contaId && l.criadoEm && diaLocal(l.criadoEm) < l.data ? diaLocal(l.criadoEm) : l.data)
-  const entrou = e.rendas.filter((r) => depois(r.data, r.criadoEm)).reduce((s, r) => s + r.valor, 0)
-  const saiu = e.lancamentos.filter((l) => l.pagamento !== 'cartao' && depois(dataSaida(l), l.criadoEm)).reduce((s, l) => s + l.valor, 0)
+  const entrou = e.rendas.filter((r) => depois(`r:${r.id}`, r.data, r.criadoEm)).reduce((s, r) => s + r.valor, 0)
+  const saiu = e.lancamentos.filter((l) => l.pagamento !== 'cartao' && depois(`l:${l.id}`, dataSaida(l), l.criadoEm)).reduce((s, l) => s + l.valor, 0)
   let faturas = 0
   for (const c of e.contas) if (c.tipo === 'fatura' && c.cartaoId) {
     const k = e.cartoes.find((x) => x.id === c.cartaoId)
     for (const m of c.faturasPagas) {
-      // Momento do pagamento: o registrado ao marcar como paga (antigas só têm o dia); sem registro, o vencimento
+      // Dia do pagamento: o registrado ao marcar como paga; sem registro, o vencimento
       const pago = c.pagasEm?.[m]
-      const conta = pago && pago.length > 10 ? depois(diaLocal(pago), pago)
-        : (() => { const d = pago ?? vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento); return !!d && depois(d) })()
-      if (conta) faturas += soma(faturaDoMes(e, c.cartaoId, m))
+      const dia = pago ? (pago.length > 10 ? diaLocal(pago) : pago) : vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento)
+      if (dia && depois(`f:${c.id}:${m}`, dia, pago && pago.length > 10 ? pago : undefined)) faturas += soma(faturaDoMes(e, c.cartaoId, m))
     }
   }
   return { valor: r2(ref.valor + entrou - saiu - faturas), ref, entrou: r2(entrou), saiu: r2(saiu + faturas) }
