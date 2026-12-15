@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { cicloDaData, contasDoMes, faturaDoMes, pagarConta, soma, useStore, valorContaNoCiclo } from '../store'
+import { cicloDaData, contasDoMes, faturaDoMes, informarValorConta, pagarConta, semValorFixo, soma, useStore, valorContaNoCiclo } from '../store'
+import { usePagarConta } from '../components/PagarConta'
 import { GRUPOS, type Conta } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
@@ -14,10 +15,13 @@ export function Contas() {
     const pago = c.tipo === 'fatura' ? c.faturasPagas.includes(mes) : !!lanc
     // Valor do boleto deste ciclo (definido no planejamento) ou o valor padrão da conta
     const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : lanc?.valor ?? valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(Math.min(c.diaVencimento ?? 1, 28)).padStart(2, '0')}`))
-    return { c, lanc, pago, valor }
+    return { c, lanc, pago, valor, aInformar: !pago && semValorFixo(c) && !(valor > 0) }
   }).sort((a, b) => ((a.c.tipo === 'fatura' ? cartoes[a.c.cartaoId!]?.diaVencimento : a.c.diaVencimento) ?? 99) - ((b.c.tipo === 'fatura' ? cartoes[b.c.cartaoId!]?.diaVencimento : b.c.diaVencimento) ?? 99))
   const previsto = soma(linhas.map((x) => ({ valor: x.valor })))
   const pagoTotal = soma(linhas.filter((x) => x.pago).map((x) => ({ valor: x.valor })))
+  const aInformar = linhas.filter((x) => x.aInformar).length
+  const { pagar, janela: janelaPagar } = usePagarConta()
+  const venceNoMes = (c: Conta) => `${mes}-${String(Math.min(c.diaVencimento ?? 1, 28)).padStart(2, '0')}`
 
   async function alternar(c: Conta, pago: boolean, lancId?: string, valorMes = c.valor) {
     if (c.tipo === 'fatura') {
@@ -29,6 +33,7 @@ export function Contas() {
       atualizar((s) => ({ ...s, lancamentos: s.lancamentos.filter((l) => l.id !== lancId) }))
       return
     }
+    if (!(valorMes > 0)) { pagar({ chave: c.id, conta: c, mesRef: mes, valor: 0, pago: false, vence: venceNoMes(c), aInformar: true }); return }
     const dia = c.diaVencimento ? String(Math.min(c.diaVencimento, 28)).padStart(2, '0') : null
     const data = mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-${dia ?? '01'}`
     atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: valorMes, descricao: c.nome, categoriaId: c.categoriaId ?? estado.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
@@ -40,7 +45,16 @@ export function Contas() {
       if (texto === '') v = undefined
       else { const n = Number(texto); if (!(n >= 1 && n <= 31)) return; v = Math.floor(n) }
     } else {
-      v = parseValor(texto); if (!(v! >= 0)) return
+      const c0 = estado.contas.find((c) => c.id === id)
+      // Conta sem valor fixo: o valor digitado é o deste mês (vazio apaga)
+      if (c0 && semValorFixo(c0)) {
+        const vm = texto.trim() === '' ? undefined : parseValor(texto)
+        if (vm !== undefined && !(vm >= 0)) return
+        atualizar((s) => informarValorConta(s, id, cicloDaData(s, venceNoMes(c0)), vm || undefined))
+        return
+      }
+      // Conta fixa: apagar o valor a transforma em conta sem valor fixo
+      v = texto.trim() === '' ? 0 : parseValor(texto); if (!(v! >= 0)) return
     }
     // Valor: vale para o ciclo deste mês e vira o novo valor padrão dos próximos
     const c0 = estado.contas.find((c) => c.id === id)
@@ -64,21 +78,23 @@ export function Contas() {
   const [nErro, setNErro] = useState('')
   function nova(e: React.FormEvent) {
     e.preventDefault()
-    const v = parseValor(nValor), d = nDia === '' ? undefined : Number(nDia)
-    if (!nNome.trim() || !(v > 0)) { setNErro('Preencha o nome e um valor maior que zero.'); return }
+    const v = nValor.trim() === '' ? 0 : parseValor(nValor), d = nDia === '' ? undefined : Number(nDia)
+    if (!nNome.trim()) { setNErro('Preencha o nome da conta.'); return }
+    if (!(v >= 0)) { setNErro('Valor inválido. Deixe em branco se o valor muda todo mês.'); return }
     if (d !== undefined && !(d >= 1 && d <= 31)) { setNErro('O dia de vencimento vai de 1 a 31.'); return }
     setNErro('')
     atualizar((s) => ({ ...s, contas: [...s.contas, { id: uid(), nome: nNome.trim(), valor: v, diaVencimento: d, tipo: 'despesa', categoriaId: nCat, faturasPagas: [] }] }))
     setNNome(''); setNValor(''); setNDia('')
-    toast('Conta fixa adicionada')
+    toast(v > 0 ? 'Conta fixa adicionada' : 'Conta adicionada · o valor você informa a cada mês')
   }
 
   const fechadas = contasDoMes(estado, mes).filter((x) => x.fechadaAnterior)
   return (
     <>
       <Topo sub="Contas a pagar" />
+      {janelaPagar}
       <div className="kpis">
-        <Kpi label="Previsto no mês" valor={fmt(previsto)} nota={`${linhas.length} contas fixas`} />
+        <Kpi label="Previsto no mês" valor={fmt(previsto)} nota={aInformar ? `${linhas.length} contas · ${aInformar} com valor a informar` : `${linhas.length} contas fixas`} />
         <Kpi label="Já pago" valor={fmt(pagoTotal)} cor="var(--txt)" nota={`${linhas.filter((x) => x.pago).length} de ${linhas.length} pagas`} />
         <Kpi label="Falta pagar" valor={fmt(Math.round((previsto - pagoTotal) * 100) / 100)} cor="var(--red-txt)" nota="Contas comuns entram nas despesas ao marcar como paga" />
       </div>
@@ -122,7 +138,9 @@ export function Contas() {
                   <td className="direita">
                     {c.tipo === 'fatura' || pago ? <span className="forte">{fmt(valor)}</span> : (
                       <><label className="sr" htmlFor={`v-${c.id}`}>Valor de {c.nome}</label>
-                        <input id={`v-${c.id}`} key={`${c.id}-${valor}`} className="input mini" inputMode="decimal" defaultValue={valorParaCampo(valor)} onBlur={(e) => editar(c.id, 'valor', e.target.value)} /></>
+                        <input id={`v-${c.id}`} key={`${c.id}-${valor}`} className="input mini" inputMode="decimal" placeholder={semValorFixo(c) ? 'a informar' : '0,00'} title={semValorFixo(c) ? 'Sem valor fixo: o valor digitado vale só para este mês' : 'Valor de todo mês'}
+                          style={semValorFixo(c) && !(valor > 0) ? { borderColor: 'var(--yel)' } : undefined}
+                          defaultValue={valor > 0 ? valorParaCampo(valor) : ''} onBlur={(e) => editar(c.id, 'valor', e.target.value)} /></>
                     )}
                   </td>
                   <td className="direita">
@@ -141,13 +159,14 @@ export function Contas() {
         <h2>Nova conta fixa</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
           <div className="campo"><label className="label" htmlFor="n-nome">Nome</label><input id="n-nome" className="input" placeholder="Ex.: Telefone" value={nNome} onChange={(e) => setNNome(e.target.value)} /></div>
-          <div className="campo"><label className="label" htmlFor="n-valor">Valor (R$)</label><input id="n-valor" className="input" inputMode="decimal" placeholder="0,00" value={nValor} onChange={(e) => setNValor(e.target.value)} /></div>
+          <div className="campo"><label className="label" htmlFor="n-valor">Valor (R$)</label><input id="n-valor" className="input" inputMode="decimal" placeholder="Muda todo mês" value={nValor} onChange={(e) => setNValor(e.target.value)} /></div>
           <div className="campo"><label className="label" htmlFor="n-dia">Dia do vencimento</label><input id="n-dia" type="number" min={1} max={31} className="input" placeholder="—" value={nDia} onChange={(e) => setNDia(e.target.value)} /></div>
           <div className="campo"><label className="label" htmlFor="n-cat">Categoria</label>
             <select id="n-cat" className="input" value={nCat} onChange={(e) => setNCat(e.target.value)}>
               {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}
             </select></div>
         </div>
+        <p className="sub" style={{ margin: 0 }}>Deixe o valor em branco se ele muda todo mês (luz, água). Aí você informa o valor de cada mês aqui, na conferência da semana ou ao marcar como paga.</p>
         {nErro && <div className="erro" role="alert">{nErro}</div>}
         <button className="btn claro" type="submit" style={{ alignSelf: 'flex-start' }}>Adicionar conta</button>
       </form>

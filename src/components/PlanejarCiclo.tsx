@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cicloAtual, faturaDoMes, nomeCiclo, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, useStore } from '../store'
+import { cicloAtual, faturaDoMes, semValorFixo, nomeCiclo, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, useStore } from '../store'
 import type { Estado, Planejamento as Plano } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, parseValor, somaMes, valorParaCampo } from '../util'
 import { Icone, Janela, toast } from './ui'
@@ -48,7 +48,9 @@ export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
   const sai = contas + faturas + devo + investir
   const { inicio, fim } = periodoCiclo(e, ciclo)
   const semanas = Math.max(1, (new Date(fim + 'T12:00:00').getTime() - new Date(inicio + 'T12:00:00').getTime()) / 864e5 / 7)
-  return { entradas, recebo, contas, faturas, devo, investir, entra, sai, sobra: Math.round((entra - sai) * 100) / 100, porSemana: Math.round(((entra - sai) / semanas) * 100) / 100 }
+  // Contas sem valor fixo e sem o valor deste ciclo: ficam fora da conta até serem informadas
+  const aInformar = e.contas.filter((c) => semValorFixo(c) && !contaDeEconomia(e, c) && !(p.contas[c.id] > 0)).map((c) => c.nome)
+  return { aInformar, entradas, recebo, contas, faturas, devo, investir, entra, sai, sobra: Math.round((entra - sai) * 100) / 100, porSemana: Math.round(((entra - sai) / semanas) * 100) / 100 }
 }
 
 /** Cartão no topo do painel: chama para planejar o ciclo ou mostra a sobra prevista. */
@@ -117,7 +119,8 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
       ...s,
       planejamentos: { ...s.planejamentos, [ciclo]: novo },
       // O valor do boleto deste ciclo vira o valor padrão da conta para os próximos
-      contas: final ? s.contas.map((c) => (p.contas[c.id] !== undefined ? { ...c, valor: p.contas[c.id] } : c)) : s.contas,
+      // (conta sem valor fixo continua sem valor fixo: o valor vale só para este ciclo)
+      contas: final ? s.contas.map((c) => (p.contas[c.id] !== undefined && !semValorFixo(c) ? { ...c, valor: p.contas[c.id] } : c)) : s.contas,
     }))
   }
   const avancar = () => { salvar(false); setPasso(passo + 1) }
@@ -173,15 +176,16 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
 
       {passo === 1 && (
         <div className="plan-passo">
-          <p className="muted">Digite o valor de cada conta que chegou (luz, água…). Se ainda não chegou, deixe o valor sugerido.</p>
+          <p className="muted">Digite o valor de cada conta que já chegou. Conta sem valor fixo que ainda não chegou pode ficar em branco: ela entra na conta quando você informar o valor.</p>
           {contas.length === 0 && <p className="vazio">Nenhuma conta fixa cadastrada. Dá para adicionar em Contas a pagar.</p>}
           <div className="plan-tabela">
             {contas.map(({ c, vence }) => {
               const med = mediaConta(c.id)
               return (
                 <div className="plan-linha" key={c.id}>
-                  <div><div className="forte">{c.nome}</div><div className="sub">{vence ? `Vence ${dataBR(vence)}` : 'Sem vencimento'}{med ? ` · média paga ${fmt(med)}` : ''}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome} neste ciclo`} defaultValue={valorParaCampo(p.contas[c.id] ?? c.valor)} onBlur={(e) => definir('contas', c.id, e.target.value)} />
+                  <div><div className="forte">{c.nome}</div><div className="sub">{vence ? `Vence ${dataBR(vence)}` : 'Sem vencimento'}{semValorFixo(c) ? ' · sem valor fixo' : ''}{med ? ` · média paga ${fmt(med)}` : ''}</div></div>
+                  <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome} neste ciclo`} placeholder={semValorFixo(c) ? 'a informar' : '0,00'}
+                    defaultValue={semValorFixo(c) ? (p.contas[c.id] > 0 ? valorParaCampo(p.contas[c.id]) : '') : valorParaCampo(p.contas[c.id] ?? c.valor)} onBlur={(e) => definir('contas', c.id, e.target.value)} />
                 </div>
               )
             })}
@@ -260,6 +264,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
             <div><span className="sub">Deve sair</span><span className="forte vermelho">{fmt(r.sai)}</span><span className="sub">{fmt(r.contas)} contas · {fmt(r.faturas)} faturas{r.devo ? ` · ${fmt(r.devo)} dívidas` : ''}{r.investir ? ` · ${fmt(r.investir)} investimentos` : ''}</span></div>
             <div><span className="sub">Sobra prevista</span><span className="forte" style={{ color: r.sobra >= 0 ? 'var(--yel)' : 'var(--red-txt)' }}>{fmt(r.sobra)}</span><span className="sub">{r.sobra >= 0 ? `Cerca de ${fmt(r.porSemana)} por semana para mercado, lazer e o resto` : 'As saídas previstas passam das entradas'}</span></div>
           </div>
+          {r.aInformar.length > 0 && <p className="nota" style={{ margin: 0 }}>Ainda sem valor neste ciclo: {r.aInformar.join(', ')}. Essas contas não entram em "Deve sair" até você informar o valor.</p>}
           <p className="sub">Os gastos do dia a dia (mercado, comer fora, lazer…) saem da sobra. Dá para revisar o planejamento a qualquer momento pelo painel.</p>
         </div>
       )}

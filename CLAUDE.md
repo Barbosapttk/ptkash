@@ -67,6 +67,7 @@ App pessoal de finanças do Patrick: gastos com foto da nota, cartões de crédi
 - Dados de novembro/2026 (planilha) são para teste; dezembro/2026 é o mês de teste; uso real a partir de janeiro/2027.
 - Valores em reais, formato brasileiro (`R$ 1.234,56`), datas `dd/mm/aaaa` na tela.
 
+- **Conta fixa sem valor** (14/12/2026, decisão do Patrick: sem botão, sem média): cadastrar conta fixa sem valor = o valor muda todo mês (`semValorFixo` no `store.tsx`). Fica "valor a informar" (`ItemConta.aInformar`) e fora de todos os totais até ter o valor do mês, que vale só para aquele ciclo (`informarValorConta` grava em `planejamentos[ciclo].contas` sem marcar o planejamento como feito e sem mudar o padrão). Informar: em A pagar (campo do mês), na conferência da semana (passo Contas; contas sem valor aparecem até 30 dias antes) ou no "Paguei" (`usePagarConta` em `src/components/PagarConta.tsx` pergunta o valor). Apagar o valor de uma conta fixa em A pagar a transforma em conta sem valor. Sem previsão pela média (orçamento fica para um módulo futuro).
 - **Novidades** (`src/components/Novidades.tsx`): janela que aparece uma vez para quem já usava o app quando há uma atualização nova (memória no navegador, `localStorage` ptkash:novidades; quem acaba de criar a conta não vê). **A cada publicação no site oficial, acrescentar uma entrada no início de `NOVIDADES`** com id (data), título e o que mudou em cada aba (a de 14/12/2026 lista só as abas, por pedido do Patrick).
 
 ## Como trabalhar

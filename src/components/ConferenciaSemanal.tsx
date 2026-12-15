@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { contasDoMes, estimativaInvestimento, faturaDoMes, mesDaParcela, pagarConta, soma, useStore } from '../store'
+import { cicloDaData, contasDoMes, estimativaInvestimento, faturaDoMes, informarValorConta, mesDaParcela, semValorFixo, soma, useStore, type ItemConta } from '../store'
+import { usePagarConta } from './PagarConta'
 import type { Estado } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, valorParaCampo, vencimentoDaFatura } from '../util'
 import { Icone, Janela, toast } from './ui'
@@ -61,11 +62,21 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
   // Abrir outro formulário fecha a conferência; o cartão no painel continua lá para retomar
   const lancar = (m: string) => { onFechar(); abrirModal(m) }
 
-  // 3. Contas vencidas ou que vencem nos próximos 7 dias
+  // 3. Contas vencidas ou que vencem nos próximos 7 dias; as sem valor fixo aparecem até 30 dias antes, para informar o valor do boleto
   const limite = somaDias(hoje, 7)
+  const limiteSemValor = somaDias(hoje, 30)
   const contas = [mesDe(hoje), somaMes(mesDe(hoje), 1)].flatMap((m) => contasDoMes(estado, m))
-    .filter((x) => !x.pago && x.vence && x.vence <= limite && x.valor > 0)
+    .filter((x) => !x.pago && x.vence && (semValorFixo(x.conta) ? x.vence <= limiteSemValor : x.vence <= limite && x.valor > 0))
     .filter((x, i, a) => a.findIndex((y) => y.chave === x.chave && y.mesRef === x.mesRef) === i)
+
+  const { pagar, janela: janelaPagar } = usePagarConta()
+  // Conta sem valor fixo: o valor do boleto vale só para este mês
+  function informar(x: ItemConta, texto: string) {
+    const v = texto.trim() === '' ? undefined : parseValor(texto)
+    if (v !== undefined && !(v > 0)) return
+    if (v === undefined && !(x.valor > 0)) return
+    atualizar((s) => informarValorConta(s, x.conta.id, cicloDaData(s, x.vence ?? `${x.mesRef}-01`), v))
+  }
 
   function concluir() {
     atualizar((s) => ({ ...s, conferencia: { dia, ultima: hoje } }))
@@ -75,6 +86,7 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
 
   return (
     <Janela titulo="Conferência da semana" onFechar={onFechar} largura={760}>
+      {janelaPagar}
       <ol className="pa-passos plan-passos" aria-label="Etapas">
         {PASSOS.map((t, i) => <li key={t} className={i === passo ? 'on' : i < passo ? 'ok' : ''} aria-current={i === passo ? 'step' : undefined}><span>{i + 1}</span>{t}</li>)}
       </ol>
@@ -119,14 +131,18 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
 
       {passo === 2 && (
         <div className="plan-passo">
-          <p className="muted">Contas atrasadas ou que vencem até {dataBR(limite)}.</p>
+          <p className="muted">Contas atrasadas ou que vencem até {dataBR(limite)}. Nas contas sem valor fixo, digite o valor quando o boleto chegar.</p>
           {contas.length === 0 && <p className="vazio">Nada vencendo nos próximos 7 dias. Tudo em dia.</p>}
           <div className="plan-tabela">
             {contas.map((x) => (
               <div className="plan-linha conf-linha" key={`${x.chave}-${x.mesRef}`}>
                 <div><div className="forte">{x.conta.nome}</div><div className={`sub${x.vence! < hoje ? ' amarelo' : ''}`}>{x.vence! < hoje ? 'Venceu' : 'Vence'} {dataBR(x.vence!)}</div></div>
-                <span className="conf-dir"><span className="forte">{fmt(x.valor)}</span>
-                  <button className="btn peq" onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
+                <span className="conf-dir">
+                  {semValorFixo(x.conta)
+                    ? <input className="input mini" inputMode="decimal" placeholder="a informar" aria-label={`Valor de ${x.conta.nome} em ${nomeMes(x.mesRef)}`} key={`${x.chave}-${x.mesRef}-${x.valor}`}
+                        defaultValue={x.valor > 0 ? valorParaCampo(x.valor) : ''} onBlur={(e) => informar(x, e.target.value)} />
+                    : <span className="forte">{fmt(x.valor)}</span>}
+                  <button className="btn peq" onClick={() => pagar(x)}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
               </div>
             ))}
           </div>

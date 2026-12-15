@@ -1,9 +1,10 @@
 import { CartaoConferencia } from '../components/ConferenciaSemanal'
 import { useMemo } from 'react'
-import { contasDoMes, nomeCiclo, pagarConta, previsoesDoCiclo, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore, situacaoCartao } from '../store'
+import { contasDoMes, nomeCiclo, previsoesDoCiclo, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore, situacaoCartao } from '../store'
+import { usePagarConta } from '../components/PagarConta'
 import { GRUPOS, type Grupo } from '../types'
 import { fmt, nomeMes, somaMes } from '../util'
-import { Icone, Topo, toast } from '../components/ui'
+import { Icone, Topo } from '../components/ui'
 import { Avisos } from '../components/Avisos'
 import { Planejamento } from '../components/PlanejarCiclo'
 import { BarrasMensais, COR_GRUPO, COR_RENDA, Rosca, type PontoMes } from '../components/graficos'
@@ -19,7 +20,7 @@ function Variacao({ atual, media }: { atual: number; media?: number }) {
 }
 
 export function Inicio() {
-  const { estado, mes, irPara, abrirModal, atualizar } = useStore()
+  const { estado, mes, irPara, abrirModal } = useStore()
   const itens = useMemo(() => itensDoMes(estado, mes), [estado, mes])
   const rendas = rendasDoMes(estado, mes)
   const renda = soma(rendas)
@@ -61,12 +62,14 @@ export function Inicio() {
     mes: m, rotulo: `${ABREV[Number(m.slice(5)) - 1]}/${m.slice(2, 4)}`, renda: soma(rendasDoMes(estado, m)), despesa: soma(itensDoMes(estado, m)),
   }))
 
-  const contas = contasDoMes(estado, mes).filter((x) => !x.pago && x.valor > 0)
+  const contas = contasDoMes(estado, mes).filter((x) => !x.pago && (x.valor > 0 || x.aInformar))
+  const { pagar, janela: janelaPagar } = usePagarConta()
   // Faturas abertas dos cartões hoje (as compras ainda estão entrando)
   const abertaCartoes = Math.round(estado.cartoes.reduce((t, k) => { const a = situacaoCartao(estado, k.id).aberta; return contas.some((x) => x.conta.cartaoId === k.id && x.mesRef === a.mesRef) ? t : t + a.valor }, 0) * 100) / 100
 
   return (
     <>
+      {janelaPagar}
       <Topo sub="Visão geral do mês">
         <div className="acoes-pagina" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
           <button className="btn" onClick={() => abrirModal('entrada')}><Icone n="entrada" s={18} /> Nova entrada</button>
@@ -124,8 +127,8 @@ export function Inicio() {
           {contas.slice(0, 6).map((x) => (
             <div className="linha conta-linha" key={x.chave}>
               <div><div className="forte">{x.fechadaAnterior ? `${x.conta.nome} (${nomeMes(x.mesRef).split(' ')[0].toLowerCase()})` : x.conta.nome}</div><div className="sub amarelo">{x.fechadaAnterior ? 'Fatura fechada, ainda não paga' : x.vence ? `Vence dia ${Number(x.vence.slice(8))}` : 'Vencimento a definir'}</div></div>
-              <span className="conta-dir"><span className="forte">{fmt(x.valor)}</span>
-                <button className="btn peq" title={x.conta.tipo === 'fatura' ? 'Marcar a fatura como paga' : 'Marcar como paga e lançar o gasto'} onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
+              <span className="conta-dir">{x.aInformar ? <span className="sub amarelo">valor a informar</span> : <span className="forte">{fmt(x.valor)}</span>}
+                <button className="btn peq" title={x.conta.tipo === 'fatura' ? 'Marcar a fatura como paga' : 'Marcar como paga e lançar o gasto'} onClick={() => pagar(x)}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
             </div>
           ))}
           {contas.length > 6 && <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => irPara('contas')}>+ {contas.length - 6} contas</button>}

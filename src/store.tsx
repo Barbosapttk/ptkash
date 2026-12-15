@@ -341,7 +341,17 @@ export const valorContaNoCiclo = (e: Estado, contaId: string, ciclo: string) =>
 export const mesAnterior = (m: string) => somaMes(m, -1)
 
 // ---------- Contas a pagar do mês (painel e avisos) ----------
-export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean }
+/** `aInformar`: conta fixa sem valor fixo cujo valor deste mês ainda não foi informado (fica fora dos totais). */
+export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean; aInformar?: boolean }
+/** Conta fixa cadastrada sem valor = o valor muda todo mês e é informado mês a mês. */
+export const semValorFixo = (c: Conta) => c.tipo === 'despesa' && !(c.valor > 0)
+/** Grava o valor de uma conta só para um ciclo (não muda o valor padrão nem marca o planejamento como feito). Vazio = apaga. */
+export function informarValorConta(s: Estado, contaId: string, ciclo: string, v: number | undefined): Estado {
+  const p = s.planejamentos[ciclo] ?? { entradas: {}, contas: {}, pendencias: {}, investimentos: {} }
+  const contas = { ...p.contas }
+  if (v === undefined) delete contas[contaId]; else contas[contaId] = v
+  return { ...s, planejamentos: { ...s.planejamentos, [ciclo]: { ...p, contas } } }
+}
 const diaMes = (mes: string, dia: number) => {
   const ult = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()
   return `${mes}-${String(Math.min(dia, ult)).padStart(2, '0')}`
@@ -356,7 +366,7 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
     if (c.tipo === 'despesa') {
       const lanc = e.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes)
       const valor = lanc?.valor ?? valorContaNoCiclo(e, c.id, cicloDaData(e, vence ?? `${mes}-01`))
-      lista.push({ chave: c.id, conta: c, mesRef: mes, valor, pago: !!lanc, vence, lancId: lanc?.id })
+      lista.push({ chave: c.id, conta: c, mesRef: mes, valor, pago: !!lanc, vence, lancId: lanc?.id, aInformar: !lanc && semValorFixo(c) && !(valor > 0) })
     } else if (c.cartaoId) {
       lista.push({ chave: c.id, conta: c, mesRef: mes, valor: soma(faturaDoMes(e, c.cartaoId, mes)), pago: c.faturasPagas.includes(mes), vence })
       const ant = somaMes(mes, -1)

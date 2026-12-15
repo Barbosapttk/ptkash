@@ -204,7 +204,7 @@ function PassoContas() {
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, contas: s.contas.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
   function adicionar(e: React.FormEvent) {
     e.preventDefault()
-    const v = parseValor(n.valor), d = diaOuVazio(n.dia)
+    const v = n.valor.trim() === '' ? 0 : parseValor(n.valor), d = diaOuVazio(n.dia)
     if (!n.nome.trim() || !(v >= 0) || d === null) return
     atualizar((s) => ({ ...s, contas: [...s.contas, { id: uid(), nome: n.nome.trim(), valor: v, diaVencimento: d, tipo: 'despesa', categoriaId: n.categoriaId, faturasPagas: [] }] }))
     setN({ ...n, nome: '', valor: '', dia: '' })
@@ -212,7 +212,7 @@ function PassoContas() {
   return (
     <div className="pa-texto">
       <h2>Contas fixas do mês</h2>
-      <p className="muted">São as contas que chegam todo mês. Quando você marcar uma como paga, ela vira um gasto do mês. As faturas dos cartões entram sozinhas, não precisa cadastrar.</p>
+      <p className="muted">São as contas que chegam todo mês. Quando você marcar uma como paga, ela vira um gasto do mês. Se o valor muda todo mês (luz, água), deixe o valor em branco: você informa o valor de cada mês depois. As faturas dos cartões entram sozinhas, não precisa cadastrar.</p>
       <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{SUG_CONTAS.filter((x) => !contas.some((c) => c.nome === x)).map((x) => <button type="button" key={x} className="pill" onClick={() => setN({ ...n, nome: x })}>+ {x}</button>)}</div>
       <div className="pa-tabela">
         {contas.length === 0 && <p className="vazio">Nenhuma conta fixa ainda. Use as sugestões ou o formulário abaixo.</p>}
@@ -220,7 +220,7 @@ function PassoContas() {
         {contas.map((c) => (
           <div className="pa-linha c4" key={c.id}>
             <span className="forte">{c.nome}</span>
-            <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome}`} defaultValue={valorParaCampo(c.valor)} onBlur={(e) => { const v = parseValor(e.target.value); if (v >= 0) editar(c.id, 'valor', v) }} />
+            <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome}`} placeholder="Muda todo mês" defaultValue={c.valor > 0 ? valorParaCampo(c.valor) : ''} onBlur={(e) => { const v = e.target.value.trim() === '' ? 0 : parseValor(e.target.value); if (v >= 0) editar(c.id, 'valor', v) }} />
             <input className="input" type="number" min={1} max={31} placeholder="—" aria-label={`Vencimento de ${c.nome}`} defaultValue={c.diaVencimento ?? ''} onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(c.id, 'diaVencimento', d) }} />
             <button className="icone-btn mini" aria-label={`Remover ${c.nome}`} onClick={() => atualizar((s) => ({ ...s, contas: s.contas.filter((x) => x.id !== c.id) }))}><Icone n="lixo" s={16} /></button>
           </div>
@@ -228,7 +228,7 @@ function PassoContas() {
       </div>
       <form className="pa-add pa-add4" onSubmit={adicionar} aria-label="Nova conta fixa">
         <input className="input" placeholder="Outra conta (ex.: Telefone)" aria-label="Nome da conta" value={n.nome} onChange={(e) => setN({ ...n, nome: e.target.value })} />
-        <input className="input" inputMode="decimal" placeholder="Valor" aria-label="Valor da conta" value={n.valor} onChange={(e) => setN({ ...n, valor: e.target.value })} />
+        <input className="input" inputMode="decimal" placeholder="Valor (opcional)" aria-label="Valor da conta (em branco se muda todo mês)" value={n.valor} onChange={(e) => setN({ ...n, valor: e.target.value })} />
         <input className="input" type="number" min={1} max={31} placeholder="Dia" aria-label="Dia de vencimento" value={n.dia} onChange={(e) => setN({ ...n, dia: e.target.value })} />
         <SeletorCategoria id="pc-cat" value={n.categoriaId} onChange={(v) => setN({ ...n, categoriaId: v })} />
         <button className="btn" type="submit">Adicionar</button>
