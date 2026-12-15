@@ -40,7 +40,7 @@ function ConferirSaldo({ onFechar }: { onFechar: () => void }) {
     e.preventDefault()
     if (!valor.trim() || Number.isNaN(v)) { setErro('Digite o saldo de hoje.'); return }
     const hoje = hojeISO()
-    atualizar((x) => ({ ...x, saldoConta: [...(x.saldoConta ?? []).filter((y) => y.data !== hoje), { data: hoje, valor: v }] }))
+    atualizar((x) => ({ ...x, saldoConta: [...(x.saldoConta ?? []).filter((y) => y.data !== hoje), { data: hoje, valor: v, em: new Date().toISOString() }] }))
     toast(dif && Math.abs(dif) >= 0.01 ? `Saldo atualizado · diferença de ${fmt(Math.abs(dif))}` : 'Saldo conferido')
     onFechar()
   }

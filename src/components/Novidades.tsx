@@ -10,6 +10,10 @@ import { Janela } from './ui'
 export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-14b', data: '14/12/2026', titulo: 'Correção no Saldo atual',
+    abas: [{ aba: 'Visão geral', texto: 'o Saldo atual agora desconta na hora o que você paga, mesmo no dia em que informou o saldo' }],
+  },
+  {
     id: '2026-12-14', data: '14/12/2026', titulo: 'Melhorias em várias partes do app',
     abas: [{ aba: 'Visão geral' }, { aba: 'Cartões' }, { aba: 'A receber' }, { aba: 'Planejamento do ciclo' }, { aba: 'Resumo do ano' }],
   },

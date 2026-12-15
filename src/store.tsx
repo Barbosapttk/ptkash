@@ -370,7 +370,7 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
 /** Marca uma conta como paga: conta fixa vira um gasto do mês; fatura só fica marcada (as compras já contam). */
 export function pagarConta(s: Estado, item: ItemConta): Estado {
   const c = item.conta
-  if (c.tipo === 'fatura') return { ...s, contas: s.contas.map((x) => (x.id === c.id ? { ...x, faturasPagas: [...x.faturasPagas, item.mesRef], pagasEm: { ...(x.pagasEm ?? {}), [item.mesRef]: hojeISO() } } : x)) }
+  if (c.tipo === 'fatura') return { ...s, contas: s.contas.map((x) => (x.id === c.id ? { ...x, faturasPagas: [...x.faturasPagas, item.mesRef], pagasEm: { ...(x.pagasEm ?? {}), [item.mesRef]: new Date().toISOString() } } : x)) }
   const hoje = hojeISO()
   const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
   return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
@@ -397,24 +397,32 @@ export function faturaDoCartao(e: Estado, cartaoId: string, mesRef: string, hoje
   return { mesRef, valor: soma(faturaDoMes(e, cartaoId, mesRef)), fecha: k?.diaFechamento ? fecha : undefined, vence, paga, situacao }
 }
 
+/** Dia local (AAAA-MM-DD) de um momento ISO. */
+const diaLocal = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 /**
- * Saldo atual em conta: o último saldo informado (até hoje) + entradas − saídas que não foram no cartão
- * (Pix, débito, dinheiro, contas pagas, aportes, pagamento de dívidas) − faturas pagas depois dele (até hoje).
- * Compra no cartão não mexe no saldo: o dinheiro sai quando a fatura é paga. Sem saldo informado: null.
+ * Saldo em conta hoje = último saldo informado + o que entrou − o que saiu fora do cartão − faturas pagas, DEPOIS dele.
+ * "Depois" = com data posterior ao dia do saldo OU lançado/pago depois do momento em que o saldo foi informado
+ * (pagar uma conta no mesmo dia em que informou o saldo também desconta).
  */
 export function saldoEmConta(e: Estado, hoje = hojeISO()) {
-  const ref = [...(e.saldoConta ?? [])].filter((s) => s.data <= hoje).sort((a, b) => a.data.localeCompare(b.data)).pop()
+  const ref = [...(e.saldoConta ?? [])].filter((s) => s.data <= hoje).sort((a, b) => a.data.localeCompare(b.data) || (a.em ?? '').localeCompare(b.em ?? '')).pop()
   if (!ref) return null
-  const depois = (d: string) => d > ref.data && d <= hoje
-  const entrou = e.rendas.filter((r) => depois(r.data)).reduce((s, r) => s + r.valor, 0)
-  const saiu = e.lancamentos.filter((l) => l.pagamento !== 'cartao' && depois(l.data)).reduce((s, l) => s + l.valor, 0)
+  // Saldos antigos (sem hora): vale o começo do dia
+  const refEm = ref.em ?? new Date(`${ref.data}T00:00:00`).toISOString()
+  const depois = (data: string, criado?: string) => data <= hoje && (data > ref.data || (!!criado && criado > refEm))
+  // Conta paga antes do vencimento: o dinheiro saiu no dia em que foi marcada como paga
+  const dataSaida = (l: Estado['lancamentos'][0]) => (l.contaId && l.criadoEm && diaLocal(l.criadoEm) < l.data ? diaLocal(l.criadoEm) : l.data)
+  const entrou = e.rendas.filter((r) => depois(r.data, r.criadoEm)).reduce((s, r) => s + r.valor, 0)
+  const saiu = e.lancamentos.filter((l) => l.pagamento !== 'cartao' && depois(dataSaida(l), l.criadoEm)).reduce((s, l) => s + l.valor, 0)
   let faturas = 0
   for (const c of e.contas) if (c.tipo === 'fatura' && c.cartaoId) {
     const k = e.cartoes.find((x) => x.id === c.cartaoId)
     for (const m of c.faturasPagas) {
-      // Dia do pagamento: o registrado ao marcar como paga; nas antigas, o vencimento
-      const pagoEm = c.pagasEm?.[m] ?? vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento)
-      if (pagoEm && depois(pagoEm)) faturas += soma(faturaDoMes(e, c.cartaoId, m))
+      // Momento do pagamento: o registrado ao marcar como paga (antigas só têm o dia); sem registro, o vencimento
+      const pago = c.pagasEm?.[m]
+      const conta = pago && pago.length > 10 ? depois(diaLocal(pago), pago)
+        : (() => { const d = pago ?? vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento); return !!d && depois(d) })()
+      if (conta) faturas += soma(faturaDoMes(e, c.cartaoId, m))
     }
   }
   return { valor: r2(ref.valor + entrou - saiu - faturas), ref, entrou: r2(entrou), saiu: r2(saiu + faturas) }

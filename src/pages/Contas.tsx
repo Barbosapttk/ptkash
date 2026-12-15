@@ -21,7 +21,7 @@ export function Contas() {
 
   async function alternar(c: Conta, pago: boolean, lancId?: string, valorMes = c.valor) {
     if (c.tipo === 'fatura') {
-      atualizar((s) => ({ ...s, contas: s.contas.map((x) => x.id === c.id ? { ...x, faturasPagas: pago ? x.faturasPagas.filter((m) => m !== mes) : [...x.faturasPagas, mes], pagasEm: pago ? Object.fromEntries(Object.entries(x.pagasEm ?? {}).filter(([m]) => m !== mes)) : { ...(x.pagasEm ?? {}), [mes]: hojeISO() } } : x) }))
+      atualizar((s) => ({ ...s, contas: s.contas.map((x) => x.id === c.id ? { ...x, faturasPagas: pago ? x.faturasPagas.filter((m) => m !== mes) : [...x.faturasPagas, mes], pagasEm: pago ? Object.fromEntries(Object.entries(x.pagasEm ?? {}).filter(([m]) => m !== mes)) : { ...(x.pagasEm ?? {}), [mes]: new Date().toISOString() } } : x) }))
       return
     }
     if (pago) {
