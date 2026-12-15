@@ -1,4 +1,3 @@
-import { useNovaTarefa } from '../components/Tarefas'
 import { useMemo, useState } from 'react'
 import { itensDoMes, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, NOME_PAGAMENTO, type Lancamento } from '../types'
@@ -9,7 +8,6 @@ const normal = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLower
 
 export function Lancamentos() {
   const { estado, mes, atualizar, apagarFoto, abrirModal, irPara, setRascunho } = useStore()
-  const novaTarefa = useNovaTarefa()
   const [grupo, setGrupo] = useState('')
   const [busca, setBusca] = useState('')
   const [foto, setFoto] = useState<string | null>(null)
@@ -126,7 +124,6 @@ export function Lancamentos() {
                         <td className="direita acoes">
                           {x.lancamentoId ? <>
                             {l && !l.contaId && !l.anterior && <button className="icone-btn mini" aria-label={`Lançar de novo ${x.descricao}`} title="Lançar de novo (com a data de hoje)" onClick={() => repetir(l)}><Icone n="repetir" s={16} /></button>}
-                            <button className="icone-btn mini" aria-label={`Criar lembrete sobre ${x.descricao}`} title="Criar lembrete (reembolso, troca, garantia)" onClick={() => novaTarefa({ origem: { tipo: 'lancamento', id: x.lancamentoId! }, sugestoes: [`Pedir reembolso: ${x.descricao}`, `Trocar: ${x.descricao}`, `Conferir garantia: ${x.descricao}`] })}><Icone n="bell" s={16} /></button>
                             <button className="icone-btn mini" aria-label={`Editar ${x.descricao}`} onClick={() => editar('gasto', x.lancamentoId!)}><Icone n="editar" s={16} /></button>
                             <button className="icone-btn mini" aria-label={`Apagar ${x.descricao}`} onClick={() => apagarCompra(x.lancamentoId!)}><Icone n="lixo" s={16} /></button>
                           </> : <button className="icone-btn mini" aria-label={`Editar recorrente ${x.descricao} em Ajustes`} onClick={() => irPara('ajustes')}><Icone n="editar" s={16} /></button>}

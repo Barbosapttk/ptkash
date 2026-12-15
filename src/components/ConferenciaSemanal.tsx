@@ -1,13 +1,11 @@
 import { useState } from 'react'
-import { contasDoMes, estimativaInvestimento, faturaDoMes, mesDaParcela, porMesMeta, resumoMeta, soma, useStore } from '../store'
+import { contasDoMes, estimativaInvestimento, faturaDoMes, mesDaParcela, pagarConta, soma, useStore } from '../store'
 import type { Estado } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, valorParaCampo, vencimentoDaFatura } from '../util'
 import { Icone, Janela, toast } from './ui'
-import { HabitoItem, TarefaItem, limiteTarefa } from './Tarefas'
-import { usePagarConta } from './PagarConta'
 
 const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado']
-const PASSOS = ['Lançamentos', 'Cartões', 'Contas', 'Investimentos', 'Rotina e metas']
+const PASSOS = ['Lançamentos', 'Cartões', 'Contas', 'Investimentos']
 /** Data local (AAAA-MM-DD) de um carimbo de data/hora. */
 const diaLocal = (ts: string) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 const somaDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
@@ -47,7 +45,6 @@ export function CartaoConferencia() {
 /** Passo a passo da conferência semanal. */
 export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
   const { estado, atualizar, abrirModal } = useStore()
-  const { pagar, janela } = usePagarConta()
   const [passo, setPasso] = useState(0)
   const [dia, setDia] = useState(estado.conferencia?.dia ?? 0)
   const hoje = hojeISO()
@@ -70,13 +67,6 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
     .filter((x) => !x.pago && x.vence && x.vence <= limite && x.valor > 0)
     .filter((x, i, a) => a.findIndex((y) => y.chave === x.chave && y.mesRef === x.mesRef) === i)
 
-  // 5. Rotina e metas
-  const pendentes = estado.planos.filter((p) => !p.feito && !p.habito && !(p.pausadoAte && p.pausadoAte >= hoje))
-    .filter((p) => { const l = limiteTarefa(p); return !!l && l <= limite }).sort((a, b) => (limiteTarefa(a) ?? '').localeCompare(limiteTarefa(b) ?? ''))
-  const habitos = estado.planos.filter((p) => !!p.habito && !p.feito)
-  const feitas = estado.planos.filter((p) => p.feito && !!p.feitoEm && p.feitoEm > desde).length
-  const metas = estado.desejos.filter((d) => !d.comprado).map((d) => ({ d, r: resumoMeta(estado, d), pm: porMesMeta(estado, d) }))
-
   function concluir() {
     atualizar((s) => ({ ...s, conferencia: { dia, ultima: hoje } }))
     toast(`Conferência feita. A próxima é ${DIAS[dia] === 'sábado' || DIAS[dia] === 'domingo' ? 'no' : 'na'} ${DIAS[dia]}`)
@@ -85,7 +75,6 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
 
   return (
     <Janela titulo="Conferência da semana" onFechar={onFechar} largura={760}>
-      {janela}
       <ol className="pa-passos plan-passos" aria-label="Etapas">
         {PASSOS.map((t, i) => <li key={t} className={i === passo ? 'on' : i < passo ? 'ok' : ''} aria-current={i === passo ? 'step' : undefined}><span>{i + 1}</span>{t}</li>)}
       </ol>
@@ -137,7 +126,7 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
               <div className="plan-linha conf-linha" key={`${x.chave}-${x.mesRef}`}>
                 <div><div className="forte">{x.conta.nome}</div><div className={`sub${x.vence! < hoje ? ' amarelo' : ''}`}>{x.vence! < hoje ? 'Venceu' : 'Vence'} {dataBR(x.vence!)}</div></div>
                 <span className="conf-dir"><span className="forte">{fmt(x.valor)}</span>
-                  <button className="btn peq" onClick={() => pagar(x)}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
+                  <button className="btn peq" onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
               </div>
             ))}
           </div>
@@ -150,24 +139,6 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
           {!estado.taxas?.cdi && estado.investimentos.some((i) => i.rendimento && ['cdi', 'poupanca'].includes(i.rendimento.tipo)) && <p className="nota" style={{ margin: 0 }}>Informe o CDI em Investimentos → Taxas de referência para o app estimar o rendimento.</p>}
           {estado.investimentos.length === 0 && <p className="vazio">Nenhum investimento cadastrado.</p>}
           <div className="plan-tabela">{estado.investimentos.map((i) => <ConferirInvestimento key={i.id} id={i.id} />)}</div>
-        </div>
-      )}
-
-      {passo === 4 && (
-        <div className="plan-passo">
-          <p className="muted">{feitas > 0 ? `${feitas} ${feitas === 1 ? 'tarefa feita' : 'tarefas feitas'} desde a última conferência. ` : ''}Veja o que ficou para trás e o que vem nos próximos 7 dias: marque, adie ou pause.</p>
-          {pendentes.length === 0 && habitos.length === 0 && <p className="vazio">Nada atrasado nem para os próximos 7 dias.</p>}
-          {pendentes.length > 0 && <div className="lista">{pendentes.map((p) => <TarefaItem key={p.id} p={p} />)}</div>}
-          {habitos.length > 0 && <><div className="sub-titulo">Hábitos desta semana</div>{habitos.map((p) => <HabitoItem key={p.id} p={p} />)}</>}
-          {metas.length > 0 && <>
-            <div className="sub-titulo">Metas</div>
-            <div className="plan-tabela">{metas.map(({ d, r, pm }) => (
-              <div className="plan-linha" key={d.id}>
-                <div className="plan-nome"><div className="forte">{d.nome}</div><div className="sub">{r.texto}{pm ? ` · guardar ${fmt(pm)}/mês` : ''}</div></div>
-                <div className="barra" style={{ flex: 1, minWidth: 80 }}><div className={r.estourou ? 'red' : 'yel'} style={{ width: `${r.pct}%` }} /></div>
-              </div>
-            ))}</div>
-          </>}
           <div className="campo" style={{ maxWidth: 280 }}>
             <label className="label" htmlFor="conf-dia">Fazer a conferência toda</label>
             <select id="conf-dia" className="input" value={dia} onChange={(e) => setDia(Number(e.target.value))}>{DIAS.map((d, i) => <option key={d} value={i}>{d}</option>)}</select>
@@ -177,7 +148,7 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
 
       <div className="pa-rodape plan-rodape">
         {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button> : <span />}
-        {passo < PASSOS.length - 1 ? <button className="btn red" onClick={() => setPasso(passo + 1)}>Continuar</button> : <button className="btn red" onClick={concluir}>Concluir conferência</button>}
+        {passo < 3 ? <button className="btn red" onClick={() => setPasso(passo + 1)}>Continuar</button> : <button className="btn red" onClick={concluir}>Concluir conferência</button>}
       </div>
     </Janela>
   )

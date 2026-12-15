@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { Conta, Desejo, Estado, Investimento, ItemDespesa, Lancamento, Plano, Repeticao } from './types'
+import type { Conta, Estado, Investimento, ItemDespesa, Lancamento } from './types'
 import { TIPO_RESGATE, TIPO_TERCEIROS, estadoBase, estadoInicial, migrar } from './seed'
-import { fmt, hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
+import { hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
 
@@ -10,7 +10,7 @@ import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } 
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
 export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'receber' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
-export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string; investimentoId?: string; desejoId?: string; planoId?: string; tarefa?: Partial<Plano> & { sugestoes?: string[] } }
+export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string; investimentoId?: string; desejoId?: string }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
 
@@ -229,24 +229,11 @@ export function mediaPorCategoria(e: Estado, mes: string) {
   return { media, meses }
 }
 
-/**
- * Primeiro dia de uso do app (o lançamento ou entrada criado mais cedo). Contas, faturas e entradas
- * que venceram antes disso são de antes do PTKash: não aparecem como atrasadas nem ocupam o limite.
- */
-export function inicioUso(e: Estado) {
-  let m = ''
-  for (const x of [...e.lancamentos, ...e.rendas]) if (x.criadoEm && (!m || x.criadoEm < m)) m = x.criadoEm
-  return m.slice(0, 10)
-}
-
 /** Quanto do limite do cartão está comprometido: faturas a partir do mês atual que não foram pagas. */
 export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
   const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
   const pagas = new Set(conta?.faturasPagas ?? [])
   const anterior = somaMes(mesAtual, -1)
-  const k = e.cartoes.find((x) => x.id === cartaoId), ini = inicioUso(e)
-  // Fatura que venceu antes de começar a usar o app já foi paga lá fora
-  const antiga = (m: string) => { const v = vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento); return !!ini && !!v && v < ini }
   let usado = 0
   for (const l of e.lancamentos) {
     if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId) continue
@@ -254,7 +241,7 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
     for (let i = 0; i < n; i++) {
       const m = mesDaParcela(e, l, i)
       // Faturas deste mês em diante e a do mês anterior se ainda não foi paga (atrasada ou vencendo)
-      if ((m >= mesAtual || m === anterior) && !pagas.has(m) && !antiga(m)) usado += valorParcela(l.valor, n, i)
+      if ((m >= mesAtual || m === anterior) && !pagas.has(m)) usado += valorParcela(l.valor, n, i)
     }
   }
   if (!pagas.has(mesAtual)) usado += soma(e.recorrentes.filter((r) => r.cartaoId === cartaoId && r.inicio <= mesAtual && (!r.fim || r.fim >= mesAtual)))
@@ -304,34 +291,23 @@ export function nomeCiclo(e: Estado, ciclo: string) {
   return `${dataCurta(p.inicio)} a ${dataCurta(p.fim)}`
 }
 
-export interface Previsao { tipoId: string; nome: string; dia?: number; previsto?: number; recebido: number; falta: number; completa: boolean; estimado?: boolean /* valor pela média (entrada que varia) */ }
+export interface Previsao { tipoId: string; nome: string; dia?: number; previsto?: number; recebido: number; falta: number; completa: boolean }
 /** Entradas previstas do ciclo: quanto se espera de cada tipo e quanto já entrou. Previsão nunca conta como dinheiro recebido. */
-/** Média do que entrou de um tipo nos últimos 3 ciclos anteriores com recebimento (para entradas que variam). */
-export function mediaRecebida(e: Estado, tipoId: string, ciclo: string) {
-  const vals: number[] = []
-  for (let i = 1; i <= 12 && vals.length < 3; i++) {
-    const { inicio, fim } = periodoCiclo(e, somaMes(ciclo, -i))
-    const v = e.rendas.filter((r) => r.tipoId === tipoId && r.data >= inicio && r.data <= fim).reduce((s, r) => s + r.valor, 0)
-    if (v > 0) vals.push(v)
-  }
-  return vals.length ? r2(vals.reduce((s, v) => s + v, 0) / vals.length) : 0
-}
-
 export function previsoesDoCiclo(e: Estado, ciclo: string): Previsao[] {
   const { inicio, fim } = periodoCiclo(e, ciclo)
   const plano = e.planejamentos[ciclo]?.entradas ?? {}
   const recebidoDe = (id: string) => r2(e.rendas.filter((r) => r.tipoId === id && r.data >= inicio && r.data <= fim).reduce((s, r) => s + r.valor, 0))
   // Valor esperado: o do planejamento do ciclo ou, sem ele, o valor previsto do tipo (fixo ou não)
-  const esperado = (t: Estado['tiposEntrada'][0]) => plano[t.id] ?? (t.variavel ? mediaRecebida(e, t.id, ciclo) || t.valorPrevisto : (t.valorPrevisto ?? 0) > 0 ? t.valorPrevisto : undefined)
+  const esperado = (t: Estado['tiposEntrada'][0]) => plano[t.id] ?? ((t.valorPrevisto ?? 0) > 0 ? t.valorPrevisto : undefined)
   const especial = (id: string) => id === TIPO_TERCEIROS.id || id === TIPO_RESGATE.id
   // Entra na lista: tem valor esperado, é fixo, ou já recebeu algo no ciclo (para o recebido sempre aparecer)
   return e.tiposEntrada
-    .filter((t) => !especial(t.id) && ((esperado(t) ?? 0) > 0 || ((t.fixa || t.variavel) && plano[t.id] !== 0) || recebidoDe(t.id) > 0))
+    .filter((t) => !especial(t.id) && ((esperado(t) ?? 0) > 0 || (t.fixa && plano[t.id] !== 0) || recebidoDe(t.id) > 0))
     .map((t) => {
       const previsto = (esperado(t) ?? 0) > 0 ? esperado(t) : undefined
       const recebido = recebidoDe(t.id)
       const falta = previsto ? Math.max(0, r2(previsto - recebido)) : 0
-      return { tipoId: t.id, nome: t.nome, dia: t.dia, previsto, recebido, falta, completa: previsto ? recebido >= previsto : recebido > 0, estimado: !!t.variavel && plano[t.id] === undefined }
+      return { tipoId: t.id, nome: t.nome, dia: t.dia, previsto, recebido, falta, completa: previsto ? recebido >= previsto : recebido > 0 }
     })
 }
 
@@ -346,27 +322,13 @@ export const saldoDaPendencia = (e: Estado, id: string) => Math.max(0, r2((e.pen
 export const pendenciasAbertas = (e: Estado, tipo: 'devo' | 'recebo') => e.pendencias.filter((p) => p.tipo === tipo && saldoDaPendencia(e, p.id) > 0)
 
 /** Valor de uma conta fixa num ciclo: o que foi planejado para o ciclo ou o valor padrão. */
-/** Média dos últimos 3 pagamentos de uma conta fixa (0 se nunca foi paga). */
-export function mediaPagaConta(e: Estado, contaId: string) {
-  const v = e.lancamentos.filter((l) => l.contaId === contaId).sort((a, b) => b.data.localeCompare(a.data)).slice(0, 3)
-  return v.length ? r2(v.reduce((s, l) => s + l.valor, 0) / v.length) : 0
-}
-/** Valor padrão de uma conta: o fixo; na que varia, a média dos últimos pagamentos (ou o aproximado do cadastro). */
-export function valorPadraoConta(e: Estado, c: Conta) {
-  return c.variavel ? mediaPagaConta(e, c.id) || c.valor : c.valor
-}
-/** Valor de uma conta fixa num ciclo: o que foi definido para o ciclo ou o valor padrão. */
-export const valorContaNoCiclo = (e: Estado, contaId: string, ciclo: string) => {
-  const c = e.contas.find((x) => x.id === contaId)
-  return e.planejamentos[ciclo]?.contas?.[contaId] ?? (c ? valorPadraoConta(e, c) : 0)
-}
-/** A conta que varia ainda não teve o valor do mês informado: o valor mostrado é a média (estimado). */
-export const contaEstimada = (e: Estado, c: Conta, ciclo: string) => !!c.variavel && e.planejamentos[ciclo]?.contas?.[c.id] === undefined
+export const valorContaNoCiclo = (e: Estado, contaId: string, ciclo: string) =>
+  e.planejamentos[ciclo]?.contas?.[contaId] ?? e.contas.find((c) => c.id === contaId)?.valor ?? 0
 
 export const mesAnterior = (m: string) => somaMes(m, -1)
 
 // ---------- Contas a pagar do mês (painel e avisos) ----------
-export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean; estimado?: boolean }
+export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean }
 const diaMes = (mes: string, dia: number) => {
   const ult = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate()
   return `${mes}-${String(Math.min(dia, ult)).padStart(2, '0')}`
@@ -380,9 +342,8 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
     const vence = k ? vencimentoDaFatura(mes, k.diaFechamento, k.diaVencimento) : c.diaVencimento ? diaMes(mes, c.diaVencimento) : undefined
     if (c.tipo === 'despesa') {
       const lanc = e.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes)
-      const ciclo = cicloDaData(e, vence ?? `${mes}-01`)
-      const valor = lanc?.valor ?? valorContaNoCiclo(e, c.id, ciclo)
-      lista.push({ chave: c.id, conta: c, mesRef: mes, valor, pago: !!lanc, vence, lancId: lanc?.id, estimado: !lanc && contaEstimada(e, c, ciclo) })
+      const valor = lanc?.valor ?? valorContaNoCiclo(e, c.id, cicloDaData(e, vence ?? `${mes}-01`))
+      lista.push({ chave: c.id, conta: c, mesRef: mes, valor, pago: !!lanc, vence, lancId: lanc?.id })
     } else if (c.cartaoId) {
       lista.push({ chave: c.id, conta: c, mesRef: mes, valor: soma(faturaDoMes(e, c.cartaoId, mes)), pago: c.faturasPagas.includes(mes), vence })
       const ant = somaMes(mes, -1)
@@ -400,30 +361,6 @@ export function pagarConta(s: Estado, item: ItemConta): Estado {
   const hoje = hojeISO()
   const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
   return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
-}
-
-// ---------- Situação do cartão hoje (independe do mês aberto na tela) ----------
-export interface FaturaHoje { mesRef: string; valor: number; fecha?: string; vence?: string; paga: boolean }
-/**
- * As faturas que importam hoje num cartão, para qualquer dia de fechamento e vencimento:
- * `aberta` = a que recebe as compras de hoje; `fechadas` = as que já fecharam e ainda não foram pagas (com valor).
- * Fatura do mês M fecha no dia de fechamento de M (compras desse dia já vão para a seguinte) e vence em
- * `vencimentoDaFatura` (no mesmo mês ou no seguinte, quando o vencimento vem antes do fechamento).
- */
-export function situacaoCartao(e: Estado, cartaoId: string, hoje = hojeISO()) {
-  const k = e.cartoes.find((x) => x.id === cartaoId)
-  const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
-  const pagas = conta?.faturasPagas ?? []
-  // Sem dia de fechamento cadastrado, a fatura é a do mês do calendário (como na planilha) e não há data de fechamento
-  const fechaEm = (m: string) => k?.diaFechamento ? diaMes(m, k.diaFechamento) : undefined
-  const info = (m: string): FaturaHoje => ({ mesRef: m, valor: soma(faturaDoMes(e, cartaoId, m)), fecha: fechaEm(m), vence: vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento), paga: pagas.includes(m) })
-  const mAberta = mesFatura(hoje, k?.diaFechamento)
-  const aberta = info(mAberta)
-  const ini = inicioUso(e)
-  const fechadas = [somaMes(mAberta, -3), somaMes(mAberta, -2), somaMes(mAberta, -1)].map(info).filter((f) => f.valor > 0 && !f.paga && !(ini && f.vence && f.vence < ini))
-  // Para pagar pelo mesmo caminho das contas ("Paguei" marca a fatura como paga)
-  const item = (f: FaturaHoje): ItemConta | undefined => conta ? { chave: `${conta.id}:${f.mesRef}`, conta, mesRef: f.mesRef, valor: f.valor, pago: f.paga, vence: f.vence } : undefined
-  return { aberta, fechadas, item, semFechamento: !k?.diaFechamento }
 }
 
 // ---------- Investimentos ----------
@@ -478,197 +415,10 @@ export function estimativaInvestimento(e: Estado, id: string) {
   const estimado = Math.round(est * 100) / 100
   return { conferido, estimado, rendeu: Math.round((estimado - conferido) * 100) / 100, desde: base.data }
 }
-// ---------- Rotina e metas (Planos) ----------
-const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-export const somaDiasISO = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDe(d) }
-/** Último dia útil (seg a sex) de um mês AAAA-MM. Feriados não entram. */
-export function ultimoDiaUtil(mes: string) {
-  const d = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0, 12)
-  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1)
-  return isoDe(d)
-}
-/** Próxima data de uma tarefa que se repete. `concluidoEm` vale para "X dias depois de concluir". */
-export function proximaData(data: string, r: Repeticao, opt: { repDias?: number[]; repIntervalo?: number; concluidoEm?: string } = {}) {
-  const d = new Date(data + 'T12:00:00'), dia = d.getDate()
-  if (r === 'diaria') d.setDate(dia + 1)
-  else if (r === 'semanal') d.setDate(dia + 7)
-  else if (r === 'quinzenal') d.setDate(dia + 14)
-  else if (r === 'dias') {
-    const dias = opt.repDias?.length ? opt.repDias : [d.getDay()]
-    do d.setDate(d.getDate() + 1); while (!dias.includes(d.getDay()))
-  } else if (r === 'ultimo-util') {
-    const prox = new Date(d.getFullYear(), d.getMonth() + 1, 1, 12)
-    return ultimoDiaUtil(isoDe(prox).slice(0, 7))
-  } else if (r === 'apos') return somaDiasISO(opt.concluidoEm ?? data, Math.max(1, opt.repIntervalo ?? 30))
-  else {
-    const n = r === 'mensal' ? 1 : r === 'trimestral' ? 3 : r === 'semestral' ? 6 : 12
-    d.setDate(1); d.setMonth(d.getMonth() + n)
-    d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())) // dia 31 em mês de 30 dias vira 30
-  }
-  return isoDe(d)
-}
-/** Marca a tarefa como feita (ou desfaz). Se ela se repete, cria a próxima (uma vez só). */
-export function concluirTarefa(s: Estado, id: string): Estado {
-  const p = s.planos.find((x) => x.id === id)
-  if (!p) return s
-  if (p.feito) return { ...s, planos: s.planos.map((x) => (x.id === id ? { ...x, feito: false, feitoEm: undefined } : x)) }
-  const planos = s.planos.map((x) => (x.id === id ? { ...x, feito: true, feitoEm: hojeISO() } : x))
-  if (p.repete && p.data) {
-    const serie = p.serie ?? p.id
-    const data = proximaData(p.data, p.repete, { repDias: p.repDias, repIntervalo: p.repIntervalo, concluidoEm: hojeISO() })
-    // Se a próxima já existe (feito e desfeito), não duplica. A nova começa com o checklist desmarcado e sem anexo.
-    if (!s.planos.some((x) => (x.serie ?? x.id) === serie && x.data === data))
-      planos.push({ ...p, id: uid(), data, serie, feito: false, feitoEm: undefined, lancamentoId: undefined, fotoId: undefined, criadoEm: hojeISO(), checklist: p.checklist?.map((c) => ({ ...c, feito: false })) })
-  }
-  return { ...s, planos }
-}
-/** Adia a tarefa para amanhã, para a próxima segunda ou para o dia 1º do mês que vem. */
-export function adiarTarefa(s: Estado, id: string, quando: 'amanha' | 'semana' | 'mes'): Estado {
-  const hoje = hojeISO(), d = new Date(hoje + 'T12:00:00')
-  const data = quando === 'amanha' ? somaDiasISO(hoje, 1) : quando === 'semana' ? somaDiasISO(hoje, ((8 - d.getDay()) % 7) || 7) : `${isoDe(new Date(d.getFullYear(), d.getMonth() + 1, 1, 12))}`
-  return { ...s, planos: s.planos.map((x) => (x.id === id ? { ...x, prazo: 'data', data } : x)) }
-}
-/** Hábito: marca (ou desmarca) que foi feito naquele dia. */
-export function registrarHabito(s: Estado, id: string, dia = hojeISO()): Estado {
-  return { ...s, planos: s.planos.map((x) => {
-    if (x.id !== id || !x.habito) return x
-    const r = x.habito.registros.includes(dia) ? x.habito.registros.filter((d) => d !== dia) : [...x.habito.registros, dia]
-    return { ...x, habito: { ...x.habito, registros: r.sort() } }
-  }) }
-}
-/** Segunda-feira (AAAA-MM-DD) da semana de uma data. */
-export const inicioSemana = (iso: string) => { const d = new Date(iso + 'T12:00:00'); return somaDiasISO(iso, -((d.getDay() + 6) % 7)) }
-/** Quantas vezes o hábito foi feito na semana da data (segunda a domingo). */
-export function feitosNaSemana(p: Plano, iso = hojeISO()) {
-  const ini = inicioSemana(iso), fim = somaDiasISO(ini, 6)
-  return (p.habito?.registros ?? []).filter((d) => d >= ini && d <= fim).length
-}
-/** Semanas seguidas em que o hábito bateu a meta (a semana atual conta só se já bateu). */
-export function semanasSeguidas(p: Plano, iso = hojeISO()) {
-  if (!p.habito) return 0
-  let n = 0, ini = inicioSemana(iso)
-  if (feitosNaSemana(p, ini) >= p.habito.vezes) n++
-  for (let k = 0; k < 104; k++) {
-    ini = somaDiasISO(ini, -7)
-    if (p.pausadoAte && ini <= p.pausadoAte && somaDiasISO(ini, 6) >= (p.criadoEm ?? ini)) continue // semana pausada não quebra
-    if (feitosNaSemana(p, ini) >= p.habito.vezes) n++; else break
-  }
-  return n
-}
-/** Quantas vezes seguidas a tarefa repetida foi feita (da mais recente para trás). */
-export function sequencia(e: Estado, serie: string) {
-  // Da mais recente para trás: conta as feitas; uma que ainda não chegou (e não foi feita) não quebra a sequência
-  const hoje = hojeISO()
-  const xs = e.planos.filter((x) => (x.serie ?? x.id) === serie && x.data).sort((a, b) => b.data!.localeCompare(a.data!))
-  let n = 0
-  for (const x of xs) {
-    if (x.feito) n++
-    else if (x.data! < hoje && !(x.pausadoAte && x.data! <= x.pausadoAte)) break
-  }
-  return n
-}
-/** Guardado de uma meta: o saldo do investimento ligado, ou o valor informado à mão. */
-export function guardadoMeta(e: Estado, d: Desejo) {
-  return d.investimentoId && e.investimentos.some((i) => i.id === d.investimentoId) ? saldoAtualInvestimento(e, d.investimentoId) : d.guardado
-}
-/** Meses até a data desejada (contando o atual) e quanto guardar por mês para chegar lá. */
-export function porMesMeta(e: Estado, d: Desejo): number | undefined {
-  if (!d.dataAlvo || d.comprado) return undefined
-  const hoje = mesDe(hojeISO())
-  const meses = Math.max(1, (Number(d.dataAlvo.slice(0, 4)) - Number(hoje.slice(0, 4))) * 12 + Number(d.dataAlvo.slice(5, 7)) - Number(hoje.slice(5, 7)) + 1)
-  const pr = progressoMeta(e, d)
-  if (pr.unidade !== 'reais' || pr.menorMelhor) return undefined
-  const falta = Math.max(0, pr.alvo - pr.atual)
-  return falta ? Math.round((falta / meses) * 100) / 100 : 0
-}
-
 /** Saldo para mostrar: o estimado (quando dá para estimar) ou o conferido. */
 export const saldoAtualInvestimento = (e: Estado, id: string) => { const x = estimativaInvestimento(e, id); return x.estimado ?? x.conferido }
 /** Quanto saiu do seu bolso (saldo inicial + aportes − resgates) e quanto rendeu além disso. */
 export function rendimentoInvestimento(e: Estado, id: string) {
   const { saldo, rendimento } = contasInvestimento(e, id)
   return { investido: Math.round((saldo - rendimento) * 100) / 100, rendimento }
-}
-
-// ---------- Metas de vários tipos ----------
-/** Parcelas de cartão que ainda vão cair (das faturas depois do mês de hoje). */
-export function parcelasRestantes(e: Estado, hoje = hojeISO()) {
-  let total = 0, ultimo = ''
-  for (let i = 1; i <= 36; i++) {
-    const m = somaMes(mesDe(hoje), i)
-    const v = itensDoMes(e, m).filter((x) => x.origem === 'parcela').reduce((s, x) => s + x.valor, 0)
-    if (v > 0) { total += v; ultimo = m }
-  }
-  return { total: r2(total), ultimo }
-}
-/** Média de despesas por mês (meses anteriores com dados). */
-export function despesaMediaMensal(e: Estado, mes = mesDe(hojeISO())) {
-  const { media } = mediaPorCategoria(e, mes)
-  return r2(Object.values(media).reduce((s, v) => s + v, 0))
-}
-/** Quanto foi guardado (aportes − resgates) num período: meses de `de` até `ate` (AAAA-MM). */
-export function guardadoNoPeriodo(e: Estado, de: string, ate: string) {
-  const dentro = (d: string) => mesDe(d) >= de && mesDe(d) <= ate
-  const ap = e.lancamentos.filter((l) => l.investimentoId && dentro(l.data)).reduce((s, l) => s + l.valor, 0)
-  const rs = e.rendas.filter((r) => r.investimentoId && dentro(r.data)).reduce((s, r) => s + r.valor, 0)
-  return r2(ap - rs)
-}
-/** Progresso de qualquer meta. `menorMelhor`: a meta é ficar abaixo do alvo (gastar menos). */
-export interface Progresso { atual: number; alvo: number; unidade: 'reais' | 'pct'; menorMelhor?: boolean; detalhe: string; concluida: boolean; aoMes?: boolean }
-export function progressoMeta(e: Estado, d: Desejo, hoje = hojeISO()): Progresso {
-  const mes = mesDe(hoje)
-  const reais = (atual: number, alvo: number, detalhe: string): Progresso => ({ atual: r2(atual), alvo: r2(alvo), unidade: 'reais', detalhe, concluida: alvo > 0 && atual >= alvo - 0.005 })
-  switch (d.tipo) {
-    case 'divida':
-    case 'receber': {
-      const p = e.pendencias.find((x) => x.id === d.refId)
-      if (!p) return reais(0, d.preco, 'A pendência ligada foi apagada')
-      const falta = saldoDaPendencia(e, p.id)
-      return reais(p.valor - falta, p.valor, d.tipo === 'divida' ? `Pagamentos registrados em Pendências${falta ? '' : ' · quitada'}` : `Recebimentos registrados em Pendências${falta ? '' : ' · tudo recebido'}`)
-    }
-    case 'parcelamentos': {
-      const { total, ultimo } = parcelasRestantes(e, hoje)
-      return reais(Math.max(0, d.preco - total), d.preco, total ? `Ainda faltam ${fmt(total)} em parcelas${ultimo ? ` (a última na fatura de ${nomeMesCurto(ultimo)})` : ''}` : 'Nenhuma parcela pela frente')
-    }
-    case 'reserva': {
-      const meses = d.pct ?? 6, media = despesaMediaMensal(e, mes)
-      const alvo = media > 0 ? media * meses : d.preco
-      return reais(guardadoMeta(e, d), alvo, `${meses} meses das suas despesas${media > 0 ? ` (média ${fmt(media)}/mês)` : ''}`)
-    }
-    case 'reduzir': {
-      const { media } = mediaPorCategoria(e, mes)
-      const m = media[d.refId ?? ''] ?? 0
-      const alvo = m * (1 - (d.pct ?? 10) / 100)
-      const atual = porCategoria(itensDoMes(e, mes))[d.refId ?? ''] ?? 0
-      return { atual: r2(atual), alvo: r2(alvo), unidade: 'reais', menorMelhor: true, aoMes: true, concluida: false,
-        detalhe: m ? `Até ${fmt(alvo)} neste mês (média ${fmt(m)}, ${d.pct ?? 10}% a menos)` : 'Ainda sem média: precisa de um mês com gastos nessa categoria' }
-    }
-    case 'poupanca': {
-      const renda = rendasDoMes(e, mes).filter((r) => !r.investimentoId).reduce((s, r) => s + r.valor, 0)
-      const guard = guardadoNoPeriodo(e, mes, mes)
-      const pct = renda > 0 ? (guard / renda) * 100 : 0
-      return { atual: Math.round(pct * 10) / 10, alvo: d.pct ?? 10, unidade: 'pct', aoMes: true, concluida: false,
-        detalhe: renda > 0 ? `${fmt(guard)} guardados de ${fmt(renda)} recebidos neste mês` : 'Nenhuma entrada registrada neste mês' }
-    }
-    case 'anual': {
-      const ano = d.ano ?? hoje.slice(0, 4)
-      const g = guardadoNoPeriodo(e, `${ano}-01`, `${ano}-12`)
-      return reais(g, d.preco, `Aportes menos resgates em ${ano}`)
-    }
-    default: // compra, investimento e juntar dinheiro
-      return reais(guardadoMeta(e, d), d.preco, '')
-  }
-}
-const nomeMesCurto = (m: string) => `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m.slice(5)) - 1]}/${m.slice(0, 4)}`
-/** Meses até juntar o que falta guardando `porMes` (para o simulador). */
-export function mesesParaMeta(falta: number, porMes: number) { return porMes > 0 ? Math.ceil(falta / porMes) : Infinity }
-/** Resumo curto de uma meta para listas (painel, conferência): texto e % da barra. */
-export function resumoMeta(e: Estado, d: Desejo) {
-  const p = progressoMeta(e, d)
-  const pct = p.alvo > 0 ? Math.min(100, (p.atual / p.alvo) * 100) : 0
-  const pc = (n: number) => `${String(Math.round(n * 10) / 10).replace('.', ',')}%`
-  const texto = p.unidade === 'pct' ? `${pc(p.atual)} da renda guardada de ${pc(p.alvo)} neste mês`
-    : p.menorMelhor ? `${fmt(p.atual)} gastos de até ${fmt(p.alvo)} neste mês`
-    : `${fmt(p.atual)} de ${fmt(p.alvo)}`
-  return { pct, texto, estourou: !!p.menorMelhor && p.atual > p.alvo && p.alvo > 0 }
 }

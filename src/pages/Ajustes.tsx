@@ -104,7 +104,6 @@ function Categorias() {
 function TiposEntrada() {
   const { estado, atualizar } = useStore()
   const [nome, setNome] = useState('')
-  const comoEntra = (id: string, v: string) => atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.map((t) => (t.id === id ? { ...t, fixa: v !== 'avulso', variavel: v === 'varia' || undefined } : t)) }))
   const editar = (id: string, campo: 'nome' | 'fixa' | 'valorPrevisto' | 'dia', v: unknown) =>
     atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.map((t) => (t.id === id ? { ...t, [campo]: v } : t)) }))
   async function excluir(id: string, n: string) {
@@ -124,15 +123,14 @@ function TiposEntrada() {
         <div className="card-head"><h2>Tipos de entrada</h2><span className="sub">Entradas do mesmo tipo ficam ligadas entre si</span></div>
         <div className="tabela-wrap">
           <table style={{ minWidth: 520 }}>
-            <thead><tr><th>Nome</th><th>Como entra</th><th>Valor previsto</th><th>Dia</th><th><span className="sr">Ações</span></th></tr></thead>
+            <thead><tr><th>Nome</th><th>Fixa (todo mês)</th><th>Valor previsto</th><th>Dia</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {estado.tiposEntrada.map((t) => {
                 return (
                   <tr key={t.id}>
                     <td><input className="input" aria-label="Nome" defaultValue={t.nome} onBlur={(e) => e.target.value.trim() && e.target.value !== t.nome && editar(t.id, 'nome', e.target.value.trim())} /></td>
-                    <td><select className="input mini" style={{ width: 190 }} aria-label={`Como ${t.nome} entra`} value={t.variavel ? 'varia' : t.fixa ? 'fixo' : 'avulso'} onChange={(e) => comoEntra(t.id, e.target.value)}>
-              <option value="fixo">Todo mês, valor certo</option><option value="varia">Todo mês, valor varia</option><option value="avulso">De vez em quando</option></select></td>
-                    <td><input className="input mini" aria-label={`Valor previsto de ${t.nome}`} inputMode="decimal" placeholder={t.variavel ? 'aproximado' : '0,00'} defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
+                    <td><label className="chk"><input type="checkbox" checked={t.fixa} onChange={(e) => editar(t.id, 'fixa', e.target.checked)} /> {t.fixa ? 'Sim' : 'Não'}</label></td>
+                    <td><input className="input mini" aria-label={`Valor previsto de ${t.nome}`} inputMode="decimal" placeholder="0,00" defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
                       onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : undefined; if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} /></td>
                     <td><input className="input mini" style={{ width: 70 }} aria-label={`Dia de ${t.nome}`} type="number" min={1} max={31} defaultValue={t.dia ?? ''}
                       onBlur={(e) => { const n = Number(e.target.value); editar(t.id, 'dia', e.target.value === '' ? undefined : n >= 1 && n <= 31 ? Math.floor(n) : t.dia) }} /></td>
@@ -150,7 +148,7 @@ function TiposEntrada() {
         <h2>Novo tipo de entrada</h2>
         <div className="campo"><label className="label" htmlFor="nt-nome">Nome</label><input id="nt-nome" className="input" placeholder="Ex.: Freela" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
         <button className="btn claro" type="submit">Adicionar tipo</button>
-        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}><strong>Todo mês, valor certo</strong>: a previsão é o valor previsto. <strong>Todo mês, valor varia</strong> (comissão, vendas): a previsão é a média do que entrou nos últimos ciclos; o valor previsto vale só até haver média. <strong>De vez em quando</strong>: só entra na previsão se tiver valor previsto ou se você planejar no ciclo.</p>
+        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Entrada com <strong>valor previsto</strong> aparece em "Entradas previstas" e em A receber, e você vai registrando o que chegar. Marque como <strong>fixa</strong> a que cai todo mês mesmo sem valor certo.</p>
       </form>
       </div>
     </div>

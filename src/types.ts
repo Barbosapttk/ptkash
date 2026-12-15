@@ -20,7 +20,7 @@ export interface Lancamento {
   investimentoId?: string // aporte em um investimento
 }
 /** Tipo de entrada de dinheiro (Salário, Comissão...). As entradas do mesmo tipo ficam ligadas entre si. */
-export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number; variavel?: boolean /* todo mês, valor muda: previsão pela média */ }
+export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number }
 export interface Renda { id: string; criadoEm?: string; data: string; descricao: string; valor: number; tipoId?: string; pendenciaId?: string /* recebimento de quem me deve */; investimentoId?: string /* resgate de um investimento */ }
 export interface Cartao { id: string; nome: string; cor: string; limite?: number; diaFechamento?: number; diaVencimento?: number }
 /** Compra que se repete todo mês no cartão (assinatura, mensalidade). */
@@ -28,58 +28,18 @@ export interface Recorrente { id: string; cartaoId: string; descricao: string; v
 export interface Conta {
   id: string
   nome: string
-  /** Valor fixo; na conta que varia é só o aproximado (usado até haver média) */
   valor: number
-  /** Valor muda todo mês (luz, água): a previsão usa a média dos últimos pagamentos */
-  variavel?: boolean
   diaVencimento?: number
   tipo: 'despesa' | 'fatura'
   categoriaId?: string // contas do tipo despesa
   cartaoId?: string // contas do tipo fatura
   faturasPagas: string[] // meses YYYY-MM já pagos (tipo fatura)
 }
-/** Meta: algo para comprar ou juntar. Com `investimentoId`, o guardado é o saldo daquele investimento; com `dataAlvo`, o app calcula quanto guardar por mês. */
-/** Tipo de meta: algumas acompanham sozinhas o progresso a partir do que já existe no app. */
-export type TipoMeta = 'compra' | 'investimento' | 'divida' | 'receber' | 'parcelamentos' | 'reserva' | 'reduzir' | 'poupanca' | 'anual'
-export interface Desejo {
-  id: string; nome: string; preco: number; guardado: number; prioridade: 'alta' | 'media' | 'baixa'; comprado: boolean; dataAlvo?: string; investimentoId?: string
-  tipo?: TipoMeta // sem tipo = 'compra' (juntar para comprar)
-  refId?: string // pendência (dívida/receber) ou categoria (reduzir)
-  pct?: number // reduzir: % abaixo da média · poupança: % da renda
-  ano?: string // meta anual
-  criadoEm?: string
-  marcos?: number[] // marcos já comemorados (25, 50, 75, 100)
-}
+export interface Desejo { id: string; nome: string; preco: number; guardado: number; prioridade: 'alta' | 'media' | 'baixa'; comprado: boolean }
 /** Tarefa ou compromisso: algo a fazer numa data marcada ou dentro de um período (semana, mês, ano). */
 export type Prazo = 'data' | 'semana' | 'mes' | 'ano'
-/** Repetição de uma tarefa com data: ao marcar como feita, a próxima aparece sozinha. */
-export type Repeticao = 'diaria' | 'semanal' | 'quinzenal' | 'mensal' | 'trimestral' | 'semestral' | 'anual' | 'dias' | 'ultimo-util' | 'apos'
-export const NOME_REPETICAO: Record<Repeticao, string> = {
-  diaria: 'Todo dia', semanal: 'Toda semana', quinzenal: 'A cada 15 dias', mensal: 'Todo mês', trimestral: 'A cada 3 meses', semestral: 'A cada 6 meses', anual: 'Todo ano',
-  dias: 'Em dias da semana', 'ultimo-util': 'Último dia útil do mês', apos: 'X dias depois de concluir',
-}
-/** Área (etiqueta) de uma tarefa, para filtrar. */
-export type Area = 'casa' | 'carro' | 'saude' | 'trabalho' | 'documentos' | 'financas' | 'pessoal' | 'pet'
-export const NOME_AREA: Record<Area, string> = { casa: 'Casa', carro: 'Carro', saude: 'Saúde', trabalho: 'Trabalho', documentos: 'Documentos', financas: 'Finanças', pessoal: 'Pessoal', pet: 'Pet' }
-export interface ItemChecklist { id: string; texto: string; feito: boolean }
-export interface Plano {
-  id: string; titulo: string; prazo: Prazo; data?: string; hora?: string; obs?: string; criadoEm: string; feito: boolean; feitoEm?: string
-  repete?: Repeticao // só para prazo 'data'
-  repDias?: number[] // repete 'dias': dias da semana (0 = domingo)
-  repIntervalo?: number // repete 'apos': quantos dias depois de concluir
-  serie?: string // id da primeira tarefa da repetição (para contar a sequência)
-  pausadoAte?: string // rotina pausada até esta data (não cobra nem quebra a sequência)
-  valor?: number // tarefa com valor previsto (ex.: pagar IPVA): ao concluir, oferece lançar o gasto
-  categoriaId?: string
-  lancamentoId?: string // gasto lançado a partir da tarefa
-  area?: Area
-  checklist?: ItemChecklist[]
-  avisoDias?: number[] // avisar N dias antes da data (ex.: documento: 60, 30 e 7)
-  fotoId?: string // anexo (foto do boleto, comprovante, documento)
-  origem?: { tipo: 'lancamento' | 'conta' | 'pendencia'; id: string } // de onde a tarefa nasceu
-  habito?: { vezes: number; registros: string[] } // hábito: N vezes por semana; datas em que foi feito
-  pacote?: string // rotina pronta de onde veio (carro, casa, saude...)
-}
+export interface Plano { id: string; titulo: string; prazo: Prazo; data?: string; hora?: string; obs?: string; criadoEm: string; feito: boolean }
+
 /** Dívida que eu tenho (devo) ou valor que alguém me deve (recebo), sem data certa para acertar. */
 export interface Pendencia { id: string; tipo: 'devo' | 'recebo'; pessoa: string; descricao?: string; valor: number; criadaEm: string; obs?: string }
 /** Planejamento de um ciclo (chave = mês em que o ciclo começa, YYYY-MM). Previsões, não certezas. */
@@ -87,7 +47,6 @@ export interface Planejamento {
   entradas: Record<string, number> // tipoId -> quanto espera receber no ciclo
   contas: Record<string, number> // contaId -> valor da conta neste ciclo (boleto do mês)
   pendencias: Record<string, number> // pendenciaId -> quanto pretende pagar/receber no ciclo
-  metas?: Record<string, number> // desejoId -> quanto separar para a meta no ciclo
   investimentos?: Record<string, number> // investimentoId -> quanto pretende aplicar no ciclo
   revisadoEm?: string // data em que o planejamento foi concluído
 }
@@ -131,10 +90,7 @@ export interface Estado {
   diaCiclo?: number // dia em que começa o ciclo financeiro (dia do salário); sem valor = dia 1
   taxas?: Taxas
   conferencia?: Conferencia
-  avisos?: PrefAvisos
 }
-/** Lembretes: avisos já vistos/dispensados, notificação no computador, resumo do dia e horário silencioso. */
-export interface PrefAvisos { lidos?: string[]; notificar?: boolean; resumo?: boolean; silencio?: [string, string]; diasConta?: number }
 
 /** Uma linha de despesa já atribuída a um mês: compra à vista, parcela de cartão ou recorrente do cartão. */
 export interface ItemDespesa {

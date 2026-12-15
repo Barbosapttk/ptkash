@@ -168,11 +168,6 @@ export function eventosDoEstado(e: Estado, hoje = hojeISO()): EventoPTKash[] {
     if (p.prazo === 'data' && p.data) {
       if (p.data < hoje) continue
       ev.push(p.hora ? horario(`plano:${p.id}`, t, p.data, p.hora, 60, [60, 24 * 60]) : diaInteiro(`plano:${p.id}`, t, p.data, [VESPERA_9H]))
-      // Avisos antecipados (ex.: documento: 60, 30 e 7 dias antes), cada um às 9h do dia
-      for (const dias of p.avisoDias ?? []) {
-        const dia = soma(p.data, -dias)
-        if (dia >= hoje) ev.push(horario(`plano:${p.id}:aviso${dias}`, `Faltam ${dias} dias: ${t}`, dia, '09:00', 15, [0]))
-      }
     } else if (p.prazo === 'semana') {
       // Segunda-feira da semana em que foi criado, 8h
       const d = new Date(p.criadoEm + 'T12:00:00'); d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
@@ -186,14 +181,6 @@ export function eventosDoEstado(e: Estado, hoje = hojeISO()): EventoPTKash[] {
       const y = Number(p.criadoEm.slice(0, 4))
       ;[1, 4, 7, 10].forEach((m, i) => { const dia = iso(y, m, 1); if (dia >= hoje) ev.push(horario(`plano:${p.id}:tri${i}`, `Este ano: ${t}`, dia, '08:00', 15, [0])) })
     }
-  }
-  // Prazo das metas: no dia 1º do mês escolhido, 9h, e um aviso um mês antes
-  for (const d of e.desejos) {
-    if (d.comprado || !d.dataAlvo) continue
-    const dia = `${d.dataAlvo}-01`
-    if (dia >= hoje) ev.push(horario(`meta:${d.id}`, `Prazo da meta: ${d.nome}`, dia, '09:00', 15, [0]))
-    const [y, m] = d.dataAlvo.split('-').map(Number), antes = m === 1 ? iso(y - 1, 12, 1) : iso(y, m - 1, 1)
-    if (antes >= hoje) ev.push(horario(`meta:${d.id}:antes`, `Falta 1 mês para a meta: ${d.nome}`, antes, '09:00', 15, [0]))
   }
   return ev
 }

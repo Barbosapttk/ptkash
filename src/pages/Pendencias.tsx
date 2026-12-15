@@ -1,6 +1,5 @@
-import { useNovaTarefa } from '../components/Tarefas'
 import { useState } from 'react'
-import { pagoDaPendencia, saldoDaPendencia, somaDiasISO, useStore } from '../store'
+import { pagoDaPendencia, saldoDaPendencia, useStore } from '../store'
 import { CAT_DIVIDAS, TIPO_TERCEIROS } from '../seed'
 import type { Pendencia } from '../types'
 import { dataBR, fmt, hojeISO, parseValor, uid, valorParaCampo } from '../util'
@@ -90,7 +89,6 @@ export function Pendencias() {
 }
 
 function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pendencia; acao: string; onRegistrar?: () => void; onEditar: () => void; onExcluir: () => void }) {
-  const novaTarefa = useNovaTarefa()
   const { estado } = useStore()
   const pago = pagoDaPendencia(estado, p.id)
   const saldo = saldoDaPendencia(estado, p.id)
@@ -115,9 +113,6 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
       {p.obs && <div className="sub">{p.obs}</div>}
       <div className="pend-acoes">
         {acao && <button className="btn peq red" onClick={onRegistrar}><Icone n={p.tipo === 'devo' ? 'saida' : 'entrada'} s={14} /> {acao}</button>}
-        {saldo > 0 && <button className="btn peq" onClick={() => novaTarefa(p.tipo === 'recebo'
-          ? { titulo: `Cobrar ${p.pessoa} (${fmt(saldo)})`, repete: 'quinzenal', data: somaDiasISO(hojeISO(), 3), area: 'financas', origem: { tipo: 'pendencia', id: p.id } }
-          : { titulo: `Pagar ${p.pessoa} (${fmt(saldo)})`, area: 'financas', origem: { tipo: 'pendencia', id: p.id } })}><Icone n="bell" s={14} /> {p.tipo === 'recebo' ? 'Lembrar de cobrar' : 'Lembrete'}</button>}
         <button className="icone-btn mini" aria-label={`Editar ${p.pessoa}`} title="Editar" onClick={onEditar}><Icone n="editar" s={16} /></button>
         <button className="icone-btn mini" aria-label={`Excluir ${p.pessoa}`} title="Excluir" onClick={onExcluir}><Icone n="lixo" s={16} /></button>
         {historico.length > 0 && (

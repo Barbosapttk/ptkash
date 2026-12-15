@@ -1,4 +1,3 @@
-import { DeOndeVeio } from '../components/BlocosMes'
 import { Fragment, useState } from 'react'
 import { nomeCiclo, pagoDaPendencia, periodoCiclo, pendenciasAbertas, previsoesDoCiclo, saldoDaPendencia, useStore, type Previsao } from '../store'
 import { TIPO_RESGATE, TIPO_TERCEIROS } from '../seed'
@@ -99,8 +98,6 @@ export function Receber() {
           )
         })}
       </section>
-
-      <DeOndeVeio mes={mes} />
     </>
   )
 }
@@ -125,8 +122,7 @@ function LinhaPrevista({ p, ciclo, onMudar, onRecebi, escolha }: { p: Previsao; 
         <td className="muted">{p.dia ? `Dia ${p.dia}` : '—'}</td>
         <td className="direita">
           {escolha || <><label className="sr" htmlFor={`rp-${p.tipoId}`}>Valor previsto de {p.nome}</label>
-            <input id={`rp-${p.tipoId}`} key={`${p.tipoId}-${p.previsto}`} className="input mini" inputMode="decimal" defaultValue={p.previsto ? valorParaCampo(p.previsto) : ''} placeholder="0,00" onBlur={(e) => onMudar(e.target.value)} />
-            {p.estimado && <div className="sub">{p.previsto ? 'média dos últimos ciclos' : 'varia: sem média ainda'}</div>}</>}
+            <input id={`rp-${p.tipoId}`} key={`${p.tipoId}-${p.previsto}`} className="input mini" inputMode="decimal" defaultValue={p.previsto ? valorParaCampo(p.previsto) : ''} placeholder="0,00" onBlur={(e) => onMudar(e.target.value)} /></>}
         </td>
         <td className="direita forte">
           {lista.length ? <button className="link recebido-link" aria-expanded={aberto} onClick={() => setAberto(!aberto)} title="Ver, editar ou apagar os recebimentos">{fmt(p.recebido)}{lista.length > 1 ? ` (${lista.length})` : ''} <Icone n={aberto ? 'x' : 'editar'} s={12} /></button> : fmt(p.recebido)}

@@ -69,7 +69,7 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
         <div className="campo">
           <span className="label">Tipo de entrada</span>
           <div className="pills" role="group" aria-label="Tipo de entrada">
-            {tipos.map((t) => <button type="button" key={t.id} className={`pill${tipoId === t.id ? ' on' : ''}`} onClick={() => { setTipoId(t.id); setPendenciaId('') }}>{t.nome}{t.variavel ? ' · varia' : t.fixa ? ' · fixa' : ''}</button>)}
+            {tipos.map((t) => <button type="button" key={t.id} className={`pill${tipoId === t.id ? ' on' : ''}`} onClick={() => { setTipoId(t.id); setPendenciaId('') }}>{t.nome}{t.fixa ? ' · fixa' : ''}</button>)}
             {estado.investimentos.length > 0 && !tipos.some((t) => t.id === TIPO_RESGATE.id) && <button type="button" className={`pill${tipoId === TIPO_RESGATE.id ? ' on' : ''}`} onClick={() => { setTipoId(TIPO_RESGATE.id); setPendenciaId('') }}>{TIPO_RESGATE.nome}</button>}
             {(listaPend.length > 0 || tipoId === TIPO_TERCEIROS.id) && <button type="button" className={`pill${tipoId === TIPO_TERCEIROS.id ? ' on' : ''}`} onClick={() => { setTipoId(TIPO_TERCEIROS.id); if (!pendenciaId && listaPend.length === 1) setPendenciaId(listaPend[0].id) }}>{TIPO_TERCEIROS.nome}</button>}
             <button type="button" className={`pill${tipoId === NOVO ? ' on' : ''}`} onClick={() => setTipoId(NOVO)}>+ Novo tipo</button>

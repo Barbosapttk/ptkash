@@ -116,24 +116,21 @@ function PassoEntradas() {
   const { estado, atualizar } = useStore()
   const [nome, setNome] = useState('')
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.map((t) => (t.id === id ? { ...t, [campo]: v } : t)) }))
-  // Como a entrada chega: todo mês com valor certo (fixa), todo mês com valor que varia (previsão pela média) ou de vez em quando
-  const comoEntra = (id: string, v: string) => atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.map((t) => (t.id === id ? { ...t, fixa: v !== 'avulso', variavel: v === 'varia' || undefined } : t)) }))
   const adicionar = (nomeTipo: string, fixa = false, id = uid()) => atualizar((s) => ({ ...s, tiposEntrada: [...s.tiposEntrada, { id, nome: nomeTipo, fixa }] }))
   const sugestoes = SUGESTOES_ENTRADAS.filter((t) => !estado.tiposEntrada.some((x) => x.id === t.id || x.nome === t.nome))
   return (
     <div className="pa-texto">
       <h2>De onde vem o seu dinheiro?</h2>
-      <p className="muted">Cadastre os tipos de entrada que você recebe. Diga como cada uma chega: <strong>todo mês com valor certo</strong> (como o salário), <strong>todo mês com valor que varia</strong> (como comissão: o valor é opcional e a previsão usa a média do que entrou) ou <strong>de vez em quando</strong>. Você vai lançando o que realmente receber, mesmo que aos poucos.</p>
+      <p className="muted">Cadastre os tipos de entrada que você recebe. Marque como <strong>fixa</strong> a que você espera todo mês (salário, vendas…) e coloque o valor previsto: ele aparece como "previsto" e você vai lançando o que realmente receber, mesmo que aos poucos.</p>
       {sugestoes.length > 0 && <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{sugestoes.map((t) => <button type="button" key={t.id} className="pill" onClick={() => adicionar(t.nome, t.fixa, t.id)}>+ {t.nome}</button>)}</div>}
       <div className="pa-tabela">
         {estado.tiposEntrada.length === 0 && <p className="vazio">Nenhuma entrada ainda. Use as sugestões ou escreva abaixo.</p>}
-        {estado.tiposEntrada.length > 0 && <div className="pa-linha cab c5"><span>Entrada</span><span>Como entra</span><span>Valor previsto</span><span>Dia</span><span /></div>}
+        {estado.tiposEntrada.length > 0 && <div className="pa-linha cab c5"><span>Entrada</span><span>Fixa</span><span>Valor previsto</span><span>Dia</span><span /></div>}
         {estado.tiposEntrada.map((t) => (
           <div className="pa-linha c5" key={t.id}>
             <span className="forte">{t.nome}</span>
-            <select className="input" aria-label={`Como ${t.nome} entra`} value={t.variavel ? 'varia' : t.fixa ? 'fixo' : 'avulso'} onChange={(e) => comoEntra(t.id, e.target.value)}>
-              <option value="fixo">Todo mês, valor certo</option><option value="varia">Todo mês, valor varia</option><option value="avulso">De vez em quando</option></select>
-            <input className="input" inputMode="decimal" placeholder={t.variavel ? 'aproximado' : '0,00'} aria-label={`Valor previsto de ${t.nome}`} defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
+            <label className="chk"><input type="checkbox" checked={t.fixa} onChange={(e) => editar(t.id, 'fixa', e.target.checked)} aria-label={`${t.nome} é fixa`} /></label>
+            <input className="input" inputMode="decimal" placeholder="0,00" aria-label={`Valor previsto de ${t.nome}`} defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
               onBlur={(e) => { const v = valorOuVazio(e.target.value); if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} />
             <input className="input" type="number" min={1} max={31} placeholder="—" aria-label={`Dia de ${t.nome}`} defaultValue={t.dia ?? ''}
               onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(t.id, 'dia', d) }} />
@@ -200,28 +197,28 @@ function SeletorCategoria({ id, value, onChange }: { id: string; value: string; 
 
 function PassoContas() {
   const { estado, atualizar } = useStore()
-  const [n, setN] = useState({ nome: '', valor: '', dia: '', categoriaId: estado.categorias[0]?.id ?? '', varia: false })
+  const [n, setN] = useState({ nome: '', valor: '', dia: '', categoriaId: estado.categorias[0]?.id ?? '' })
   const contas = estado.contas.filter((c) => c.tipo === 'despesa')
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, contas: s.contas.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
   function adicionar(e: React.FormEvent) {
     e.preventDefault()
     const v = parseValor(n.valor), d = diaOuVazio(n.dia)
-    if (!n.nome.trim() || d === null || (!n.varia && !(v >= 0))) return
-    atualizar((s) => ({ ...s, contas: [...s.contas, { id: uid(), nome: n.nome.trim(), valor: v > 0 ? v : 0, diaVencimento: d, tipo: 'despesa', categoriaId: n.categoriaId, faturasPagas: [], ...(n.varia ? { variavel: true } : {}) }] }))
-    setN({ ...n, nome: '', valor: '', dia: '', varia: false })
+    if (!n.nome.trim() || !(v >= 0) || d === null) return
+    atualizar((s) => ({ ...s, contas: [...s.contas, { id: uid(), nome: n.nome.trim(), valor: v, diaVencimento: d, tipo: 'despesa', categoriaId: n.categoriaId, faturasPagas: [] }] }))
+    setN({ ...n, nome: '', valor: '', dia: '' })
   }
   return (
     <div className="pa-texto">
       <h2>Contas fixas do mês</h2>
-      <p className="muted">São as contas que chegam todo mês. Quando você marcar uma como paga, ela vira um gasto do mês. As faturas dos cartões entram sozinhas, não precisa cadastrar. Conta que muda de valor todo mês (luz, água, gás…)? Marque <strong>varia</strong>: o valor é opcional, a previsão usa a média e o app pergunta o valor quando você pagar.</p>
+      <p className="muted">São as contas que chegam todo mês. Quando você marcar uma como paga, ela vira um gasto do mês. As faturas dos cartões entram sozinhas, não precisa cadastrar.</p>
       <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{SUG_CONTAS.filter((x) => !contas.some((c) => c.nome === x)).map((x) => <button type="button" key={x} className="pill" onClick={() => setN({ ...n, nome: x })}>+ {x}</button>)}</div>
       <div className="pa-tabela">
         {contas.length === 0 && <p className="vazio">Nenhuma conta fixa ainda. Use as sugestões ou o formulário abaixo.</p>}
         {contas.length > 0 && <div className="pa-linha cab c4"><span>Conta</span><span>Valor (R$)</span><span>Vence dia</span><span /></div>}
         {contas.map((c) => (
           <div className="pa-linha c4" key={c.id}>
-            <span className="forte">{c.nome}<label className="check-linha mini-check"><input type="checkbox" checked={!!c.variavel} onChange={(e) => editar(c.id, 'variavel', e.target.checked || undefined)} aria-label={`O valor de ${c.nome} varia todo mês`} /> varia todo mês</label></span>
-            <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome}`} placeholder={c.variavel ? 'aproximado' : '0,00'} defaultValue={c.valor ? valorParaCampo(c.valor) : ''} onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : 0; if (v >= 0) editar(c.id, 'valor', v) }} />
+            <span className="forte">{c.nome}</span>
+            <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome}`} defaultValue={valorParaCampo(c.valor)} onBlur={(e) => { const v = parseValor(e.target.value); if (v >= 0) editar(c.id, 'valor', v) }} />
             <input className="input" type="number" min={1} max={31} placeholder="—" aria-label={`Vencimento de ${c.nome}`} defaultValue={c.diaVencimento ?? ''} onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(c.id, 'diaVencimento', d) }} />
             <button className="icone-btn mini" aria-label={`Remover ${c.nome}`} onClick={() => atualizar((s) => ({ ...s, contas: s.contas.filter((x) => x.id !== c.id) }))}><Icone n="lixo" s={16} /></button>
           </div>
@@ -229,12 +226,11 @@ function PassoContas() {
       </div>
       <form className="pa-add pa-add4" onSubmit={adicionar} aria-label="Nova conta fixa">
         <input className="input" placeholder="Outra conta (ex.: Telefone)" aria-label="Nome da conta" value={n.nome} onChange={(e) => setN({ ...n, nome: e.target.value })} />
-        <input className="input" inputMode="decimal" placeholder={n.varia ? 'Aproximado' : 'Valor'} aria-label="Valor da conta" value={n.valor} onChange={(e) => setN({ ...n, valor: e.target.value })} />
+        <input className="input" inputMode="decimal" placeholder="Valor" aria-label="Valor da conta" value={n.valor} onChange={(e) => setN({ ...n, valor: e.target.value })} />
         <input className="input" type="number" min={1} max={31} placeholder="Dia" aria-label="Dia de vencimento" value={n.dia} onChange={(e) => setN({ ...n, dia: e.target.value })} />
         <SeletorCategoria id="pc-cat" value={n.categoriaId} onChange={(v) => setN({ ...n, categoriaId: v })} />
         <button className="btn" type="submit">Adicionar</button>
       </form>
-      <label className="check-linha"><input type="checkbox" checked={n.varia} onChange={(e) => setN({ ...n, varia: e.target.checked })} /> O valor dessa conta varia todo mês</label>
     </div>
   )
 }
