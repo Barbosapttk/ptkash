@@ -28,6 +28,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
   const [pendenciaId, setPendenciaId] = useState(orig?.pendenciaId ?? '')
   const [investimentoId, setInvestimentoId] = useState(orig?.investimentoId ?? '')
   const [desejoId, setDesejoId] = useState('')
+  const [planoId, setPlanoId] = useState('')
   const [foto, setFoto] = useState<File | null>(null)
   const [fotoAtual, setFotoAtual] = useState(orig?.fotoId)
   const [verFoto, setVerFoto] = useState(false)
@@ -48,6 +49,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
     if (rascunho.pag) setPag(rascunho.pag)
     if (rascunho.investimentoId) setInvestimentoId(rascunho.investimentoId)
     if (rascunho.desejoId) setDesejoId(rascunho.desejoId)
+    if (rascunho.planoId) setPlanoId(rascunho.planoId)
     if (rascunho.pendenciaId) { setPendenciaId(rascunho.pendenciaId); tocado.current.descricao = true }
     setRascunho(null)
   }, [rascunho, setRascunho])
@@ -125,7 +127,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
       const pagamento: Pagamento = cartaoId ? 'cartao' : (pag as Pagamento)
       if (categoriaId === CAT_INVEST.id && comInvest && !investimentoId) { setErro('Escolha em qual investimento foi o aporte.'); return }
       const novo = { ...(orig ?? {}), id: orig?.id ?? uid(), data, valor: v, descricao: descricao.trim() || cat?.nome || 'Gasto', categoriaId, pagamento, cartaoId, parcelas: cartaoId && parcelas > 1 ? parcelas : undefined, fotoId, pendenciaId: ehDivida && pendenciaId ? pendenciaId : undefined, investimentoId: ehAporte && investimentoId ? investimentoId : undefined }
-      atualizar((s) => ({ ...s, desejos: desejoId ? s.desejos.map((d) => (d.id === desejoId ? { ...d, comprado: true } : d)) : s.desejos, categorias: [CAT_DIVIDAS, CAT_INVEST].reduce((cs, c) => (categoriaId === c.id && !cs.some((x) => x.id === c.id) ? [...cs, c] : cs), s.categorias), lancamentos: orig ? s.lancamentos.map((l) => (l.id === orig.id ? novo : l)) : [...s.lancamentos, novo] }))
+      atualizar((s) => ({ ...s, planos: planoId ? s.planos.map((x) => (x.id === planoId ? { ...x, lancamentoId: novo.id } : x)) : s.planos, desejos: desejoId ? s.desejos.map((d) => (d.id === desejoId ? { ...d, comprado: true } : d)) : s.desejos, categorias: [CAT_DIVIDAS, CAT_INVEST].reduce((cs, c) => (categoriaId === c.id && !cs.some((x) => x.id === c.id) ? [...cs, c] : cs), s.categorias), lancamentos: orig ? s.lancamentos.map((l) => (l.id === orig.id ? novo : l)) : [...s.lancamentos, novo] }))
       toast(orig ? 'Gasto atualizado' : cartaoId && parcelas > 1 ? `Compra de ${fmt(v)} em ${parcelas}x salva` : `Gasto de ${fmt(v)} salvo`)
       onFechar()
     } catch (err) {

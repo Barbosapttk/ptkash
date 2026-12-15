@@ -54,7 +54,7 @@ export const CATEGORIAS: Categoria[] = [
 const tipo = (id: string, nome: string, fixa: boolean, valorPrevisto?: number, dia?: number): TipoEntrada => ({ id, nome, fixa, valorPrevisto, dia })
 export const TIPOS_ENTRADA: TipoEntrada[] = [
   tipo('salario', 'Salário', true, 3987.85, 10),
-  tipo('comissao', 'Comissão', false),
+  { ...tipo('comissao', 'Comissão', true), variavel: true },
   tipo('juros', 'Renda de juros', false),
   tipo('dividendos', 'Dividendos', false),
   tipo('tiktok', 'TikTok Shop', false),
@@ -64,151 +64,143 @@ export const TIPOS_ENTRADA: TipoEntrada[] = [
   tipo('outras', 'Outras entradas', false),
 ]
 
-const NOV = '2026-11'
-const valoresNov: [string, number, Partial<Lancamento>?][] = [
-  ['aluguel', 1000, { contaId: 'c-aluguel' }],
-  ['luz', 302.85, { contaId: 'c-luz' }],
-  ['agua', 81.24, { contaId: 'c-agua' }],
-  ['internet', 112.14, { contaId: 'c-internet' }],
-  ['supermercado', 113.48],
-  ['comer-fora', 206.96],
-  ['academia', 109.9, { contaId: 'c-academia' }],
-  ['hobbies', 215],
-  ['fundo-emergencia', 1000],
-  ['carro', 500],
-  ['emprestimo-mp', 440.46, { contaId: 'c-emprestimo' }],
-  ['cheque-especial', 5.99],
-  ['fatura-importada', 1906.42, { pagamento: 'cartao', cartaoId: 'itau', descricao: 'Fatura Itaú de novembro (planilha)' }],
-  ['fatura-importada', 429.22, { pagamento: 'cartao', cartaoId: 'mp', descricao: 'Fatura Mercado Pago de novembro (planilha)' }],
-]
-const rendasNov: Renda[] = [
-  { id: 'r1', data: `${NOV}-10`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
-  { id: 'r2', data: `${NOV}-10`, descricao: 'Comissão', valor: 2695.01, tipoId: 'comissao' },
-  { id: 'r3', data: `${NOV}-15`, descricao: 'TikTok Shop', valor: 7.47, tipoId: 'tiktok' },
-  { id: 'r4', data: `${NOV}-15`, descricao: 'Dividendos', valor: 0.02, tipoId: 'dividendos' },
-  { id: 'r5', data: `${NOV}-01`, descricao: 'Restante do mês passado', valor: 48.09, tipoId: 'restante' },
-]
-
-// Simulação de dezembro/2026 e janeiro/2027 a partir de novembro, com altos e baixos
-// (Natal no supermercado e no cartão, 13º salário, luz mais cara no verão, IPVA e praia em janeiro).
-const DEZ = '2026-12', JAN = '2027-01'
-type Sim = [dia: number, categoriaId: string, valor: number, descricao: string, extra?: Partial<Lancamento>]
-const SIM_DEZ: Sim[] = [
-  [1, 'aluguel', 1000, 'Aluguel de dezembro', { contaId: 'c-aluguel' }],
-  [8, 'luz', 338.4, 'Conta de luz', { contaId: 'c-luz' }],
-  [8, 'agua', 92.1, 'Conta de água', { contaId: 'c-agua' }],
-  [10, 'internet', 112.14, 'Internet', { contaId: 'c-internet' }],
-  [5, 'academia', 109.9, 'Academia', { contaId: 'c-academia' }],
-  [12, 'emprestimo-mp', 440.46, 'Parcela do empréstimo', { contaId: 'c-emprestimo' }],
-  [3, 'supermercado', 142.3, 'Supermercado da semana'],
-  [10, 'supermercado', 96.75, 'Supermercado'],
-  [19, 'supermercado', 238.6, 'Compras de Natal no mercado'],
-  [23, 'supermercado', 187.45, 'Ceia de Natal'],
-  [6, 'comer-fora', 89.9, 'Pizza'],
-  [13, 'comer-fora', 154, 'Jantar com amigos'],
-  [27, 'comer-fora', 212.5, 'Confraternização'],
-  [15, 'roupas', 289.9, 'Roupa para as festas'],
-  [21, 'passeios', 120, 'Passeio de fim de ano'],
-  [2, 'hobbies', 215, 'Curso online'],
-  [5, 'fundo-emergencia', 800, 'Fundo de emergência', { investimentoId: 'inv-reserva' }],
-  [5, 'carro', 500, 'Carro'],
-  [28, 'fatura-importada', 2480.9, 'Fatura Itaú de dezembro (simulação)', { pagamento: 'cartao', cartaoId: 'itau' }],
-  [28, 'fatura-importada', 612.35, 'Fatura Mercado Pago de dezembro (simulação)', { pagamento: 'cartao', cartaoId: 'mp' }],
-]
-const SIM_JAN: Sim[] = [
-  [1, 'aluguel', 1000, 'Aluguel de janeiro', { contaId: 'c-aluguel' }],
-  [8, 'luz', 412.75, 'Conta de luz (ar-condicionado no verão)', { contaId: 'c-luz' }],
-  [8, 'agua', 104.3, 'Conta de água', { contaId: 'c-agua' }],
-  [10, 'internet', 112.14, 'Internet', { contaId: 'c-internet' }],
-  [5, 'academia', 109.9, 'Academia', { contaId: 'c-academia' }],
-  [12, 'emprestimo-mp', 440.46, 'Parcela do empréstimo', { contaId: 'c-emprestimo' }],
-  [7, 'supermercado', 118.2, 'Supermercado'],
-  [16, 'supermercado', 76.4, 'Supermercado'],
-  [24, 'supermercado', 131.85, 'Supermercado do mês'],
-  [9, 'comer-fora', 64.5, 'Lanche'],
-  [22, 'comer-fora', 98, 'Restaurante'],
-  [18, 'viagem', 380, 'Fim de semana na praia'],
-  [15, 'carro', 412, 'IPVA 2027 (1ª parcela)'],
-  [5, 'carro', 500, 'Carro'],
-  [20, 'cheque-especial', 12.4, 'Juros do cheque especial'],
-  [2, 'hobbies', 215, 'Curso online'],
-  [5, 'fundo-emergencia', 600, 'Fundo de emergência', { investimentoId: 'inv-reserva' }],
-  [28, 'fatura-importada', 1640.1, 'Fatura Itaú de janeiro (simulação)', { pagamento: 'cartao', cartaoId: 'itau' }],
-  [28, 'fatura-importada', 355.8, 'Fatura Mercado Pago de janeiro (simulação)', { pagamento: 'cartao', cartaoId: 'mp' }],
-]
-const dia = (mes: string, d: number) => `${mes}-${String(d).padStart(2, '0')}`
-const simular = (mes: string, itens: Sim[], pref: string): Lancamento[] =>
-  itens.map(([d, categoriaId, valor, descricao, extra], i) => ({ id: `${pref}-${i}`, data: dia(mes, d), valor, descricao, categoriaId, pagamento: 'pix', ...extra }))
-const rendasSim: Renda[] = [
-  { id: 'rd1', data: `${DEZ}-01`, descricao: 'Restante do mês passado', valor: 314.78, tipoId: 'restante' },
-  { id: 'rd2', data: `${DEZ}-10`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
-  { id: 'rd3', data: `${DEZ}-10`, descricao: 'Comissão', valor: 3120.4, tipoId: 'comissao' },
-  { id: 'rd4', data: `${DEZ}-15`, descricao: 'TikTok Shop', valor: 22.9, tipoId: 'tiktok' },
-  { id: 'rd4b', data: `${DEZ}-28`, descricao: 'TikTok Shop', valor: 118.4, tipoId: 'tiktok' },
-  { id: 'rd5', data: `${DEZ}-15`, descricao: 'Dividendos', valor: 0.05, tipoId: 'dividendos' },
-  { id: 'rd6', data: `${DEZ}-20`, descricao: '13º salário', valor: 1993.92, tipoId: 'outras' },
-  { id: 'rj0', data: `${JAN}-01`, descricao: 'Restante do mês passado', valor: 937.25, tipoId: 'restante' },
-  { id: 'rj1', data: `${JAN}-10`, descricao: 'Salário', valor: 3987.85, tipoId: 'salario' },
-  { id: 'rj2', data: `${JAN}-10`, descricao: 'Comissão', valor: 1980.75, tipoId: 'comissao' },
-  { id: 'rj3', data: `${JAN}-15`, descricao: 'TikTok Shop', valor: 4.1, tipoId: 'tiktok' },
-  { id: 'rj3b', data: `${JAN}-05`, descricao: 'TikTok Shop', valor: 64.2, tipoId: 'tiktok' },
-  { id: 'rj4', data: `${JAN}-15`, descricao: 'Dividendos', valor: 0.03, tipoId: 'dividendos' },
-]
-
-/** Categoria e tipo de entrada criados quando você registra o primeiro pagamento/recebimento de uma pendência. */
 export const CAT_DIVIDAS = { id: 'pagamento-dividas', nome: 'Pagamento de dívidas', grupo: 'Obrigações' as const }
 export const CAT_INVEST = { id: 'aportes-investimentos', nome: 'Aportes em investimentos', grupo: 'Economias' as const }
 export const TIPO_RESGATE: TipoEntrada = { id: 'resgate-investimento', nome: 'Resgate de investimento', fixa: false }
 export const TIPOS_INVESTIMENTO = ['Reserva de emergência', 'Renda fixa (CDB, LCI, LCA)', 'Tesouro Direto', 'Poupança', 'Ações e FIIs', 'Fundos', 'Previdência', 'Criptomoedas', 'Outro']
 export const TIPO_TERCEIROS: TipoEntrada = { id: 'valores-recebidos', nome: 'Acerto de quem me devia', fixa: false }
 
+/**
+ * Dados de teste: a "Ana", que começou a usar o PTKash em 01/11/2026 e lançou tudo de novembro/2026 a fevereiro/2027.
+ * Cobre todas as funções: ciclo que começa dia 5, dois cartões com fechamentos diferentes (um vence antes de fechar),
+ * compra parcelada e assinatura, contas fixas (uma que varia), entradas fixa, variável e de vez em quando,
+ * dívida e quem deve, investimentos com rendimento, planejamentos, metas de vários tipos, tarefas, rotina e hábito.
+ * Nada aqui é dado real de ninguém.
+ */
 export function estadoInicial(): Estado {
-  const lancamentos: Lancamento[] = valoresNov.map(([categoriaId, valor, extra], i) => ({
-    id: `seed-${i}`, data: `${NOV}-01`, valor, descricao: 'Total de novembro (planilha)', categoriaId, pagamento: 'pix', ...extra,
-  }))
-  lancamentos.push(...simular(DEZ, SIM_DEZ, 'sim-dez'), ...simular(JAN, SIM_JAN, 'sim-jan'))
-  // Presentes de Natal parcelados em 3x no Itaú: uma parcela em dezembro, janeiro e fevereiro
-  // Pagamento de parte da dívida do cheque especial em dezembro
-  lancamentos.push({ id: 'sim-divida-dez', data: `${DEZ}-12`, valor: 300, descricao: 'Pagamento: Banco Itaú (cheque especial)', categoriaId: 'pagamento-dividas', pagamento: 'pix', pendenciaId: 'pd-itau' })
-  lancamentos.push({ id: 'sim-presentes', data: `${DEZ}-18`, valor: 810, parcelas: 3, descricao: 'Presentes de Natal (3x)', categoriaId: 'diversos', pagamento: 'cartao', cartaoId: 'itau' })
+  const L: Lancamento[] = []
+  const R: Renda[] = []
+  let n = 0
+  const g = (data: string, valor: number, descricao: string, categoriaId: string, extra: Partial<Lancamento> = {}) =>
+    L.push({ id: `t-g${++n}`, data, valor, descricao, categoriaId, pagamento: 'pix', criadoEm: data, ...extra })
+  const r = (data: string, valor: number, descricao: string, tipoId: string, extra: Partial<Renda> = {}) =>
+    R.push({ id: `t-r${++n}`, data, valor, descricao, tipoId, criadoEm: data, ...extra })
+  const nub = { pagamento: 'cartao' as const, cartaoId: 'nubank' }, inter = { pagamento: 'cartao' as const, cartaoId: 'inter' }
+  // Contas fixas pagas (a luz varia todo mês)
+  const contas: [string, string, number, string][] = [['c-academia', 'Academia', 89.9, 'academia'], ['c-condominio', 'Condomínio', 420, 'condominio'], ['c-aluguel', 'Aluguel', 1500, 'aluguel'], ['c-internet', 'Internet', 99.9, 'internet']]
+  const dias: Record<string, string> = { 'c-academia': '05', 'c-condominio': '08', 'c-aluguel': '10', 'c-internet': '20' }
+  for (const m of ['2026-11', '2026-12', '2027-01']) for (const [id, nome, v, cat] of contas) g(`${m}-${dias[id]}`, v, nome, cat, { contaId: id })
+  g('2026-11-15', 193.8, 'Conta de luz', 'luz', { contaId: 'c-luz' })
+  g('2026-12-15', 214.7, 'Conta de luz', 'luz', { contaId: 'c-luz' })
+  g('2027-01-15', 243.1, 'Conta de luz (verão)', 'luz', { contaId: 'c-luz' })
+  // Fevereiro: só a academia paga até agora (o resto está para pagar)
+  g('2027-02-05', 89.9, 'Academia', 'academia', { contaId: 'c-academia' })
+  // Dia a dia: Pix, débito e os dois cartões
+  const dia: [string, number, string, string, Partial<Lancamento>?][] = [
+    ['2026-11-02', 98.4, 'Padaria e feira', 'supermercado', nub],
+    ['2026-11-06', 234.5, 'Mercado da semana', 'supermercado', nub],
+    ['2026-11-10', 89, 'Pizza', 'comer-fora', inter],
+    ['2026-11-18', 45, 'Remédio', 'farmacia'],
+    ['2026-11-22', 250, 'Gasolina', 'gasolina', { pagamento: 'debito' }],
+    ['2026-11-28', 162.3, 'Roupas', 'roupas', inter],
+    ['2026-12-02', 76.9, 'Lanche', 'comer-fora', nub],
+    ['2026-12-13', 312.2, 'Mercado do mês', 'supermercado', nub],
+    ['2026-12-13', 120, 'Ração', 'petshop', inter],
+    ['2026-12-21', 180, 'Passeio no parque', 'passeios'],
+    ['2026-12-23', 540, 'Presentes de Natal', 'roupas', nub],
+    ['2026-12-27', 230, 'Gasolina', 'gasolina', { pagamento: 'debito' }],
+    ['2027-01-04', 64.5, 'Farmácia', 'farmacia', nub],
+    ['2027-01-09', 288.9, 'Mercado', 'supermercado', nub],
+    ['2027-01-16', 145, 'Jantar de aniversário', 'comer-fora', inter],
+    ['2027-01-24', 260, 'Gasolina', 'gasolina', { pagamento: 'debito' }],
+    ['2027-01-27', 99, 'Ração', 'petshop', inter],
+    ['2027-02-02', 205.4, 'Mercado', 'supermercado', nub],
+    ['2027-02-06', 58, 'Lanche', 'comer-fora', inter],
+  ]
+  for (const [d, v, desc, cat, ex] of dia) g(d, v, desc, cat, ex ?? {})
+  // Compra parcelada: notebook em 5x no Nubank
+  g('2026-11-12', 1500, 'Notebook (5x)', 'roupas', { ...nub, parcelas: 5, categoriaId: 'eletronicos' })
+  // Dívida com o banco: R$ 300 por mês
+  for (const d of ['2026-11-15', '2026-12-15', '2027-01-15']) g(d, 300, 'Pagamento: empréstimo do banco', CAT_DIVIDAS.id, { pendenciaId: 'pd-banco' })
+  // Aportes na reserva todo mês
+  for (const d of ['2026-11-06', '2026-12-06', '2027-01-06', '2027-02-06']) g(d, 300, 'Aporte na reserva', CAT_INVEST.id, { investimentoId: 'inv-reserva' })
+  // Entradas: salário fixo (dia 5), comissão que varia (dia 20), freela de vez em quando, acerto de quem devia
+  for (const m of ['2026-11', '2026-12', '2027-01', '2027-02']) r(`${m}-05`, 5200, 'Salário', 'salario')
+  r('2026-11-20', 930, 'Comissão', 'comissao'); r('2026-12-20', 710, 'Comissão', 'comissao'); r('2027-01-20', 1050, 'Comissão', 'comissao')
+  r('2026-12-16', 600, 'Freela de design', 'freela')
+  r('2026-12-22', 150, 'Bruno devolveu parte', TIPO_TERCEIROS.id, { pendenciaId: 'pr-bruno' })
+
   return {
-    versao: 2,
-    categorias: [...CATEGORIAS, CAT_DIVIDAS],
-    lancamentos,
-    // TikTok Shop: previsão de R$ 300 por ciclo, recebida aos poucos
-    tiposEntrada: [...TIPOS_ENTRADA.map((t) => (t.id === 'tiktok' ? { ...t, fixa: true, valorPrevisto: 300 } : t)), TIPO_TERCEIROS],
-    rendas: [...rendasNov, ...rendasSim, { id: 'rd-ricardo', data: `${DEZ}-22`, descricao: 'Ricardo devolveu parte', valor: 100, tipoId: TIPO_TERCEIROS.id, pendenciaId: 'pr-ricardo' }],
-    diaCiclo: 10,
-    pendencias: [
-      { id: 'pd-itau', tipo: 'devo', pessoa: 'Banco Itaú', descricao: 'Cheque especial negociado', valor: 2400, criadaEm: '2026-10-15' },
-      { id: 'pd-lucas', tipo: 'devo', pessoa: 'Lucas (irmão)', descricao: 'Empréstimo para o carro', valor: 500, criadaEm: '2026-11-03', obs: 'Combinei pagar quando der' },
-      { id: 'pr-ricardo', tipo: 'recebo', pessoa: 'Ricardo', descricao: 'Ingresso do show', valor: 350, criadaEm: '2026-11-20' },
+    versao: 2, configurado: true, diaCiclo: 5,
+    conferencia: { dia: 0, ultima: diaMais(-8) },
+    taxas: { cdi: 14.9, ipca: 4.5, atualizadoEm: '2027-01-10' },
+    categorias: [
+      cat('aluguel', 'Aluguel', 'Moradia'), cat('condominio', 'Condomínio', 'Moradia'), cat('luz', 'Conta de luz', 'Moradia'), cat('internet', 'Internet', 'Moradia'),
+      cat('supermercado', 'Supermercado', 'Vida diária'), cat('comer-fora', 'Jantar / comer fora', 'Vida diária'), cat('farmacia', 'Farmácia', 'Vida diária'),
+      cat('roupas', 'Roupas', 'Vida diária'), cat('petshop', 'PetShop', 'Vida diária'), cat('academia', 'Academia', 'Vida diária'), cat('gasolina', 'Gasolina', 'Vida diária'),
+      cat('eletronicos', 'Eletrônicos', 'Diversos'), cat('passeios', 'Passeios', 'Entretenimento'), cat('streaming', 'Streaming', 'Entretenimento'),
+      CAT_DIVIDAS, CAT_INVEST,
     ],
-    planejamentos: {},
-    investimentos: [
-      { id: 'inv-reserva', nome: 'Reserva de emergência', tipo: 'Reserva de emergência', instituicao: 'Nubank (caixinha)', meta: 15000, rendimento: { tipo: 'cdi', taxa: 100 }, saldos: [{ data: '2026-11-30', valor: 4000 }, { data: '2026-12-08', valor: 4812.3, ajuste: 12.3 }] },
-      { id: 'inv-tesouro', nome: 'Tesouro Selic 2029', tipo: 'Tesouro Direto', instituicao: 'XP', rendimento: { tipo: 'cdi', taxa: 100 }, saldos: [{ data: '2026-11-30', valor: 5200 }, { data: '2026-12-08', valor: 5231.2, ajuste: 31.2 }] },
+    tiposEntrada: [
+      { id: 'salario', nome: 'Salário', fixa: true, valorPrevisto: 5200, dia: 5 },
+      { id: 'comissao', nome: 'Comissão', fixa: true, variavel: true, valorPrevisto: 800, dia: 20 },
+      { id: 'freela', nome: 'Freela', fixa: false },
+      TIPO_TERCEIROS, TIPO_RESGATE,
     ],
-    orcamentos: {},
+    lancamentos: L, rendas: R, orcamentos: {},
     cartoes: [
-      { id: 'itau', nome: 'Cartão Itaú', cor: '#7A1C1C', diaVencimento: 10 },
-      { id: 'mp', nome: 'Cartão Mercado Pago', cor: '#2F3238', diaVencimento: 15 },
+      { id: 'nubank', nome: 'Nubank', cor: '#5B2A86', limite: 6000, diaFechamento: 3, diaVencimento: 10 },
+      { id: 'inter', nome: 'Inter', cor: '#C2561A', limite: 2500, diaFechamento: 25, diaVencimento: 5 },
     ],
-    recorrentes: [],
+    recorrentes: [{ id: 'rec-streaming', cartaoId: 'nubank', descricao: 'Streaming de filmes', valor: 55.9, categoriaId: 'streaming', inicio: '2026-11' }],
     contas: [
-      { id: 'c-aluguel', nome: 'Aluguel', valor: 1000, diaVencimento: 5, tipo: 'despesa', categoriaId: 'aluguel', faturasPagas: [] },
-      { id: 'c-luz', nome: 'Conta de luz', valor: 302.85, diaVencimento: 10, tipo: 'despesa', categoriaId: 'luz', faturasPagas: [] },
-      { id: 'c-agua', nome: 'Conta de água', valor: 81.24, diaVencimento: 12, tipo: 'despesa', categoriaId: 'agua', faturasPagas: [] },
-      { id: 'c-internet', nome: 'Internet', valor: 112.14, diaVencimento: 15, tipo: 'despesa', categoriaId: 'internet', faturasPagas: [] },
-      { id: 'c-academia', nome: 'Academia', valor: 109.9, diaVencimento: 5, tipo: 'despesa', categoriaId: 'academia', faturasPagas: [] },
-      { id: 'c-emprestimo', nome: 'Empréstimo Mercado Pago', valor: 440.46, diaVencimento: 20, tipo: 'despesa', categoriaId: 'emprestimo-mp', faturasPagas: [] },
-      { id: 'c-itau', nome: 'Fatura Cartão Itaú', valor: 0, tipo: 'fatura', cartaoId: 'itau', faturasPagas: [NOV, DEZ] },
-      { id: 'c-mp', nome: 'Fatura Cartão Mercado Pago', valor: 0, tipo: 'fatura', cartaoId: 'mp', faturasPagas: [NOV, DEZ] },
+      { id: 'c-aluguel', nome: 'Aluguel', valor: 1500, diaVencimento: 10, tipo: 'despesa', categoriaId: 'aluguel', faturasPagas: [] },
+      { id: 'c-condominio', nome: 'Condomínio', valor: 420, diaVencimento: 8, tipo: 'despesa', categoriaId: 'condominio', faturasPagas: [] },
+      { id: 'c-luz', nome: 'Conta de luz', valor: 180, diaVencimento: 15, tipo: 'despesa', categoriaId: 'luz', faturasPagas: [], variavel: true },
+      { id: 'c-internet', nome: 'Internet', valor: 99.9, diaVencimento: 20, tipo: 'despesa', categoriaId: 'internet', faturasPagas: [] },
+      { id: 'c-academia', nome: 'Academia', valor: 89.9, diaVencimento: 5, tipo: 'despesa', categoriaId: 'academia', faturasPagas: [] },
+      // Faturas pagas até janeiro (a de fevereiro ainda não)
+      { id: 'c-nubank', nome: 'Fatura Nubank', valor: 0, tipo: 'fatura', cartaoId: 'nubank', faturasPagas: ['2026-11', '2026-12', '2027-01'] },
+      { id: 'c-inter', nome: 'Fatura Inter', valor: 0, tipo: 'fatura', cartaoId: 'inter', faturasPagas: ['2026-11', '2026-12'] },
     ],
-    desejos: [],
-    planos: [],
+    pendencias: [
+      { id: 'pd-banco', tipo: 'devo', pessoa: 'Banco', descricao: 'Empréstimo pessoal', valor: 3000, criadaEm: '2026-11-01' },
+      { id: 'pr-bruno', tipo: 'recebo', pessoa: 'Bruno', descricao: 'Ingresso do show', valor: 400, criadaEm: '2026-11-08' },
+    ],
+    investimentos: [
+      { id: 'inv-reserva', nome: 'Reserva de emergência', tipo: 'Reserva de emergência', instituicao: 'Banco digital', meta: 15000, rendimento: { tipo: 'cdi', taxa: 100 }, saldos: [{ data: '2026-11-01', valor: 3000 }, { data: '2027-01-10', valor: 3955.4, ajuste: 55.4 }] },
+      { id: 'inv-tesouro', nome: 'Tesouro IPCA+', tipo: 'Tesouro Direto', instituicao: 'Corretora', rendimento: { tipo: 'ipca', taxa: 6 }, saldos: [{ data: '2026-11-01', valor: 2000 }] },
+    ],
+    planejamentos: {
+      '2026-11': { entradas: { salario: 5200, comissao: 800 }, contas: { 'c-luz': 190 }, pendencias: { 'pd-banco': 300 }, investimentos: { 'inv-reserva': 300 }, metas: {}, revisadoEm: '2026-11-05' },
+      '2026-12': { entradas: { salario: 5200, comissao: 930 }, contas: { 'c-luz': 214.7 }, pendencias: { 'pd-banco': 300, 'pr-bruno': 150 }, investimentos: { 'inv-reserva': 300 }, metas: { 'meta-viagem': 200 }, revisadoEm: '2026-12-05' },
+      '2027-01': { entradas: { salario: 5200, comissao: 820 }, contas: {}, pendencias: { 'pd-banco': 300 }, investimentos: { 'inv-reserva': 300 }, metas: { 'meta-viagem': 200 }, revisadoEm: '2027-01-05' },
+    },
+    desejos: [
+      { id: 'meta-reserva', nome: 'Reserva de emergência', preco: 15000, guardado: 0, prioridade: 'alta', comprado: false, tipo: 'reserva', pct: 6, investimentoId: 'inv-reserva', dataAlvo: '2028-06', criadoEm: '2026-11-05' },
+      { id: 'meta-viagem', nome: 'Viagem de férias', preco: 6000, guardado: 1400, prioridade: 'media', comprado: false, dataAlvo: '2027-07', criadoEm: '2026-11-05' },
+      { id: 'meta-divida', nome: 'Quitar o empréstimo', preco: 3000, guardado: 0, prioridade: 'alta', comprado: false, tipo: 'divida', refId: 'pd-banco', criadoEm: '2026-11-05' },
+      { id: 'meta-comer', nome: 'Gastar menos comendo fora', preco: 0, guardado: 0, prioridade: 'media', comprado: false, tipo: 'reduzir', refId: 'comer-fora', pct: 15, criadoEm: '2026-12-01' },
+      { id: 'meta-renda', nome: 'Guardar 10% da renda', preco: 0, guardado: 0, prioridade: 'media', comprado: false, tipo: 'poupanca', pct: 10, criadoEm: '2026-12-01' },
+      { id: 'meta-ano', nome: 'Guardar em 2027', preco: 6000, guardado: 0, prioridade: 'baixa', comprado: false, tipo: 'anual', ano: '2027', dataAlvo: '2027-12', criadoEm: '2027-01-02' },
+      { id: 'meta-celular', nome: 'Celular novo', preco: 2500, guardado: 0, prioridade: 'baixa', comprado: false, criadoEm: '2026-12-10' },
+    ],
+    // Tarefas e rotina: datas a partir de hoje, para a agenda sempre ter o que mostrar
+    planos: [
+      { id: 'pl-oleo-1', titulo: 'Trocar o óleo do carro', prazo: 'data', data: diaMais(-150), criadoEm: diaMais(-160), feito: true, feitoEm: diaMais(-150), repete: 'semestral', serie: 'pl-oleo', area: 'carro', pacote: 'carro' },
+      { id: 'pl-oleo-2', titulo: 'Trocar o óleo do carro', prazo: 'data', data: diaMais(30), criadoEm: diaMais(-150), feito: false, repete: 'semestral', serie: 'pl-oleo', area: 'carro', pacote: 'carro', avisoDias: [7] },
+      { id: 'pl-pneus', titulo: 'Calibrar os pneus', prazo: 'data', data: diaMais(1), criadoEm: diaMais(-14), feito: false, repete: 'quinzenal', area: 'carro', pacote: 'carro' },
+      { id: 'pl-ipva', titulo: 'Pagar o IPVA', prazo: 'data', data: diaMais(4), criadoEm: diaMais(-10), feito: false, area: 'carro', valor: 1180, categoriaId: 'gasolina', obs: 'Cota única com desconto' },
+      { id: 'pl-dentista', titulo: 'Marcar dentista', prazo: 'semana', criadoEm: diaMais(0), feito: false, area: 'saude' },
+      { id: 'pl-cnh', titulo: 'Renovar a CNH', prazo: 'data', data: diaMais(33), criadoEm: diaMais(-20), feito: false, area: 'documentos', avisoDias: [60, 30, 7], valor: 380, checklist: [{ id: 'ck1', texto: 'Exame médico', feito: true }, { id: 'ck2', texto: 'Pagar a taxa do Detran', feito: false }, { id: 'ck3', texto: 'Agendar a foto', feito: false }] },
+      { id: 'pl-cobrar', titulo: 'Cobrar o Bruno', prazo: 'data', data: diaMais(2), criadoEm: diaMais(-5), feito: false, repete: 'quinzenal', area: 'financas', origem: { tipo: 'pendencia', id: 'pr-bruno' } },
+      { id: 'pl-assin', titulo: 'Revisar as assinaturas', prazo: 'mes', criadoEm: diaMais(-3), feito: false, area: 'financas' },
+      { id: 'pl-academia', titulo: 'Academia', prazo: 'semana', criadoEm: diaMais(-30), feito: false, area: 'saude', habito: { vezes: 3, registros: [diaMais(-15), diaMais(-13), diaMais(-11), diaMais(-8), diaMais(-6), diaMais(-4), diaMais(-1)] } },
+      { id: 'pl-presente', titulo: 'Comprar presente da mãe', prazo: 'data', data: diaMais(-2), criadoEm: diaMais(-12), feito: false, area: 'pessoal', valor: 150 },
+    ],
   }
 }
+function diaMais(n: number) { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
 /** Usuário novo: tudo vazio. Categorias, entradas, cartões e contas são cadastrados por ele no primeiro acesso. */
 export function estadoBase(): Estado {
