@@ -229,11 +229,24 @@ export function mediaPorCategoria(e: Estado, mes: string) {
   return { media, meses }
 }
 
+/**
+ * Primeiro dia de uso do app (o lançamento ou entrada criado mais cedo). Contas, faturas e entradas
+ * que venceram antes disso são de antes do PTKash: não aparecem como atrasadas nem ocupam o limite.
+ */
+export function inicioUso(e: Estado) {
+  let m = ''
+  for (const x of [...e.lancamentos, ...e.rendas]) if (x.criadoEm && (!m || x.criadoEm < m)) m = x.criadoEm
+  return m.slice(0, 10)
+}
+
 /** Quanto do limite do cartão está comprometido: faturas a partir do mês atual que não foram pagas. */
 export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
   const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
   const pagas = new Set(conta?.faturasPagas ?? [])
   const anterior = somaMes(mesAtual, -1)
+  const k = e.cartoes.find((x) => x.id === cartaoId), ini = inicioUso(e)
+  // Fatura que venceu antes de começar a usar o app já foi paga lá fora
+  const antiga = (m: string) => { const v = vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento); return !!ini && !!v && v < ini }
   let usado = 0
   for (const l of e.lancamentos) {
     if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId) continue
@@ -241,7 +254,7 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
     for (let i = 0; i < n; i++) {
       const m = mesDaParcela(e, l, i)
       // Faturas deste mês em diante e a do mês anterior se ainda não foi paga (atrasada ou vencendo)
-      if ((m >= mesAtual || m === anterior) && !pagas.has(m)) usado += valorParcela(l.valor, n, i)
+      if ((m >= mesAtual || m === anterior) && !pagas.has(m) && !antiga(m)) usado += valorParcela(l.valor, n, i)
     }
   }
   if (!pagas.has(mesAtual)) usado += soma(e.recorrentes.filter((r) => r.cartaoId === cartaoId && r.inicio <= mesAtual && (!r.fim || r.fim >= mesAtual)))
@@ -361,6 +374,30 @@ export function pagarConta(s: Estado, item: ItemConta): Estado {
   const hoje = hojeISO()
   const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
   return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
+}
+
+// ---------- Situação do cartão hoje (independe do mês aberto na tela) ----------
+export interface FaturaHoje { mesRef: string; valor: number; fecha?: string; vence?: string; paga: boolean }
+/**
+ * As faturas que importam hoje num cartão, para qualquer dia de fechamento e vencimento:
+ * `aberta` = a que recebe as compras de hoje; `fechadas` = as que já fecharam e ainda não foram pagas (com valor).
+ * Fatura do mês M fecha no dia de fechamento de M (compras desse dia já vão para a seguinte) e vence em
+ * `vencimentoDaFatura` (no mesmo mês ou no seguinte, quando o vencimento vem antes do fechamento).
+ */
+export function situacaoCartao(e: Estado, cartaoId: string, hoje = hojeISO()) {
+  const k = e.cartoes.find((x) => x.id === cartaoId)
+  const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
+  const pagas = conta?.faturasPagas ?? []
+  // Sem dia de fechamento cadastrado, a fatura é a do mês do calendário (como na planilha) e não há data de fechamento
+  const fechaEm = (m: string) => k?.diaFechamento ? diaMes(m, k.diaFechamento) : undefined
+  const info = (m: string): FaturaHoje => ({ mesRef: m, valor: soma(faturaDoMes(e, cartaoId, m)), fecha: fechaEm(m), vence: vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento), paga: pagas.includes(m) })
+  const mAberta = mesFatura(hoje, k?.diaFechamento)
+  const aberta = info(mAberta)
+  const ini = inicioUso(e)
+  const fechadas = [somaMes(mAberta, -3), somaMes(mAberta, -2), somaMes(mAberta, -1)].map(info).filter((f) => f.valor > 0 && !f.paga && !(ini && f.vence && f.vence < ini))
+  // Para pagar pelo mesmo caminho das contas ("Paguei" marca a fatura como paga)
+  const item = (f: FaturaHoje): ItemConta | undefined => conta ? { chave: `${conta.id}:${f.mesRef}`, conta, mesRef: f.mesRef, valor: f.valor, pago: f.paga, vence: f.vence } : undefined
+  return { aberta, fechadas, item, semFechamento: !k?.diaFechamento }
 }
 
 // ---------- Investimentos ----------

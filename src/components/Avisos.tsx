@@ -1,4 +1,4 @@
-import { contasDoMes, limiteUsado, pagarConta, useStore } from '../store'
+import { contasDoMes, inicioUso, limiteUsado, pagarConta, useStore } from '../store'
 import { fmt, hojeISO, mesDe } from '../util'
 import { Icone, toast } from './ui'
 
@@ -12,7 +12,7 @@ export function Avisos() {
   if (mes !== mesHoje) return null
   const dia = (iso: string) => Math.round((new Date(iso + 'T12:00:00').getTime() - new Date(hoje + 'T12:00:00').getTime()) / 864e5)
   const contas = contasDoMes(estado, mesHoje)
-    .filter((x) => !x.pago && x.valor > 0 && x.vence && dia(x.vence) <= 3 && dia(x.vence) >= -15)
+    .filter((x) => !x.pago && x.valor > 0 && x.vence && dia(x.vence) <= 3 && dia(x.vence) >= -15 && !(inicioUso(estado) && x.vence < inicioUso(estado)))
   const cartoes = estado.cartoes
     .filter((k) => k.limite && k.limite > 0)
     .map((k) => ({ k, usado: limiteUsado(estado, k.id, mesHoje) }))

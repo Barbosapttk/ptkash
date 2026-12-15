@@ -17,6 +17,9 @@ export function Resumo() {
   const dados = useMemo(() => meses.map((m) => {
     const itens = itensDoMes(estado, m)
     const rendas = rendasDoMes(estado, m)
+    // Mês futuro só com assinaturas e parcelas previstas não conta como mês com lançamentos (senão a média cai)
+    const soPrevisao = m > hoje && !rendas.length && !itens.some((x) => x.origem !== 'recorrente' && x.origem !== 'parcela')
+    if (soPrevisao) return { mes: m, itens: [], rendas: [], renda: 0, despesa: 0 }
     return { mes: m, itens, rendas, renda: soma(rendas), despesa: soma(itens) }
   }), [estado, ano]) // eslint-disable-line react-hooks/exhaustive-deps
 

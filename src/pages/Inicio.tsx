@@ -1,6 +1,6 @@
 import { CartaoConferencia } from '../components/ConferenciaSemanal'
 import { useMemo } from 'react'
-import { contasDoMes, nomeCiclo, pagarConta, previsoesDoCiclo, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
+import { contasDoMes, nomeCiclo, pagarConta, previsoesDoCiclo, itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore, situacaoCartao } from '../store'
 import { GRUPOS, type Grupo } from '../types'
 import { fmt, nomeMes, somaMes } from '../util'
 import { Icone, Topo, toast } from '../components/ui'
@@ -62,6 +62,8 @@ export function Inicio() {
   }))
 
   const contas = contasDoMes(estado, mes).filter((x) => !x.pago && x.valor > 0)
+  // Faturas abertas dos cartões hoje (as compras ainda estão entrando)
+  const abertaCartoes = Math.round(estado.cartoes.reduce((t, k) => { const a = situacaoCartao(estado, k.id).aberta; return contas.some((x) => x.conta.cartaoId === k.id && x.mesRef === a.mesRef) ? t : t + a.valor }, 0) * 100) / 100
 
   return (
     <>
@@ -131,6 +133,7 @@ export function Inicio() {
             </div>
           ))}
           {contas.length > 6 && <button className="link" style={{ alignSelf: 'flex-start' }} onClick={() => irPara('contas')}>+ {contas.length - 6} contas</button>}
+          {abertaCartoes > 0 && <button className="link sub" style={{ alignSelf: 'flex-start', textAlign: 'left' }} onClick={() => irPara('cartoes')}>Fatura aberta dos cartões: {fmt(abertaCartoes)} (ainda recebendo compras)</button>}
         </section>
       </div>
 

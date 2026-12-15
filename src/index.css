@@ -425,3 +425,6 @@ details.card > summary { cursor: pointer; }
 .recebido-link { font-weight: 700; color: inherit; display: inline-flex; gap: 6px; align-items: center; }
 .recebimentos { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); }
 .recebimentos .linha { gap: 10px; }
+
+.tile-fechada { display: block; font-size: 12px; margin-bottom: 6px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.28); }
+.fatura-aberta { opacity: .85; }
