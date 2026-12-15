@@ -1,6 +1,6 @@
 import { NotaCartao } from '../components/NotaCartao'
 import { useRef, useState } from 'react'
-import { useStore } from '../store'
+import { useStore, primeiraFaturaRecorrente } from '../store'
 import { estadoBase, migrar } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
@@ -13,11 +13,14 @@ import { googleLiberado } from '../google'
 import { CampoDiaCiclo } from '../components/CampoDiaCiclo'
 import { JaNoCartao } from '../components/JaNoCartao'
 
-type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados' | 'conta'
+export type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados' | 'conta'
+/** Aba pedida por um atalho de outra tela (ex.: "Configurar cartões"); usada uma vez ao abrir Ajustes. */
+let abaPedida: Aba | null = null
+export function pedirAbaAjustes(a: Aba) { abaPedida = a }
 const ABAS: [Aba, string][] = [['categorias', 'Categorias'], ['entradas', 'Tipos de entrada'], ['cartoes', 'Cartões'], ['google', 'Google Agenda'], ['dados', 'Dados e backup'], ['conta', 'Conta']]
 
 export function Ajustes() {
-  const [aba, setAba] = useState<Aba>('categorias')
+  const [aba, setAba] = useState<Aba>(() => { const a = abaPedida ?? 'categorias'; abaPedida = null; return a })
   const { email, modo } = useStore()
   const abas = ABAS.filter(([id]) => id !== 'google' || googleLiberado(email, modo))
   return (
@@ -123,15 +126,14 @@ function TiposEntrada() {
         <div className="card-head"><h2>Tipos de entrada</h2><span className="sub">Entradas do mesmo tipo ficam ligadas entre si</span></div>
         <div className="tabela-wrap">
           <table style={{ minWidth: 520 }}>
-            <thead><tr><th>Nome</th><th>Fixa (todo mês)</th><th>Valor previsto</th><th>Dia</th><th><span className="sr">Ações</span></th></tr></thead>
+            <thead><tr><th>Nome</th><th>Valor previsto todo mês</th><th>Dia</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {estado.tiposEntrada.map((t) => {
                 return (
                   <tr key={t.id}>
                     <td><input className="input" aria-label="Nome" defaultValue={t.nome} onBlur={(e) => e.target.value.trim() && e.target.value !== t.nome && editar(t.id, 'nome', e.target.value.trim())} /></td>
-                    <td><label className="chk"><input type="checkbox" checked={t.fixa} onChange={(e) => editar(t.id, 'fixa', e.target.checked)} /> {t.fixa ? 'Sim' : 'Não'}</label></td>
                     <td><input className="input mini" aria-label={`Valor previsto de ${t.nome}`} inputMode="decimal" placeholder="0,00" defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
-                      onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : undefined; if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} /></td>
+                      onBlur={(e) => { const v = e.target.value.trim() ? parseValor(e.target.value) : undefined; if (v === undefined || v >= 0) { editar(t.id, 'valorPrevisto', v); editar(t.id, 'fixa', !!v && v > 0) } }} /></td>
                     <td><input className="input mini" style={{ width: 70 }} aria-label={`Dia de ${t.nome}`} type="number" min={1} max={31} defaultValue={t.dia ?? ''}
                       onBlur={(e) => { const n = Number(e.target.value); editar(t.id, 'dia', e.target.value === '' ? undefined : n >= 1 && n <= 31 ? Math.floor(n) : t.dia) }} /></td>
                     <td><button className="icone-btn mini" aria-label={`Excluir ${t.nome}`} onClick={() => excluir(t.id, t.nome)}><Icone n="lixo" s={16} /></button></td>
@@ -148,7 +150,7 @@ function TiposEntrada() {
         <h2>Novo tipo de entrada</h2>
         <div className="campo"><label className="label" htmlFor="nt-nome">Nome</label><input id="nt-nome" className="input" placeholder="Ex.: Freela" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
         <button className="btn claro" type="submit">Adicionar tipo</button>
-        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Entrada com <strong>valor previsto</strong> aparece em "Entradas previstas" e em A receber, e você vai registrando o que chegar. Marque como <strong>fixa</strong> a que cai todo mês mesmo sem valor certo.</p>
+        <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Entrada <strong>com valor previsto</strong> é esperada todo mês: aparece em "Entradas previstas" e em A receber, e você vai registrando o que chegar. Se o valor muda todo mês, deixe <strong>sem valor</strong> e só registre o que entrar.</p>
       </form>
       </div>
     </div>
@@ -161,7 +163,18 @@ function CartoesConfig() {
   const { estado, atualizar } = useStore()
   const mesAtual = mesDe(hojeISO())
   const [novoCartao, setNovoCartao] = useState('')
-  const [rc, setRc] = useState({ cartaoId: estado.cartoes[0]?.id ?? '', descricao: '', valor: '', categoriaId: estado.categorias[0]?.id ?? '', inicio: mesAtual })
+  // inicio vazio = automático: a fatura da próxima cobrança (pelo dia e pelo fechamento do cartão)
+  const [rc, setRc] = useState({ cartaoId: estado.cartoes[0]?.id ?? '', descricao: '', valor: '', categoriaId: estado.categorias[0]?.id ?? '', inicio: '', dia: '' })
+  const diaRc = rc.dia.trim() ? Number(rc.dia) : undefined
+  const inicioRc = rc.inicio || primeiraFaturaRecorrente(estado, rc.cartaoId, diaRc && diaRc >= 1 && diaRc <= 31 ? diaRc : undefined)
+  const [editRc, setEditRc] = useState<{ id: string; valor: string; dia: string; inicio: string } | null>(null)
+  function salvarRc() {
+    if (!editRc) return
+    const v = parseValor(editRc.valor), d = editRc.dia.trim() ? Number(editRc.dia) : undefined
+    if (!(v > 0) || (d !== undefined && !(d >= 1 && d <= 31)) || !editRc.inicio) { toast('Confira o valor, o dia (1 a 31) e a primeira fatura'); return }
+    atualizar((s) => ({ ...s, recorrentes: s.recorrentes.map((r) => (r.id === editRc.id ? { ...r, valor: v, dia: d, inicio: editRc.inicio } : r)) }))
+    setEditRc(null); toast('Cobrança atualizada')
+  }
   const [erroRc, setErroRc] = useState('')
 
   const editar = (id: string, campo: string, v: unknown) => atualizar((s) => ({ ...s, cartoes: s.cartoes.map((c) => (c.id === id ? { ...c, [campo]: v } : c)) }))
@@ -189,9 +202,10 @@ function CartoesConfig() {
     e.preventDefault()
     const v = parseValor(rc.valor)
     if (!rc.descricao.trim() || !(v > 0) || !rc.cartaoId || !rc.categoriaId) { setErroRc('Preencha cartão, descrição, categoria e um valor maior que zero.'); return }
+    if (diaRc !== undefined && !(diaRc >= 1 && diaRc <= 31)) { setErroRc('O dia da cobrança vai de 1 a 31.'); return }
     setErroRc('')
-    atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio: rc.inicio }] }))
-    setRc({ ...rc, descricao: '', valor: '' })
+    atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio: inicioRc, dia: diaRc }] }))
+    setRc({ ...rc, descricao: '', valor: '', dia: '', inicio: '' })
     toast('Recorrente adicionada')
   }
   async function encerrar(id: string, desc: string) {
@@ -223,10 +237,22 @@ function CartoesConfig() {
               </div>
               <div className="sub-titulo">Cobranças recorrentes neste cartão</div>
               {recs.length === 0 && <p className="sub" style={{ margin: 0 }}>Nenhuma. Use o formulário ao lado para cadastrar assinaturas e compras fixas.</p>}
-              {recs.map((r) => (
+              {recs.map((r) => editRc?.id === r.id ? (
+                <div className="rc-edit" key={r.id}>
+                  <div className="forte">{r.descricao}</div>
+                  <div className="rc-edit-campos">
+                    <div className="campo"><label className="label" htmlFor={`erv-${r.id}`}>Valor por mês</label><input id={`erv-${r.id}`} className="input" inputMode="decimal" value={editRc.valor} onChange={(e) => setEditRc({ ...editRc, valor: e.target.value })} /></div>
+                    <div className="campo"><label className="label" htmlFor={`erd-${r.id}`}>Dia da cobrança</label><input id={`erd-${r.id}`} className="input" type="number" min={1} max={31} placeholder="—" value={editRc.dia} onChange={(e) => setEditRc({ ...editRc, dia: e.target.value })} /></div>
+                    <div className="campo"><label className="label" htmlFor={`eri-${r.id}`}>Primeira fatura</label><input id={`eri-${r.id}`} className="input" type="month" value={editRc.inicio} onChange={(e) => setEditRc({ ...editRc, inicio: e.target.value })} /></div>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8 }}><button className="btn peq red" onClick={salvarRc}>Salvar</button><button className="btn peq" onClick={() => setEditRc(null)}>Cancelar</button></div>
+                </div>
+              ) : (
                 <div className="linha" key={r.id}>
-                  <div><div className="forte">{r.descricao}</div><div className="sub">{estado.categorias.find((x) => x.id === r.categoriaId)?.nome} · desde {nomeMes(r.inicio)}</div></div>
-                  <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><span className="forte">{fmt(r.valor)}/mês</span><button className="btn peq" onClick={() => encerrar(r.id, r.descricao)}>Encerrar</button></div>
+                  <div style={{ minWidth: 0 }}><div className="forte">{r.descricao}</div><div className="sub">{estado.categorias.find((x) => x.id === r.categoriaId)?.nome}{r.dia ? ` · cobra dia ${r.dia}` : ''} · desde a fatura de {nomeMes(r.inicio).toLowerCase()}</div></div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}><span className="forte">{fmt(r.valor)}/mês</span>
+                    <button className="btn peq" onClick={() => setEditRc({ id: r.id, valor: valorParaCampo(r.valor), dia: r.dia ? String(r.dia) : '', inicio: r.inicio })}>Editar</button>
+                    <button className="btn peq" onClick={() => encerrar(r.id, r.descricao)}>Encerrar</button></div>
                 </div>
               ))}
               <p className="sub" style={{ margin: 0 }}>Compras novas parceladas são lançadas no "Novo gasto", escolhendo o cartão e o número de parcelas.</p>
@@ -246,8 +272,10 @@ function CartoesConfig() {
           <div className="campo"><label className="label" htmlFor="rc-d">Descrição</label><input id="rc-d" className="input" placeholder="Ex.: Streaming, plano de celular" value={rc.descricao} onChange={(e) => setRc({ ...rc, descricao: e.target.value })} /></div>
           <div className="grid2">
             <div className="campo"><label className="label" htmlFor="rc-v">Valor por mês</label><input id="rc-v" className="input" inputMode="decimal" placeholder="0,00" value={rc.valor} onChange={(e) => setRc({ ...rc, valor: e.target.value })} /></div>
-            <div className="campo"><label className="label" htmlFor="rc-i">A partir de</label><input id="rc-i" className="input" type="month" value={rc.inicio} onChange={(e) => setRc({ ...rc, inicio: e.target.value || mesAtual })} /></div>
+            <div className="campo"><label className="label" htmlFor="rc-dia">Dia da cobrança</label><input id="rc-dia" className="input" type="number" min={1} max={31} placeholder="Ex.: 20" value={rc.dia} onChange={(e) => setRc({ ...rc, dia: e.target.value, inicio: '' })} /></div>
           </div>
+          <div className="campo"><label className="label" htmlFor="rc-i">Primeira fatura</label><input id="rc-i" className="input" type="month" value={inicioRc} onChange={(e) => setRc({ ...rc, inicio: e.target.value })} /></div>
+          <p className="sub" style={{ margin: 0 }}>Pelo dia da cobrança e pelo fechamento do cartão, a primeira cobrança entra na fatura de {nomeMes(inicioRc).toLowerCase()}. Ela só ocupa o limite depois de cobrada.</p>
           <div className="campo"><label className="label" htmlFor="rc-cat">Categoria</label>
             <select id="rc-cat" className="input" value={rc.categoriaId} onChange={(e) => setRc({ ...rc, categoriaId: e.target.value })}>
               {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}

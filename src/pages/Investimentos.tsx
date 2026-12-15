@@ -1,3 +1,4 @@
+import { buscarTaxasBC } from '../taxas'
 import { useEffect, useRef, useState } from 'react'
 import { aportesDe, estimativaInvestimento, rendimentoInvestimento, resgatesDe, saldoAtualInvestimento, saldoInvestimento, taxaAnual, useStore } from '../store'
 import { CAT_INVEST, TIPO_RESGATE, TIPOS_INVESTIMENTO } from '../seed'
@@ -102,7 +103,7 @@ function ItemInvestimento({ i, onEditar, onExcluir, abrir }: { i: Investimento; 
             {rendimento ? `${rendimento > 0 ? 'rendeu' : 'perdeu'} ${fmt(Math.abs(rendimento))} (${pct(rendimento, investido)})` : 'sem rendimento informado'}
           </div>
           {est.estimado !== null && est.estimado !== est.conferido && <div className="sub" title="Estimativa bruta, antes do imposto. Confira com o banco na conferência da semana.">estimado · conferido {fmt(est.conferido)} em {dataBR(est.desde!)}</div>}
-          {faltaTaxa && <div className="sub amarelo">informe o {i.rendimento!.tipo === 'ipca' ? 'IPCA' : 'CDI'} para estimar</div>}
+          {faltaTaxa && <div className="sub amarelo">{estado.taxas?.manual ? `informe o ${i.rendimento!.tipo === 'ipca' ? 'IPCA' : 'CDI'} para estimar` : `buscando o ${i.rendimento!.tipo === 'ipca' ? 'IPCA' : 'CDI'} no Banco Central`}</div>}
         </div>
       </div>
       {i.meta ? <>
@@ -140,8 +141,9 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
   function salvar(e: React.FormEvent) {
     e.preventDefault()
     if (!nome.trim()) { setErro('Dê um nome (ex.: Reserva de emergência, CDB do banco).'); return }
-    const s = parseValor(saldo)
-    if (!orig && !(s >= 0)) { setErro('Digite quanto tem aplicado hoje (pode ser 0,00).'); return }
+    // Em branco = começa do zero (o campo de valor não deixa digitar 0,00)
+    const s = saldo.trim() === '' ? 0 : parseValor(saldo)
+    if (!orig && !(s >= 0)) { setErro('Digite quanto tem aplicado hoje, ou deixe em branco se começa do zero.'); return }
     const m = meta.trim() ? parseValor(meta) : undefined
     const rend = montarRendimento(rTipo, rTaxa)
     if (typeof rend === 'string') { setErro(rend); return }
@@ -161,7 +163,7 @@ function FormInvestimento({ orig, onFim }: { orig?: Investimento; onFim?: () => 
       <div className="campo"><label className="label" htmlFor={`ii-${id}`}>Onde está (opcional)</label>
         <input id={`ii-${id}`} className="input" placeholder="Ex.: banco ou corretora" value={instituicao} onChange={(e) => setInstituicao(e.target.value)} /></div>
       {!orig && <div className="campo"><label className="label" htmlFor={`is-${id}`}>Quanto tem hoje (R$)</label>
-        <input id={`is-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></div>}
+        <input id={`is-${id}`} className="input" inputMode="decimal" placeholder="Em branco = 0,00" value={saldo} onChange={(e) => setSaldo(e.target.value)} /></div>}
       <div className="campo"><label className="label" htmlFor={`im-${id}`}>Meta (opcional)</label>
         <input id={`im-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={meta} onChange={(e) => setMeta(e.target.value)} /></div>
       <div className="campo largo"><label className="label" htmlFor={`io-${id}`}>Observação (opcional)</label>
@@ -202,36 +204,83 @@ export function CamposRendimento({ id, tipo, taxa, onTipo, onTaxa }: { id: strin
   </>
 }
 
-/** CDI e IPCA que você informa (% ao ano). Servem para estimar quanto os investimentos renderam. */
+const LS_TENTATIVA = 'ptkash:taxas-tentativa'
+/**
+ * Mantém o CDI e o IPCA em dia sozinho: uma vez por dia (com o app aberto e investimentos cadastrados), busca no
+ * Banco Central. Não mexe se a pessoa preferiu informar à mão.
+ */
+export function useTaxasAutomaticas() {
+  const { estado, atualizar, pronto } = useStore()
+  const precisa = pronto && estado.investimentos.length > 0 && !estado.taxas?.manual && estado.taxas?.atualizadoEm !== hojeISO()
+  useEffect(() => {
+    if (!precisa) return
+    let tentou: string | null = null
+    try { tentou = localStorage.getItem(LS_TENTATIVA) } catch { /* sem armazenamento */ }
+    if (tentou === hojeISO()) return // já tentou hoje (sem conseguir): tenta de novo amanhã
+    try { localStorage.setItem(LS_TENTATIVA, hojeISO()) } catch { /* sem armazenamento */ }
+    buscarTaxasBC().then((t) => {
+      if (!t) return
+      atualizar((s) => (s.taxas?.manual ? s : { ...s, taxas: { cdi: t.cdi ?? s.taxas?.cdi, ipca: t.ipca ?? s.taxas?.ipca, atualizadoEm: hojeISO(), fonte: 'bcb' } }))
+    })
+  }, [precisa, atualizar])
+}
+
+/** CDI e IPCA (% ao ano): automáticos do Banco Central ou informados à mão. Servem para estimar quanto os investimentos renderam. */
 function TaxasReferencia() {
   const { estado, atualizar } = useStore()
   const tx = estado.taxas ?? {}
   const [cdi, setCdi] = useState(tx.cdi !== undefined ? String(tx.cdi).replace('.', ',') : '')
   const [ipca, setIpca] = useState(tx.ipca !== undefined ? String(tx.ipca).replace('.', ',') : '')
+  const [buscando, setBuscando] = useState(false)
   const num = (t: string) => { const v = Number(t.replace(',', '.')); return t.trim() && v > 0 && v < 100 ? v : undefined }
   const mudou = num(cdi) !== tx.cdi || num(ipca) !== tx.ipca
-  const antiga = tx.atualizadoEm && (Date.now() - new Date(tx.atualizadoEm + 'T12:00:00').getTime()) / 86400000 > 45
+  const pct = (v?: number) => (v !== undefined ? `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%` : '—')
   function salvar(e: React.FormEvent) {
     e.preventDefault()
-    atualizar((s) => ({ ...s, taxas: { cdi: num(cdi), ipca: num(ipca), atualizadoEm: hojeISO() } }))
-    toast('Taxas atualizadas: as estimativas já usam os novos valores')
+    atualizar((s) => ({ ...s, taxas: { cdi: num(cdi), ipca: num(ipca), atualizadoEm: hojeISO(), manual: true, fonte: 'manual' } }))
+    toast('Taxas salvas: as estimativas já usam os novos valores')
   }
+  async function automatico() {
+    setBuscando(true)
+    const t = await buscarTaxasBC()
+    setBuscando(false)
+    if (!t) { toast('Não consegui falar com o Banco Central agora. Tente de novo mais tarde.'); return }
+    atualizar((s) => ({ ...s, taxas: { cdi: t.cdi ?? s.taxas?.cdi, ipca: t.ipca ?? s.taxas?.ipca, atualizadoEm: hojeISO(), fonte: 'bcb' } }))
+    setCdi(t.cdi !== undefined ? String(t.cdi).replace('.', ',') : cdi); setIpca(t.ipca !== undefined ? String(t.ipca).replace('.', ',') : ipca)
+    toast('CDI e IPCA atualizados pelo Banco Central')
+  }
+  if (!tx.manual) return (
+    <section className="card" aria-label="Taxas de referência">
+      <div className="card-head"><h2>Taxas de referência</h2>{tx.atualizadoEm && <span className="sub">atualizadas em {dataBR(tx.atualizadoEm)}</span>}</div>
+      <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Vêm sozinhas do Banco Central, uma vez por dia. Com elas o app estima quanto cada investimento rendeu.</p>
+      <div className="taxas-ref">
+        <div><span className="label">CDI (ao ano)</span><div className="forte">{pct(tx.cdi)}</div></div>
+        <div><span className="label">IPCA 12 meses</span><div className="forte">{pct(tx.ipca)}</div></div>
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className="btn peq" onClick={automatico} disabled={buscando}>{buscando ? 'Buscando…' : 'Atualizar agora'}</button>
+        <button className="btn peq" onClick={() => atualizar((s) => ({ ...s, taxas: { ...(s.taxas ?? {}), manual: true, fonte: 'manual' } }))}>Prefiro informar à mão</button>
+      </div>
+    </section>
+  )
   return (
     <form className="card" onSubmit={salvar} aria-label="Taxas de referência">
-      <div className="card-head"><h2>Taxas de referência</h2>{tx.atualizadoEm && <span className={`sub${antiga ? ' amarelo' : ''}`}>atualizadas em {dataBR(tx.atualizadoEm)}</span>}</div>
-      <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Valores ao ano. O CDI e o IPCA mudam de tempos em tempos: veja no app do seu banco ou no site do Banco Central.</p>
+      <div className="card-head"><h2>Taxas de referência</h2>{tx.atualizadoEm && <span className="sub">informadas em {dataBR(tx.atualizadoEm)}</span>}</div>
+      <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>Valores ao ano, informados por você. Para o app buscar sozinho no Banco Central, use "Voltar ao automático".</p>
       <div className="taxas-ref">
         <div className="campo"><label className="label" htmlFor="tx-cdi">CDI (% ao ano)</label>
           <input id="tx-cdi" className="input" inputMode="decimal" data-sem-mascara="1" placeholder="ex.: 14,15" value={cdi} onChange={(e) => setCdi(e.target.value.replace(/[^\d,.]/g, ''))} /></div>
         <div className="campo"><label className="label" htmlFor="tx-ipca">IPCA 12 meses (%)</label>
           <input id="tx-ipca" className="input" inputMode="decimal" data-sem-mascara="1" placeholder="ex.: 4,50" value={ipca} onChange={(e) => setIpca(e.target.value.replace(/[^\d,.]/g, ''))} /></div>
       </div>
-      <button className={`btn${mudou ? ' red' : ''}`} type="submit" disabled={!mudou} style={{ alignSelf: 'flex-start' }}>Salvar taxas</button>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button className={`btn${mudou ? ' red' : ''}`} type="submit" disabled={!mudou}>Salvar taxas</button>
+        <button type="button" className="btn" onClick={() => { atualizar((s) => ({ ...s, taxas: { ...(s.taxas ?? {}), manual: false } })); automatico() }}>Voltar ao automático</button>
+      </div>
     </form>
   )
 }
 
-/** Janela de aporte, resgate ou atualização de saldo. */
 export function MovimentoInvestimento({ acao, id, onFechar }: { acao: 'aporte' | 'resgate' | 'saldo'; id: string; onFechar: () => void }) {
   const { estado, atualizar } = useStore()
   const inv = estado.investimentos.find((i) => i.id === id)

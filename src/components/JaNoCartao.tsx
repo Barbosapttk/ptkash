@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore } from '../store'
+import { useStore, primeiraFaturaRecorrente } from '../store'
 import { GRUPOS, type Cartao, type Estado } from '../types'
 import { dataNaFatura, fmt, hojeISO, mesFatura, vencimentoDaFatura, nomeMes, parseValor, somaMes, uid } from '../util'
 import { Icone } from './ui'
@@ -27,6 +27,7 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
   const [desc, setDesc] = useState('')
   const [atual, setAtual] = useState('')
   const [total, setTotal] = useState('')
+  const [diaAss, setDiaAss] = useState('')
   // Categoria inicial: "Outros"/grupo Diversos, se existir (o total do mês mistura várias compras)
   const [cat, setCat] = useState((estado.categorias.find((c) => c.id === 'diversos') ?? estado.categorias.find((c) => c.grupo === 'Diversos') ?? estado.categorias[0])?.id ?? '')
   const [erro, setErro] = useState('')
@@ -59,7 +60,11 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
       atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data: dataNaFatura(inicio, cartao.diaFechamento), valor: Math.round(v * t * 100) / 100, descricao: desc.trim(), categoriaId: catPadrao, pagamento: 'cartao', cartaoId: id, parcelas: t, anterior: true }] }))
     } else {
       if (!desc.trim()) { setErro('Dê um nome para a assinatura (ex.: streaming de filmes).'); return false }
-      atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: id, descricao: desc.trim(), valor: v, categoriaId: catPadrao, inicio: aberta }] }))
+      const d = diaAss.trim() ? Number(diaAss) : undefined
+      if (d !== undefined && !(d >= 1 && d <= 31)) { setErro('O dia da cobrança vai de 1 a 31.'); return false }
+      // Começa na fatura da próxima cobrança (a que já fechou foi paga com ela)
+      atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: id, descricao: desc.trim(), valor: v, categoriaId: catPadrao, inicio: primeiraFaturaRecorrente(s, id, d), dia: d }] }))
+      setDiaAss('')
     }
     setValor(''); setDesc(''); setAtual(''); setTotal(''); setErro('')
     return true
@@ -86,13 +91,13 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
   const ajuda: Record<Aba, string> = {
     mes: `Fatura de ${nomeMes(aberta)}${fechaA ? `: fecha ${fechaA}` : ''}${venceA ? ` e vence ${venceA}` : ''}. Coloque o total que já está nela hoje, tirando as parcelas e assinaturas (essas você cadastra nas outras abas, senão contam duas vezes).`,
     fechada: `Fatura de ${nomeMes(fechada)}${fechaF ? `: fechou ${fechaF}` : ''}${venceF ? ` e ${venceuF ? 'venceu' : 'vence'} ${venceF}` : ''}. Só preencha se ela ainda não foi paga${venceuF ? ' (se você já pagou, deixe em branco)' : ''}. Ela aparece em Contas a pagar.`,
-    parcelas: 'Compras parceladas que ainda estão sendo pagas. O app lança as parcelas que faltam nas próximas faturas.',
-    assinaturas: 'Cobranças que vêm todo mês neste cartão (streaming, música, plano de celular…).',
+    parcelas: `Compras parceladas que ainda estão sendo pagas. Em "Parcela atual", coloque o número da parcela que está na fatura de ${nomeMes(aberta).toLowerCase()} (a aberta${venceA ? `, vence ${venceA}` : ''}): por exemplo, 3 de 4. O app lança as que faltam nas próximas faturas. Se alguma parcela vier com centavos diferentes, ajuste depois na fatura, na aba Cartões.`,
+    assinaturas: 'Cobranças que vêm todo mês neste cartão (streaming, música, plano de celular…). Com o dia da cobrança, o app sabe em que fatura cada uma entra e só conta no limite depois de cobrada.',
   }
   const lista = aba === 'mes' ? itensMes.map((l) => ({ id: l.id, txt: 'Total da fatura atual', v: fmt(l.valor), rm: () => removerLanc(l.id) }))
     : aba === 'fechada' ? itensFechada.map((l) => ({ id: l.id, txt: `Fatura de ${nomeMes(fechada)}`, v: fmt(l.valor), rm: () => removerLanc(l.id) }))
     : aba === 'parcelas' ? parcs.map((l) => ({ id: l.id, txt: l.descricao, v: `${l.parcelas}x de ${fmt(l.valor / l.parcelas!)}`, rm: () => removerLanc(l.id) }))
-    : recs.map((r) => ({ id: r.id, txt: r.descricao, v: `${fmt(r.valor)}/mês`, rm: () => removerRec(r.id) }))
+    : recs.map((r) => ({ id: r.id, txt: r.descricao, v: `${fmt(r.valor)}/mês${r.dia ? ` · dia ${r.dia}` : ''}`, rm: () => removerRec(r.id) }))
   const contagem: Record<Aba, number> = { mes: itensMes.length, fechada: itensFechada.length, parcelas: parcs.length, assinaturas: recs.length }
 
   return (
@@ -114,6 +119,8 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
           <div className="campo"><label className="label" htmlFor={`jt-${id}`}>De quantas</label>
             <input id={`jt-${id}`} className="input" type="number" min={2} max={48} placeholder="10" value={total} onChange={(e) => setTotal(e.target.value)} /></div>
         </>}
+        {aba === 'assinaturas' && <div className="campo"><label className="label" htmlFor={`jdia-${id}`}>Dia da cobrança</label>
+          <input id={`jdia-${id}`} className="input" type="number" min={1} max={31} placeholder="Ex.: 20" value={diaAss} onChange={(e) => setDiaAss(e.target.value)} /></div>}
         {(aba === 'parcelas' || aba === 'assinaturas') && <div className="campo"><label className="label" htmlFor={`jc-${id}`}>Categoria</label>
           <select id={`jc-${id}`} className="input" value={catPadrao} onChange={(e) => setCat(e.target.value)}>
             {GRUPOS.map((g) => <optgroup key={g} label={g}>{estado.categorias.filter((c) => c.grupo === g).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</optgroup>)}

@@ -64,3 +64,8 @@
 :root .kpis-invest .kpi:nth-child(1) .label { color: #5fc9ae; }
 :root .kpis-invest .kpi:nth-child(2) .label { color: var(--yel); }
 :root .kpis-invest .kpi:nth-child(3) .label { color: #8ab4f8; }
+/* Painel: cada número com a cor própria, seja qual for a posição */
+:root .kpis .kpi.cor-verde .label { color: #5fc9ae; }
+:root .kpis .kpi.cor-amarela .label { color: var(--yel); }
+:root .kpis .kpi.cor-vermelha .label { color: #f08a8a; }
+:root .kpis .kpi.cor-neutra .label { color: var(--mut); }

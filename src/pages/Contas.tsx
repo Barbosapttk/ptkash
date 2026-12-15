@@ -1,3 +1,6 @@
+import { pedirAbaAjustes } from './Ajustes'
+import { useNovaTarefa } from '../components/Tarefas'
+import { EM_TESTE } from '../recursos'
 import { useState } from 'react'
 import { cicloDaData, contasDoMes, faturaDoMes, informarValorConta, pagarConta, semValorFixo, soma, useStore, valorContaNoCiclo } from '../store'
 import { usePagarConta } from '../components/PagarConta'
@@ -7,6 +10,7 @@ import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
 
 export function Contas() {
   const { estado, mes, atualizar, irPara } = useStore()
+  const novaTarefa = useNovaTarefa()
   const cats = Object.fromEntries(estado.categorias.map((c) => [c.id, c]))
   const cartoes = Object.fromEntries(estado.cartoes.map((k) => [k.id, k]))
 
@@ -128,7 +132,7 @@ export function Contas() {
                       // Fatura: o vencimento é o do cartão (definido no cadastro do cartão)
                       cartoes[c.cartaoId!]?.diaVencimento
                         ? <span title="Vencimento do cartão. Para mudar: Ajustes → Cartões">Dia {cartoes[c.cartaoId!].diaVencimento}</span>
-                        : <button className="link amarelo" onClick={() => irPara('ajustes')}>Definir no cartão</button>
+                        : <button className="link amarelo" onClick={() => { pedirAbaAjustes('cartoes'); irPara('ajustes') }}>Definir no cartão</button>
                     ) : <>
                       <label className="sr" htmlFor={`d-${c.id}`}>Dia de vencimento de {c.nome}</label>
                       <input id={`d-${c.id}`} type="number" min={1} max={31} className="input mini" style={{ textAlign: 'left', width: 90, borderColor: c.diaVencimento ? undefined : 'var(--yel)' }} placeholder="definir"
@@ -148,7 +152,9 @@ export function Contas() {
                       <Icone n="check" s={14} w={2.6} /> {pago ? 'Paga' : 'Marcar como paga'}
                     </button>
                   </td>
-                  <td className="direita">{c.tipo === 'despesa' && <button className="icone-btn" style={{ width: 34, height: 34 }} aria-label={`Remover ${c.nome}`} onClick={() => apagar(c)}><Icone n="lixo" s={16} /></button>}</td>
+                  <td className="direita" style={{ whiteSpace: 'nowrap' }}>
+                    {EM_TESTE && <button className="icone-btn" style={{ width: 34, height: 34 }} aria-label={`Criar lembrete sobre ${c.nome}`} title="Criar lembrete (renegociar, cancelar, contestar)" onClick={() => novaTarefa({ origem: { tipo: 'conta', id: c.id }, area: 'financas', sugestoes: [`Renegociar ${c.nome}`, `Cancelar ${c.nome}`, `Contestar cobrança: ${c.nome}`] })}><Icone n="bell" s={16} /></button>}
+                    {c.tipo === 'despesa' && <button className="icone-btn" style={{ width: 34, height: 34 }} aria-label={`Remover ${c.nome}`} onClick={() => apagar(c)}><Icone n="lixo" s={16} /></button>}</td>
                 </tr>
               ))}
             </tbody>

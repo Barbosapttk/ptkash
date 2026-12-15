@@ -123,17 +123,16 @@ function PassoEntradas() {
   return (
     <div className="pa-texto">
       <h2>De onde vem o seu dinheiro?</h2>
-      <p className="muted">Cadastre os tipos de entrada que você recebe. Marque como <strong>fixa</strong> a que você espera todo mês (salário, vendas…) e coloque o valor previsto: ele aparece como "previsto" e você vai lançando o que realmente receber, mesmo que aos poucos.</p>
+      <p className="muted">Cadastre os tipos de entrada que você recebe. Coloque o <strong>valor previsto</strong> da que você espera todo mês (salário, por exemplo): ela aparece como "prevista" e você vai lançando o que realmente receber, mesmo que aos poucos. <strong>Se o valor não é fixo</strong> (comissão, vendas), deixe sem valor: é só registrar o que entrar.</p>
       {sugestoes.length > 0 && <div className="pa-chips"><span className="sub" style={{ alignSelf: 'center' }}>Sugestões:</span>{sugestoes.map((t) => <button type="button" key={t.id} className="pill" onClick={() => adicionar(t.nome, t.fixa, t.id)}>+ {t.nome}</button>)}</div>}
       <div className="pa-tabela">
         {estado.tiposEntrada.length === 0 && <p className="vazio">Nenhuma entrada ainda. Use as sugestões ou escreva abaixo.</p>}
-        {estado.tiposEntrada.length > 0 && <div className="pa-linha cab c5"><span>Entrada</span><span>Fixa</span><span>Valor previsto</span><span>Dia</span><span /></div>}
+        {estado.tiposEntrada.length > 0 && <div className="pa-linha cab c4"><span>Entrada</span><span>Valor previsto</span><span>Dia</span><span /></div>}
         {estado.tiposEntrada.map((t) => (
-          <div className="pa-linha c5" key={t.id}>
+          <div className="pa-linha c4" key={t.id}>
             <span className="forte">{t.nome}</span>
-            <label className="chk"><input type="checkbox" checked={t.fixa} onChange={(e) => editar(t.id, 'fixa', e.target.checked)} aria-label={`${t.nome} é fixa`} /></label>
-            <input className="input" inputMode="decimal" placeholder="0,00" aria-label={`Valor previsto de ${t.nome}`} defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
-              onBlur={(e) => { const v = valorOuVazio(e.target.value); if (v === undefined || v >= 0) editar(t.id, 'valorPrevisto', v) }} />
+            <input className="input" inputMode="decimal" placeholder="Muda todo mês" aria-label={`Valor previsto de ${t.nome} (em branco se muda todo mês)`} defaultValue={t.valorPrevisto ? valorParaCampo(t.valorPrevisto) : ''}
+              onBlur={(e) => { const v = valorOuVazio(e.target.value); if (v === undefined || v >= 0) { editar(t.id, 'valorPrevisto', v); editar(t.id, 'fixa', !!v && v > 0) } }} />
             <input className="input" type="number" min={1} max={31} placeholder="—" aria-label={`Dia de ${t.nome}`} defaultValue={t.dia ?? ''}
               onBlur={(e) => { const d = diaOuVazio(e.target.value); if (d !== null) editar(t.id, 'dia', d) }} />
             <button className="icone-btn mini" aria-label={`Remover ${t.nome}`} onClick={() => atualizar((s) => ({ ...s, tiposEntrada: s.tiposEntrada.filter((x) => x.id !== t.id) }))}><Icone n="lixo" s={16} /></button>
@@ -287,9 +286,9 @@ function PassoInvestimentos() {
   const [erro, setErro] = useState('')
   const lista = estado.investimentos
   function gravar(): boolean {
-    const v = parseValor(n.saldo)
+    const v = n.saldo.trim() === '' ? 0 : parseValor(n.saldo) // em branco = começa do zero
     if (!n.nome.trim()) { setErro('Dê um nome para o investimento (ex.: Reserva no banco).'); return false }
-    if (!(v >= 0)) { setErro('Digite o saldo de hoje (pode ser 0,00).'); return false }
+    if (!(v >= 0)) { setErro('Digite o saldo de hoje, ou deixe em branco se começa do zero.'); return false }
     const rend = montarRendimento(n.rTipo, n.rTaxa)
     if (typeof rend === 'string') { setErro(rend); return false }
     atualizar((s) => ({ ...s, investimentos: [...s.investimentos, { id: uid(), nome: n.nome.trim(), tipo: n.tipo, instituicao: n.instituicao.trim() || undefined, rendimento: rend, saldos: [{ data: hojeISO(), valor: v }] }] }))
@@ -346,7 +345,7 @@ function PassoPronto() {
       <h1>Tudo pronto!</h1>
       <ul className="pa-resumo">
         <li><Icone n="lista" s={18} /> {plural(estado.categorias.length, 'categoria', 'categorias')}</li>
-        <li><Icone n="entrada" s={18} /> {fixas.length ? <>Entradas fixas: {fixas.map((t) => t.nome).join(', ')}</> : 'Nenhuma entrada marcada como fixa'}</li>
+        <li><Icone n="entrada" s={18} /> {fixas.length ? <>Entradas previstas todo mês: {fixas.map((t) => t.nome).join(', ')}</> : 'Nenhuma entrada com valor previsto'}</li>
         <li><Icone n="card" s={18} /> {plural(estado.cartoes.length, 'cartão', 'cartões')}{semFechamento.length ? <span className="amarelo"> · falta o dia de fechamento de {semFechamento.map((c) => c.nome).join(', ')}</span> : ''}</li>
         <li><Icone n="repetir" s={18} /> {plural(estado.recorrentes.length, 'assinatura', 'assinaturas')} e {plural(estado.lancamentos.filter((l) => (l.parcelas ?? 1) > 1).length, 'parcelamento', 'parcelamentos')} em andamento</li>
         <li><Icone n="cal" s={18} /> {plural(estado.contas.filter((c) => c.tipo === 'despesa').length, 'conta fixa', 'contas fixas')}</li>

@@ -13,7 +13,7 @@ export function SaldoAtual() {
   const [aberto, setAberto] = useState(false)
   const s = saldoEmConta(estado)
   return (
-    <div className="kpi" style={{ borderTopColor: '#3ecf8e' }}>
+    <div className="kpi cor-verde" style={{ borderTopColor: '#3ecf8e' }}>
       <span className="label">Saldo atual</span>
       {s ? <>
         <span className="v" style={{ color: s.valor < 0 ? 'var(--red-txt)' : undefined }}>{fmt(s.valor)}</span>

@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import type { Conta, Estado, Investimento, ItemDespesa, Lancamento } from './types'
+import type { Conta, Desejo, Estado, Investimento, ItemDespesa, Lancamento, Plano, Repeticao } from './types'
 import { TIPO_RESGATE, TIPO_TERCEIROS, estadoBase, estadoInicial, migrar } from './seed'
-import { hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
+import { fmt, hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
 
@@ -10,7 +10,7 @@ import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } 
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
 export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'receber' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
-export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string; investimentoId?: string; desejoId?: string }
+export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string; investimentoId?: string; desejoId?: string; planoId?: string; tarefa?: Partial<Plano> & { sugestoes?: string[] } }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
 
@@ -179,6 +179,11 @@ export function valorParcela(total: number, n: number, i: number) {
   return i === n - 1 ? r2(total - base * (n - 1)) : base
 }
 
+/** Valor da parcela i de um lançamento, com o ajuste feito na fatura (quando o banco cobra centavos diferentes). */
+export const parcelaDe = (l: Lancamento, i: number) => l.ajustesParcela?.[i] ?? valorParcela(l.valor, Math.max(1, l.parcelas ?? 1), i)
+/** Total de fato de uma compra: a soma das parcelas, com os ajustes. */
+export const totalDe = (l: Lancamento) => { const n = Math.max(1, l.parcelas ?? 1); return r2(Array.from({ length: n }, (_, i) => parcelaDe(l, i)).reduce((t, v) => t + v, 0)) }
+
 /** Mês da fatura em que cai a parcela i (0 = primeira) de uma compra. */
 export function mesDaParcela(e: Estado, l: Lancamento, i: number) {
   const c = e.cartoes.find((x) => x.id === l.cartaoId)
@@ -195,12 +200,33 @@ export function itensDoMes(e: Estado, mes: string): ItemDespesa[] {
     const n = Math.max(1, l.parcelas ?? 1)
     const primeiro = mesDaParcela(e, l, 0)
     const i = diffMeses(primeiro, mes)
-    if (i >= 0 && i < n) out.push({ chave: `${l.id}#${i}`, data: l.data, descricao: l.descricao, categoriaId: l.categoriaId, valor: valorParcela(l.valor, n, i), origem: n > 1 ? 'parcela' : 'direto', cartaoId: l.cartaoId, parcela: i + 1, parcelas: n, lancamentoId: l.id, fotoId: l.fotoId })
+    if (i >= 0 && i < n) out.push({ chave: `${l.id}#${i}`, data: l.data, descricao: l.descricao, categoriaId: l.categoriaId, valor: parcelaDe(l, i), origem: n > 1 ? 'parcela' : 'direto', cartaoId: l.cartaoId, parcela: i + 1, parcelas: n, lancamentoId: l.id, fotoId: l.fotoId })
   }
   for (const rc of e.recorrentes) {
-    if (rc.inicio <= mes && (!rc.fim || rc.fim >= mes)) out.push({ chave: `rec-${rc.id}-${mes}`, data: `${mes}-01`, descricao: rc.descricao, categoriaId: rc.categoriaId, valor: rc.valor, origem: 'recorrente', cartaoId: rc.cartaoId, recorrenteId: rc.id })
+    if (rc.inicio <= mes && (!rc.fim || rc.fim >= mes)) out.push({ chave: `rec-${rc.id}-${mes}`, data: cobrancaNaFatura(e, rc, mes) ?? `${mes}-01`, descricao: rc.descricao, categoriaId: rc.categoriaId, valor: rc.valor, origem: 'recorrente', cartaoId: rc.cartaoId, recorrenteId: rc.id })
   }
   return out
+}
+const diaDoMes = (mes: string, dia: number) => { const ult = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate(); return `${mes}-${String(Math.min(dia, ult)).padStart(2, '0')}` }
+/** Data em que uma cobrança recorrente cai na fatura `mes` (só quando ela tem dia de cobrança). */
+export function cobrancaNaFatura(e: Estado, rc: Estado['recorrentes'][0], mes: string) {
+  if (!rc.dia) return undefined
+  const F = e.cartoes.find((k) => k.id === rc.cartaoId)?.diaFechamento
+  for (const m of [somaMes(mes, -1), mes]) { const d = diaDoMes(m, rc.dia); if (mesFatura(d, F) === mes) return d }
+  return undefined
+}
+/**
+ * Primeira fatura de uma cobrança recorrente cadastrada hoje: a da próxima cobrança. Se a cobrança deste mês já caiu
+ * na fatura que ainda está aberta, começa nela; se caiu numa fatura que já fechou, começa na seguinte (a fechada já foi paga com ela).
+ * Sem dia: a fatura aberta hoje.
+ */
+export function primeiraFaturaRecorrente(e: Estado, cartaoId: string, dia: number | undefined, hoje = hojeISO()) {
+  const F = e.cartoes.find((k) => k.id === cartaoId)?.diaFechamento
+  const aberta = mesFatura(hoje, F)
+  if (!dia) return aberta
+  const esteMes = diaDoMes(mesDe(hoje), dia)
+  if (mesFatura(esteMes, F) >= aberta) return mesFatura(esteMes, F)
+  return mesFatura(diaDoMes(somaMes(mesDe(hoje), 1), dia), F)
 }
 export function diffMeses(de: string, ate: string) {
   const [a1, m1] = de.split('-').map(Number), [a2, m2] = ate.split('-').map(Number)
@@ -266,10 +292,18 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
     for (let i = 0; i < n; i++) {
       const m = mesDaParcela(e, l, i)
       // Faturas deste mês em diante e a do mês anterior se ainda não foi paga (atrasada ou vencendo)
-      if ((m >= mesAtual || m === anterior) && !pagas.has(m) && !antiga(m)) usado += valorParcela(l.valor, n, i)
+      if ((m >= mesAtual || m === anterior) && !pagas.has(m) && !antiga(m)) usado += parcelaDe(l, i)
     }
   }
-  if (!pagas.has(mesAtual)) usado += soma(e.recorrentes.filter((r) => r.cartaoId === cartaoId && r.inicio <= mesAtual && (!r.fim || r.fim >= mesAtual)))
+  // Cobranças recorrentes: só ocupam o limite depois de cobradas (a próxima cobrança ainda não usou o limite)
+  const hoje = hojeISO(), aberta = mesFatura(hoje, k?.diaFechamento)
+  for (const rc of e.recorrentes.filter((r) => r.cartaoId === cartaoId)) {
+    for (const m of [...new Set([anterior, mesAtual, aberta])]) {
+      if (pagas.has(m) || antiga(m) || rc.inicio > m || (rc.fim && rc.fim < m) || m > aberta) continue
+      const cobrada = cobrancaNaFatura(e, rc, m)
+      if (!cobrada || cobrada <= hoje) usado += rc.valor
+    }
+  }
   return r2(usado)
 }
 
@@ -278,7 +312,7 @@ export function parcelamentosAtivos(e: Estado, cartaoId: string, mes: string) {
   return e.lancamentos.filter((l) => l.pagamento === 'cartao' && l.cartaoId === cartaoId && (l.parcelas ?? 1) > 1).map((l) => {
     const n = l.parcelas!
     const atual = diffMeses(mesDaParcela(e, l, 0), mes) + 1
-    return { l, n, atual, valorParcela: valorParcela(l.valor, n, 0), restante: r2(l.valor - soma(Array.from({ length: Math.min(Math.max(atual - 1, 0), n) }, (_, i) => ({ valor: valorParcela(l.valor, n, i) })))), ultimoMes: mesDaParcela(e, l, n - 1) }
+    return { l, n, atual, valorParcela: parcelaDe(l, Math.min(Math.max(atual - 1, 0), n - 1)), total: totalDe(l), restante: r2(totalDe(l) - soma(Array.from({ length: Math.min(Math.max(atual - 1, 0), n) }, (_, i) => ({ valor: parcelaDe(l, i) })))), ultimoMes: mesDaParcela(e, l, n - 1) }
   }).filter((x) => x.atual <= x.n)
 }
 
@@ -541,10 +575,197 @@ export function estimativaInvestimento(e: Estado, id: string) {
   const estimado = Math.round(est * 100) / 100
   return { conferido, estimado, rendeu: Math.round((estimado - conferido) * 100) / 100, desde: base.data }
 }
+// ---------- Rotina e metas (Planos) ----------
+const isoDe = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+export const somaDiasISO = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDe(d) }
+/** Último dia útil (seg a sex) de um mês AAAA-MM. Feriados não entram. */
+export function ultimoDiaUtil(mes: string) {
+  const d = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0, 12)
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() - 1)
+  return isoDe(d)
+}
+/** Próxima data de uma tarefa que se repete. `concluidoEm` vale para "X dias depois de concluir". */
+export function proximaData(data: string, r: Repeticao, opt: { repDias?: number[]; repIntervalo?: number; concluidoEm?: string } = {}) {
+  const d = new Date(data + 'T12:00:00'), dia = d.getDate()
+  if (r === 'diaria') d.setDate(dia + 1)
+  else if (r === 'semanal') d.setDate(dia + 7)
+  else if (r === 'quinzenal') d.setDate(dia + 14)
+  else if (r === 'dias') {
+    const dias = opt.repDias?.length ? opt.repDias : [d.getDay()]
+    do d.setDate(d.getDate() + 1); while (!dias.includes(d.getDay()))
+  } else if (r === 'ultimo-util') {
+    const prox = new Date(d.getFullYear(), d.getMonth() + 1, 1, 12)
+    return ultimoDiaUtil(isoDe(prox).slice(0, 7))
+  } else if (r === 'apos') return somaDiasISO(opt.concluidoEm ?? data, Math.max(1, opt.repIntervalo ?? 30))
+  else {
+    const n = r === 'mensal' ? 1 : r === 'trimestral' ? 3 : r === 'semestral' ? 6 : 12
+    d.setDate(1); d.setMonth(d.getMonth() + n)
+    d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())) // dia 31 em mês de 30 dias vira 30
+  }
+  return isoDe(d)
+}
+/** Marca a tarefa como feita (ou desfaz). Se ela se repete, cria a próxima (uma vez só). */
+export function concluirTarefa(s: Estado, id: string): Estado {
+  const p = s.planos.find((x) => x.id === id)
+  if (!p) return s
+  if (p.feito) return { ...s, planos: s.planos.map((x) => (x.id === id ? { ...x, feito: false, feitoEm: undefined } : x)) }
+  const planos = s.planos.map((x) => (x.id === id ? { ...x, feito: true, feitoEm: hojeISO() } : x))
+  if (p.repete && p.data) {
+    const serie = p.serie ?? p.id
+    const data = proximaData(p.data, p.repete, { repDias: p.repDias, repIntervalo: p.repIntervalo, concluidoEm: hojeISO() })
+    // Se a próxima já existe (feito e desfeito), não duplica. A nova começa com o checklist desmarcado e sem anexo.
+    if (!s.planos.some((x) => (x.serie ?? x.id) === serie && x.data === data))
+      planos.push({ ...p, id: uid(), data, serie, feito: false, feitoEm: undefined, lancamentoId: undefined, fotoId: undefined, criadoEm: hojeISO(), checklist: p.checklist?.map((c) => ({ ...c, feito: false })) })
+  }
+  return { ...s, planos }
+}
+/** Adia a tarefa para amanhã, para a próxima segunda ou para o dia 1º do mês que vem. */
+export function adiarTarefa(s: Estado, id: string, quando: 'amanha' | 'semana' | 'mes'): Estado {
+  const hoje = hojeISO(), d = new Date(hoje + 'T12:00:00')
+  const data = quando === 'amanha' ? somaDiasISO(hoje, 1) : quando === 'semana' ? somaDiasISO(hoje, ((8 - d.getDay()) % 7) || 7) : `${isoDe(new Date(d.getFullYear(), d.getMonth() + 1, 1, 12))}`
+  return { ...s, planos: s.planos.map((x) => (x.id === id ? { ...x, prazo: 'data', data } : x)) }
+}
+/** Hábito: marca (ou desmarca) que foi feito naquele dia. */
+export function registrarHabito(s: Estado, id: string, dia = hojeISO()): Estado {
+  return { ...s, planos: s.planos.map((x) => {
+    if (x.id !== id || !x.habito) return x
+    const r = x.habito.registros.includes(dia) ? x.habito.registros.filter((d) => d !== dia) : [...x.habito.registros, dia]
+    return { ...x, habito: { ...x.habito, registros: r.sort() } }
+  }) }
+}
+/** Segunda-feira (AAAA-MM-DD) da semana de uma data. */
+export const inicioSemana = (iso: string) => { const d = new Date(iso + 'T12:00:00'); return somaDiasISO(iso, -((d.getDay() + 6) % 7)) }
+/** Quantas vezes o hábito foi feito na semana da data (segunda a domingo). */
+export function feitosNaSemana(p: Plano, iso = hojeISO()) {
+  const ini = inicioSemana(iso), fim = somaDiasISO(ini, 6)
+  return (p.habito?.registros ?? []).filter((d) => d >= ini && d <= fim).length
+}
+/** Semanas seguidas em que o hábito bateu a meta (a semana atual conta só se já bateu). */
+export function semanasSeguidas(p: Plano, iso = hojeISO()) {
+  if (!p.habito) return 0
+  let n = 0, ini = inicioSemana(iso)
+  if (feitosNaSemana(p, ini) >= p.habito.vezes) n++
+  for (let k = 0; k < 104; k++) {
+    ini = somaDiasISO(ini, -7)
+    if (p.pausadoAte && ini <= p.pausadoAte && somaDiasISO(ini, 6) >= (p.criadoEm ?? ini)) continue // semana pausada não quebra
+    if (feitosNaSemana(p, ini) >= p.habito.vezes) n++; else break
+  }
+  return n
+}
+/** Quantas vezes seguidas a tarefa repetida foi feita (da mais recente para trás). */
+export function sequencia(e: Estado, serie: string) {
+  // Da mais recente para trás: conta as feitas; uma que ainda não chegou (e não foi feita) não quebra a sequência
+  const hoje = hojeISO()
+  const xs = e.planos.filter((x) => (x.serie ?? x.id) === serie && x.data).sort((a, b) => b.data!.localeCompare(a.data!))
+  let n = 0
+  for (const x of xs) {
+    if (x.feito) n++
+    else if (x.data! < hoje && !(x.pausadoAte && x.data! <= x.pausadoAte)) break
+  }
+  return n
+}
+/** Guardado de uma meta: o saldo do investimento ligado, ou o valor informado à mão. */
+export function guardadoMeta(e: Estado, d: Desejo) {
+  return d.investimentoId && e.investimentos.some((i) => i.id === d.investimentoId) ? saldoAtualInvestimento(e, d.investimentoId) : d.guardado
+}
+/** Meses até a data desejada (contando o atual) e quanto guardar por mês para chegar lá. */
+export function porMesMeta(e: Estado, d: Desejo): number | undefined {
+  if (!d.dataAlvo || d.comprado) return undefined
+  const hoje = mesDe(hojeISO())
+  const meses = Math.max(1, (Number(d.dataAlvo.slice(0, 4)) - Number(hoje.slice(0, 4))) * 12 + Number(d.dataAlvo.slice(5, 7)) - Number(hoje.slice(5, 7)) + 1)
+  const pr = progressoMeta(e, d)
+  if (pr.unidade !== 'reais' || pr.menorMelhor) return undefined
+  const falta = Math.max(0, pr.alvo - pr.atual)
+  return falta ? Math.round((falta / meses) * 100) / 100 : 0
+}
+
 /** Saldo para mostrar: o estimado (quando dá para estimar) ou o conferido. */
 export const saldoAtualInvestimento = (e: Estado, id: string) => { const x = estimativaInvestimento(e, id); return x.estimado ?? x.conferido }
 /** Quanto saiu do seu bolso (saldo inicial + aportes − resgates) e quanto rendeu além disso. */
 export function rendimentoInvestimento(e: Estado, id: string) {
   const { saldo, rendimento } = contasInvestimento(e, id)
   return { investido: Math.round((saldo - rendimento) * 100) / 100, rendimento }
+}
+
+// ---------- Metas de vários tipos ----------
+/** Parcelas de cartão que ainda vão cair (das faturas depois do mês de hoje). */
+export function parcelasRestantes(e: Estado, hoje = hojeISO()) {
+  let total = 0, ultimo = ''
+  for (let i = 1; i <= 36; i++) {
+    const m = somaMes(mesDe(hoje), i)
+    const v = itensDoMes(e, m).filter((x) => x.origem === 'parcela').reduce((s, x) => s + x.valor, 0)
+    if (v > 0) { total += v; ultimo = m }
+  }
+  return { total: r2(total), ultimo }
+}
+/** Média de despesas por mês (meses anteriores com dados). */
+export function despesaMediaMensal(e: Estado, mes = mesDe(hojeISO())) {
+  const { media } = mediaPorCategoria(e, mes)
+  return r2(Object.values(media).reduce((s, v) => s + v, 0))
+}
+/** Quanto foi guardado (aportes − resgates) num período: meses de `de` até `ate` (AAAA-MM). */
+export function guardadoNoPeriodo(e: Estado, de: string, ate: string) {
+  const dentro = (d: string) => mesDe(d) >= de && mesDe(d) <= ate
+  const ap = e.lancamentos.filter((l) => l.investimentoId && dentro(l.data)).reduce((s, l) => s + l.valor, 0)
+  const rs = e.rendas.filter((r) => r.investimentoId && dentro(r.data)).reduce((s, r) => s + r.valor, 0)
+  return r2(ap - rs)
+}
+/** Progresso de qualquer meta. `menorMelhor`: a meta é ficar abaixo do alvo (gastar menos). */
+export interface Progresso { atual: number; alvo: number; unidade: 'reais' | 'pct'; menorMelhor?: boolean; detalhe: string; concluida: boolean; aoMes?: boolean }
+export function progressoMeta(e: Estado, d: Desejo, hoje = hojeISO()): Progresso {
+  const mes = mesDe(hoje)
+  const reais = (atual: number, alvo: number, detalhe: string): Progresso => ({ atual: r2(atual), alvo: r2(alvo), unidade: 'reais', detalhe, concluida: alvo > 0 && atual >= alvo - 0.005 })
+  switch (d.tipo) {
+    case 'divida':
+    case 'receber': {
+      const p = e.pendencias.find((x) => x.id === d.refId)
+      if (!p) return reais(0, d.preco, 'A pendência ligada foi apagada')
+      const falta = saldoDaPendencia(e, p.id)
+      return reais(p.valor - falta, p.valor, d.tipo === 'divida' ? `Pagamentos registrados em Pendências${falta ? '' : ' · quitada'}` : `Recebimentos registrados em Pendências${falta ? '' : ' · tudo recebido'}`)
+    }
+    case 'parcelamentos': {
+      const { total, ultimo } = parcelasRestantes(e, hoje)
+      return reais(Math.max(0, d.preco - total), d.preco, total ? `Ainda faltam ${fmt(total)} em parcelas${ultimo ? ` (a última na fatura de ${nomeMesCurto(ultimo)})` : ''}` : 'Nenhuma parcela pela frente')
+    }
+    case 'reserva': {
+      const meses = d.pct ?? 6, media = despesaMediaMensal(e, mes)
+      const alvo = media > 0 ? media * meses : d.preco
+      return reais(guardadoMeta(e, d), alvo, `${meses} meses das suas despesas${media > 0 ? ` (média ${fmt(media)}/mês)` : ''}`)
+    }
+    case 'reduzir': {
+      const { media } = mediaPorCategoria(e, mes)
+      const m = media[d.refId ?? ''] ?? 0
+      const alvo = m * (1 - (d.pct ?? 10) / 100)
+      const atual = porCategoria(itensDoMes(e, mes))[d.refId ?? ''] ?? 0
+      return { atual: r2(atual), alvo: r2(alvo), unidade: 'reais', menorMelhor: true, aoMes: true, concluida: false,
+        detalhe: m ? `Até ${fmt(alvo)} neste mês (média ${fmt(m)}, ${d.pct ?? 10}% a menos)` : 'Ainda sem média: precisa de um mês com gastos nessa categoria' }
+    }
+    case 'poupanca': {
+      const renda = rendasDoMes(e, mes).filter((r) => !r.investimentoId).reduce((s, r) => s + r.valor, 0)
+      const guard = guardadoNoPeriodo(e, mes, mes)
+      const pct = renda > 0 ? (guard / renda) * 100 : 0
+      return { atual: Math.round(pct * 10) / 10, alvo: d.pct ?? 10, unidade: 'pct', aoMes: true, concluida: false,
+        detalhe: renda > 0 ? `${fmt(guard)} guardados de ${fmt(renda)} recebidos neste mês` : 'Nenhuma entrada registrada neste mês' }
+    }
+    case 'anual': {
+      const ano = d.ano ?? hoje.slice(0, 4)
+      const g = guardadoNoPeriodo(e, `${ano}-01`, `${ano}-12`)
+      return reais(g, d.preco, `Aportes menos resgates em ${ano}`)
+    }
+    default: // compra, investimento e juntar dinheiro
+      return reais(guardadoMeta(e, d), d.preco, '')
+  }
+}
+const nomeMesCurto = (m: string) => `${['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'][Number(m.slice(5)) - 1]}/${m.slice(0, 4)}`
+/** Meses até juntar o que falta guardando `porMes` (para o simulador). */
+export function mesesParaMeta(falta: number, porMes: number) { return porMes > 0 ? Math.ceil(falta / porMes) : Infinity }
+/** Resumo curto de uma meta para listas (painel, conferência): texto e % da barra. */
+export function resumoMeta(e: Estado, d: Desejo) {
+  const p = progressoMeta(e, d)
+  const pct = p.alvo > 0 ? Math.min(100, (p.atual / p.alvo) * 100) : 0
+  const pc = (n: number) => `${String(Math.round(n * 10) / 10).replace('.', ',')}%`
+  const texto = p.unidade === 'pct' ? `${pc(p.atual)} da renda guardada de ${pc(p.alvo)} neste mês`
+    : p.menorMelhor ? `${fmt(p.atual)} gastos de até ${fmt(p.alvo)} neste mês`
+    : `${fmt(p.atual)} de ${fmt(p.alvo)}`
+  return { pct, texto, estourou: !!p.menorMelhor && p.atual > p.alvo && p.alvo > 0 }
 }

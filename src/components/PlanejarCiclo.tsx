@@ -1,11 +1,13 @@
+import { pedirAbaAjustes } from '../pages/Ajustes'
 import { useState } from 'react'
-import { cicloAtual, faturaDoMes, semValorFixo, nomeCiclo, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, useStore } from '../store'
+import { contasDoMes, inicioUso, semValorFixo, cicloAtual, faturaDoMes, nomeCiclo, progressoMeta, porMesMeta, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, useStore } from '../store'
 import type { Estado, Planejamento as Plano } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, parseValor, somaMes, valorParaCampo } from '../util'
 import { Icone, Janela, toast } from './ui'
+import { EM_TESTE } from '../recursos'
 
-const PASSOS = ['Entradas', 'Contas', 'Dívidas e investimentos', 'Resumo']
-const vazio = (): Plano => ({ entradas: {}, contas: {}, pendencias: {}, investimentos: {} })
+const PASSOS = ['Entradas', 'Contas', EM_TESTE ? 'Dívidas, investimentos e metas' : 'Dívidas e investimentos', 'Resumo']
+const vazio = (): Plano => ({ entradas: {}, contas: {}, pendencias: {}, investimentos: {}, metas: {} })
 
 /** Data de vencimento (dentro do ciclo) para um dia do mês. */
 function vencimentoNoCiclo(e: Estado, ciclo: string, dia: number) {
@@ -35,6 +37,75 @@ export function aplicarNoCiclo(e: Estado, p: Plano, id: string) {
   return e.investimentos.length === 1 ? totalEconomia(e, p) : 0
 }
 
+/** Uma linha da conta da sobra prevista (o que falta entrar ou sair). */
+export interface LinhaSobra { nome: string; valor: number; data?: string; tipo: 'entrada' | 'receber' | 'conta' | 'fatura' | 'aporte' | 'divida' | 'aInformar' }
+
+/**
+ * Sobra prevista até o fim do ciclo, sempre atualizada: o que já entrou + o que ainda vai entrar
+ * − o que já saiu − o que ainda vai sair. Não depende de o ciclo ter sido planejado (o planejamento só acrescenta
+ * aportes e pagamentos de dívida previstos).
+ * - Já saiu: gastos fora do cartão com data no ciclo (Pix, débito, contas pagas, aportes, dívidas) e as faturas que vencem no ciclo já pagas.
+ * - Vai sair: contas fixas e faturas que vencem no ciclo e ainda não foram pagas, aportes e pagamentos de dívida planejados que faltam.
+ * Compras no cartão entram pela fatura em que caem (a fatura que vence depois do ciclo fica para o próximo).
+ */
+export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
+  const { inicio, fim } = periodoCiclo(e, ciclo)
+  const dentro = (d?: string) => !!d && d >= inicio && d <= fim
+  const plano = e.planejamentos[ciclo]
+  const r2 = (n: number) => Math.round(n * 100) / 100
+  const entrou = r2(e.rendas.filter((r) => dentro(r.data)).reduce((t, r) => t + r.valor, 0))
+  const vaiEntrar: LinhaSobra[] = previsoesDoCiclo(e, ciclo).filter((x) => x.falta > 0).map((x) => ({ nome: x.nome, valor: x.falta, tipo: 'entrada' }))
+  // Quem me deve e eu planejei receber neste ciclo
+  for (const pd of e.pendencias.filter((x) => x.tipo === 'recebo')) {
+    const plan = plano?.pendencias?.[pd.id] ?? 0
+    const veio = e.rendas.filter((r) => r.pendenciaId === pd.id && dentro(r.data)).reduce((t, r) => t + r.valor, 0)
+    if (plan - veio >= 0.5) vaiEntrar.push({ nome: pd.pessoa, valor: r2(plan - veio), tipo: 'receber' })
+  }
+  const saiuFora = r2(e.lancamentos.filter((l) => l.pagamento !== 'cartao' && dentro(l.data)).reduce((t, l) => t + l.valor, 0))
+  const vaiSair: LinhaSobra[] = []
+  let faturasPagas = 0
+  const ini = inicioUso(e), vistas = new Set<string>()
+  for (const m of [...new Set([somaMes(mesDe(inicio), -1), mesDe(inicio), mesDe(fim)])]) for (const x of contasDoMes(e, m)) {
+    const k = `${x.conta.id}:${x.mesRef}`
+    if (vistas.has(k) || !dentro(x.vence) || (ini && x.vence! < ini) || contaDeEconomia(e, x.conta)) continue
+    vistas.add(k)
+    if (x.conta.tipo === 'fatura') {
+      if (x.pago) faturasPagas += x.valor
+      else if (x.valor > 0) vaiSair.push({ nome: x.conta.nome, valor: x.valor, data: x.vence, tipo: 'fatura' })
+    } else if (!x.pago) {
+      if (x.aInformar) vaiSair.push({ nome: x.conta.nome, valor: 0, data: x.vence, tipo: 'aInformar' })
+      else if (x.valor > 0) vaiSair.push({ nome: x.conta.nome, valor: x.valor, data: x.vence, tipo: 'conta' })
+    }
+  }
+  if (plano) {
+    // Aportes planejados que ainda não foram feitos
+    for (const inv of e.investimentos) {
+      const plan = aplicarNoCiclo(e, plano, inv.id)
+      const feito = e.lancamentos.filter((l) => l.investimentoId === inv.id && dentro(l.data)).reduce((t, l) => t + l.valor, 0)
+      if (plan - feito >= 0.5) vaiSair.push({ nome: `Aporte: ${inv.nome}`, valor: r2(plan - feito), tipo: 'aporte' })
+    }
+    // Pagamentos de dívida planejados que ainda não foram feitos
+    for (const pd of e.pendencias.filter((x) => x.tipo === 'devo')) {
+      const plan = plano.pendencias?.[pd.id] ?? 0
+      const pago = e.lancamentos.filter((l) => l.pendenciaId === pd.id && dentro(l.data)).reduce((t, l) => t + l.valor, 0)
+      if (plan - pago >= 0.5) vaiSair.push({ nome: `Pagar ${pd.pessoa}`, valor: r2(plan - pago), tipo: 'divida' })
+    }
+  }
+  vaiSair.sort((a, b) => (a.data ?? '9').localeCompare(b.data ?? '9'))
+  const saiu = r2(saiuFora + faturasPagas)
+  const totalEntrar = r2(vaiEntrar.reduce((t, x) => t + x.valor, 0))
+  const totalSair = r2(vaiSair.reduce((t, x) => t + x.valor, 0))
+  const sobra = r2(entrou + totalEntrar - saiu - totalSair)
+  const dias = Math.max(1, Math.round((new Date(fim + 'T12:00:00').getTime() - new Date((hoje > inicio ? hoje : inicio) + 'T12:00:00').getTime()) / 864e5) + 1)
+  return { inicio, fim, entrou, vaiEntrar, totalEntrar, saiu, saiuFora, faturasPagas: r2(faturasPagas), vaiSair, totalSair, sobra, porSemana: r2(sobra / Math.max(1, dias / 7)), planejado: !!plano?.revisadoEm }
+}
+
+/** Tarefas com valor previsto e data dentro do ciclo, ainda não feitas (ex.: IPVA, revisão do carro). */
+export function tarefasComValor(e: Estado, ciclo: string) {
+  const { inicio, fim } = periodoCiclo(e, ciclo)
+  return e.planos.filter((t) => !t.feito && !t.lancamentoId && t.valor && t.prazo === 'data' && t.data && t.data >= inicio && t.data <= fim)
+}
+
 export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
   const prev = previsoesDoCiclo({ ...e, planejamentos: { ...e.planejamentos, [ciclo]: p } }, ciclo)
   const entradas = prev.reduce((s, x) => s + (x.previsto ?? x.recebido), 0)
@@ -44,23 +115,28 @@ export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
   const recebo = e.pendencias.filter((x) => x.tipo === 'recebo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
   // Contas de economia: sem investimento cadastrado, entram aqui direto; com investimento, a pessoa diz em qual vai
   const investir = e.investimentos.length ? e.investimentos.reduce((s, x) => s + aplicarNoCiclo(e, p, x.id), 0) : totalEconomia(e, p)
+  // Metas sem investimento ligado: o que separar para elas (as ligadas já entram em "investir")
+  // Metas e tarefas com valor ainda estão em teste: no site oficial não entram no planejamento
+  const metas = !EM_TESTE ? 0 : e.desejos.filter((d) => !d.comprado && !d.investimentoId && ['compra', 'reserva', 'anual', undefined].includes(d.tipo)).reduce((s, d) => s + (p.metas?.[d.id] ?? 0), 0)
+  const tarefas = !EM_TESTE ? 0 : tarefasComValor(e, ciclo).reduce((s, t) => s + (t.valor ?? 0), 0)
   const entra = entradas + recebo
-  const sai = contas + faturas + devo + investir
+  const sai = contas + faturas + devo + investir + metas + tarefas
   const { inicio, fim } = periodoCiclo(e, ciclo)
   const semanas = Math.max(1, (new Date(fim + 'T12:00:00').getTime() - new Date(inicio + 'T12:00:00').getTime()) / 864e5 / 7)
   // Contas sem valor fixo e sem o valor deste ciclo: ficam fora da conta até serem informadas
   const aInformar = e.contas.filter((c) => semValorFixo(c) && !contaDeEconomia(e, c) && !(p.contas[c.id] > 0)).map((c) => c.nome)
-  return { aInformar, entradas, recebo, contas, faturas, devo, investir, entra, sai, sobra: Math.round((entra - sai) * 100) / 100, porSemana: Math.round(((entra - sai) / semanas) * 100) / 100 }
+  return { aInformar, tarefas, entradas, recebo, contas, faturas, devo, investir, metas, entra, sai, sobra: Math.round((entra - sai) * 100) / 100, porSemana: Math.round(((entra - sai) / semanas) * 100) / 100 }
 }
 
 /** Cartão no topo do painel: chama para planejar o ciclo ou mostra a sobra prevista. */
-export function Planejamento() {
+export function Planejamento({ soPendente }: { soPendente?: boolean } = {}) {
   const { estado, mes, abrirModal, irPara } = useStore()
   const ciclo = cicloAtual(estado)
   // Só aparece nos meses em que o ciclo atual acontece
   if (mes !== ciclo && mes !== mesDe(hojeISO())) return null
   const plano = estado.planejamentos[ciclo]
   const nome = nomeCiclo(estado, ciclo)
+  if (plano?.revisadoEm && soPendente) return null
   if (!plano?.revisadoEm) {
     return (
       <section className="card planejar">
@@ -72,7 +148,7 @@ export function Planejamento() {
           </div>
         </div>
         <div className="planejar-acoes">
-          {!estado.diaCiclo && <button className="btn" onClick={() => irPara('ajustes')}>Definir dia</button>}
+          {!estado.diaCiclo && <button className="btn" onClick={() => { pedirAbaAjustes('entradas'); irPara('ajustes') }}>Definir dia</button>}
           <button className="btn red" onClick={() => abrirModal(`planejar:${ciclo}`)}>Planejar agora</button>
         </div>
       </section>
@@ -99,14 +175,43 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
   const [passo, setPasso] = useState(0)
   const [p, setP] = useState<Plano>(() => {
     const atual = estado.planejamentos[ciclo]
-    if (atual) return { entradas: { ...atual.entradas }, contas: { ...atual.contas }, pendencias: { ...atual.pendencias }, investimentos: { ...(atual.investimentos ?? {}) }, revisadoEm: atual.revisadoEm }
-    // Primeiro planejamento do ciclo: começa com as previsões fixas e os valores atuais das contas
-    const b = vazio()
-    for (const t of estado.tiposEntrada) if (t.fixa && t.valorPrevisto) b.entradas[t.id] = t.valorPrevisto
+    const { inicio: ini, fim: fi } = periodoCiclo(estado, ciclo)
+    const dentro = (d: string) => d >= ini && d <= fi
+    let b: Plano
+    if (atual) b = { entradas: { ...atual.entradas }, contas: { ...atual.contas }, pendencias: { ...atual.pendencias }, investimentos: { ...(atual.investimentos ?? {}) }, metas: { ...(atual.metas ?? {}) }, revisadoEm: atual.revisadoEm }
+    else {
+      // Primeiro planejamento do ciclo: começa com as previsões fixas; aportes e dívidas como no ciclo anterior
+      b = vazio()
+      for (const t of estado.tiposEntrada) {
+        const v = t.fixa ? t.valorPrevisto : undefined
+        if (v) b.entradas[t.id] = v
+      }
+      const ant = estado.planejamentos[somaMes(ciclo, -1)]
+      if (ant) {
+        for (const [id, v] of Object.entries(ant.investimentos ?? {})) if (v > 0 && estado.investimentos.some((i) => i.id === id)) b.investimentos![id] = v
+        for (const [id, v] of Object.entries(ant.pendencias ?? {})) if (v > 0 && pendenciasAbertas(estado, 'devo').some((x) => x.id === id)) b.pendencias[id] = Math.min(v, saldoDaPendencia(estado, id))
+      }
+    }
+    // O que já entrou no ciclo vale como previsto (se passou do previsto, o previsto sobe)
+    for (const t of estado.tiposEntrada) {
+      const ja = estado.rendas.filter((r) => r.tipoId === t.id && dentro(r.data)).reduce((x, r) => x + r.valor, 0)
+      if (ja > 0 && !((b.entradas[t.id] ?? 0) >= ja)) b.entradas[t.id] = Math.round(ja * 100) / 100
+    }
+    // Aportes e pagamentos de dívida já feitos no ciclo também valem como planejados
+    for (const inv of estado.investimentos) {
+      const feito = estado.lancamentos.filter((l) => l.investimentoId === inv.id && dentro(l.data)).reduce((x, l) => x + l.valor, 0)
+      if (feito > 0 && !(aplicarNoCiclo(estado, b, inv.id) >= feito)) b.investimentos![inv.id] = Math.round(feito * 100) / 100
+    }
+    for (const pd of estado.pendencias.filter((x) => x.tipo === 'devo')) {
+      const feito = estado.lancamentos.filter((l) => l.pendenciaId === pd.id && dentro(l.data)).reduce((x, l) => x + l.valor, 0)
+      if (feito > 0 && !((b.pendencias[pd.id] ?? 0) >= feito)) b.pendencias[pd.id] = Math.round(feito * 100) / 100
+    }
     return b
   })
   const { inicio, fim } = periodoCiclo(estado, ciclo)
   const nome = nomeCiclo(estado, ciclo)
+  // Só as metas de juntar dinheiro pedem "quanto separar" (dívida, parcelas e gastar menos já têm o próprio caminho)
+  const metasSoltas = !EM_TESTE ? [] : estado.desejos.filter((d) => !d.comprado && !d.investimentoId && ['compra', 'reserva', 'anual', undefined].includes(d.tipo))
 
   function definir(campo: keyof Omit<Plano, 'revisadoEm'>, id: string, texto: string) {
     const v = texto.trim() === '' ? undefined : parseValor(texto)
@@ -123,6 +228,16 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
       contas: final ? s.contas.map((c) => (p.contas[c.id] !== undefined && !semValorFixo(c) ? { ...c, valor: p.contas[c.id] } : c)) : s.contas,
     }))
   }
+  // Linhas já confirmadas: mostram o valor com "Alterar"; o campo só abre quando há diferença
+  const [editando, setEditando] = useState<string[]>([])
+  const alterar = (k: string) => setEditando((x) => [...x, k])
+  const confirmado = (k: string, texto: string, valor: number, campo: React.ReactNode, podeAlterar = true) => editando.includes(k) ? campo : (
+    <span className="confirmado"><span className="verde"><Icone n="check" s={14} w={2.8} /></span><span className="sub">{texto}</span><span className="forte">{fmt(valor)}</span>{podeAlterar && <button type="button" className="link" onClick={() => alterar(k)}>Alterar</button>}</span>
+  )
+  const dentroCiclo = (d: string) => d >= inicio && d <= fim
+  const pagoNaConta = (contaId: string, vence?: string) => vence ? contasDoMes(estado, mesDe(vence)).find((x) => x.conta.id === contaId && x.pago) : undefined
+  const aplicadoNoCiclo = (invId: string) => Math.round(estado.lancamentos.filter((l) => l.investimentoId === invId && dentroCiclo(l.data)).reduce((t, l) => t + l.valor, 0) * 100) / 100
+  const pagoNaPendencia = (pid: string, tipo: 'devo' | 'recebo') => Math.round((tipo === 'devo' ? estado.lancamentos.filter((l) => l.pendenciaId === pid && dentroCiclo(l.data)) : estado.rendas.filter((r) => r.pendenciaId === pid && dentroCiclo(r.data))).reduce((t, x) => t + x.valor, 0) * 100) / 100
   const avancar = () => { salvar(false); setPasso(passo + 1) }
   const concluir = () => { salvar(true); toast('Planejamento do ciclo salvo'); onFechar() }
 
@@ -138,6 +253,9 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
   }
   const previsoes = previsoesDoCiclo({ ...estado, tiposEntrada: estado.tiposEntrada.map((t) => ({ ...t, fixa: true })) }, ciclo)
   const economias = estado.contas.filter((c) => contaDeEconomia(estado, c))
+  const tarefasCiclo = EM_TESTE ? tarefasComValor(estado, ciclo) : []
+  // Sugestão para o investimento: o que as metas ligadas a ele pedem por mês
+  const sugestaoInv = (id: string) => !EM_TESTE ? 0 : Math.round(estado.desejos.filter((d) => !d.comprado && d.investimentoId === id).reduce((t, d) => t + (porMesMeta(estado, d) ?? 0), 0) * 100) / 100
   const contas = estado.contas.filter((c) => c.tipo === 'despesa' && !contaDeEconomia(estado, c)).map((c) => ({ c, vence: c.diaVencimento ? vencimentoNoCiclo(estado, ciclo, c.diaVencimento) : undefined })).sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9'))
   const faturas = estado.cartoes.map((k) => {
     const vence = k.diaVencimento ? vencimentoNoCiclo(estado, ciclo, k.diaVencimento) : undefined
@@ -163,9 +281,15 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               const med = mediaEntrada(t.id)
               return (
                 <div className="plan-linha" key={t.id}>
-                  <div><div className="forte">{t.nome}</div><div className="sub">{ja ? `Já recebido no ciclo: ${fmt(ja)}` : med ? `Média dos últimos ciclos: ${fmt(med)}` : t.dia ? `Costuma cair dia ${t.dia}` : 'Sem histórico'}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Previsão de ${t.nome}`} placeholder={med ? valorParaCampo(Math.round(med * 100) / 100) : '0,00'}
-                    defaultValue={p.entradas[t.id] !== undefined ? valorParaCampo(p.entradas[t.id]) : ''} onBlur={(e) => definir('entradas', t.id, e.target.value)} />
+                  <div><div className="forte">{t.nome}</div><div className="sub">{med ? `Média dos últimos ciclos: ${fmt(med)}` : t.dia ? `Costuma cair dia ${t.dia}` : ja ? 'Já entrou neste ciclo' : 'Sem histórico'}</div></div>
+                  {(() => {
+                    const campo = <input className="input" inputMode="decimal" aria-label={`Previsão de ${t.nome}`} placeholder={med ? valorParaCampo(Math.round(med * 100) / 100) : '0,00'}
+                      defaultValue={p.entradas[t.id] !== undefined ? valorParaCampo(p.entradas[t.id]) : ''} onBlur={(e) => definir('entradas', t.id, e.target.value)} autoFocus={editando.includes(`e:${t.id}`)} />
+                    const prev = p.entradas[t.id]
+                    if (ja > 0 && prev !== undefined && ja >= prev) return confirmado(`e:${t.id}`, 'Recebido', ja, campo)
+                    if (prev !== undefined && prev > 0) return confirmado(`e:${t.id}`, ja > 0 ? `${fmt(ja)} recebidos de` : 'Previsto', prev, campo)
+                    return campo
+                  })()}
                 </div>
               )
             })}
@@ -184,13 +308,30 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               return (
                 <div className="plan-linha" key={c.id}>
                   <div><div className="forte">{c.nome}</div><div className="sub">{vence ? `Vence ${dataBR(vence)}` : 'Sem vencimento'}{semValorFixo(c) ? ' · sem valor fixo' : ''}{med ? ` · média paga ${fmt(med)}` : ''}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome} neste ciclo`} placeholder={semValorFixo(c) ? 'a informar' : '0,00'}
-                    defaultValue={semValorFixo(c) ? (p.contas[c.id] > 0 ? valorParaCampo(p.contas[c.id]) : '') : valorParaCampo(p.contas[c.id] ?? c.valor)} onBlur={(e) => definir('contas', c.id, e.target.value)} />
+                  {(() => {
+                    const campo = <input className="input" inputMode="decimal" aria-label={`Valor de ${c.nome} neste ciclo`} placeholder={semValorFixo(c) ? 'a informar' : '0,00'} autoFocus={editando.includes(`c:${c.id}`)}
+                      defaultValue={semValorFixo(c) ? (p.contas[c.id] > 0 ? valorParaCampo(p.contas[c.id]) : '') : valorParaCampo(p.contas[c.id] ?? c.valor)} onBlur={(e) => definir('contas', c.id, e.target.value)} />
+                    const paga = pagoNaConta(c.id, vence)
+                    if (paga) return confirmado(`c:${c.id}`, 'Paga', paga.valor, campo, false)
+                    const v = p.contas[c.id] ?? (semValorFixo(c) ? 0 : c.valor)
+                    return v > 0 ? confirmado(`c:${c.id}`, semValorFixo(c) ? 'Valor deste ciclo' : 'Valor fixo', v, campo) : campo
+                  })()}
                 </div>
               )
             })}
           </div>
           {economias.length > 0 && <p className="sub">Contas fixas de economia (dinheiro que você guarda todo mês) ficam na próxima etapa, junto dos investimentos.</p>}
+          {tarefasCiclo.length > 0 && <>
+            <h3 className="plan-sub">Tarefas com valor neste ciclo</h3>
+            <div className="plan-tabela">
+              {tarefasCiclo.map((t) => (
+                <div className="plan-linha" key={t.id}>
+                  <div><div className="forte">{t.titulo}</div><div className="sub">Em {dataBR(t.data!)} · muda o valor em Planos</div></div>
+                  <span className="forte direita">{fmt(t.valor!)}</span>
+                </div>
+              ))}
+            </div>
+          </>}
           {faturas.length > 0 && <>
             <h3 className="plan-sub">Faturas dos cartões</h3>
             <div className="plan-tabela">
@@ -215,7 +356,12 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               {devo.map((x) => (
                 <div className="plan-linha" key={x.id}>
                   <div><div className="forte">{x.pessoa}</div><div className="sub">Faltam {fmt(saldoDaPendencia(estado, x.id))}{x.descricao ? ` · ${x.descricao}` : ''}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Quanto pagar a ${x.pessoa} neste ciclo`} placeholder="0,00" defaultValue={p.pendencias[x.id] !== undefined ? valorParaCampo(p.pendencias[x.id]) : ''} onBlur={(e) => definir('pendencias', x.id, e.target.value)} />
+                  {(() => {
+                    const campo = <input className="input" inputMode="decimal" aria-label={`Quanto pagar a ${x.pessoa} neste ciclo`} placeholder="0,00" autoFocus={editando.includes(`d:${x.id}`)} defaultValue={p.pendencias[x.id] !== undefined ? valorParaCampo(p.pendencias[x.id]) : ''} onBlur={(e) => definir('pendencias', x.id, e.target.value)} />
+                    const plan = p.pendencias[x.id] ?? 0, feito = pagoNaPendencia(x.id, 'devo')
+                    if (plan > 0) return confirmado(`d:${x.id}`, feito ? `${fmt(feito)} pagos de` : 'Pagar', plan, campo)
+                    return feito ? confirmado(`d:${x.id}`, 'Já pago neste ciclo', feito, campo) : campo
+                  })()}
                 </div>
               ))}
             </div>
@@ -226,7 +372,12 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
               {recebo.map((x) => (
                 <div className="plan-linha" key={x.id}>
                   <div><div className="forte">{x.pessoa}</div><div className="sub">Faltam {fmt(saldoDaPendencia(estado, x.id))}{x.descricao ? ` · ${x.descricao}` : ''}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Quanto espera receber de ${x.pessoa} neste ciclo`} placeholder="0,00" defaultValue={p.pendencias[x.id] !== undefined ? valorParaCampo(p.pendencias[x.id]) : ''} onBlur={(e) => definir('pendencias', x.id, e.target.value)} />
+                  {(() => {
+                    const campo = <input className="input" inputMode="decimal" aria-label={`Quanto espera receber de ${x.pessoa} neste ciclo`} placeholder="0,00" autoFocus={editando.includes(`r:${x.id}`)} defaultValue={p.pendencias[x.id] !== undefined ? valorParaCampo(p.pendencias[x.id]) : ''} onBlur={(e) => definir('pendencias', x.id, e.target.value)} />
+                    const plan = p.pendencias[x.id] ?? 0, feito = pagoNaPendencia(x.id, 'recebo')
+                    if (plan > 0) return confirmado(`r:${x.id}`, feito ? `${fmt(feito)} recebidos de` : 'Receber', plan, campo)
+                    return feito ? confirmado(`r:${x.id}`, 'Já recebido neste ciclo', feito, campo) : campo
+                  })()}
                 </div>
               ))}
             </div>
@@ -248,8 +399,24 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
             <div className="plan-tabela">
               {estado.investimentos.map((x) => (
                 <div className="plan-linha" key={x.id}>
-                  <div><div className="forte">{x.nome}</div><div className="sub">Saldo {fmt(saldoInvestimento(estado, x.id))}{x.meta ? ` · meta ${fmt(x.meta)}` : ''}</div></div>
-                  <input className="input" inputMode="decimal" aria-label={`Quanto aplicar em ${x.nome} neste ciclo`} placeholder="0,00" defaultValue={aplicarNoCiclo(estado, p, x.id) ? valorParaCampo(aplicarNoCiclo(estado, p, x.id)) : ''} onBlur={(e) => definir('investimentos', x.id, e.target.value)} />
+                  <div><div className="forte">{x.nome}</div><div className="sub">Saldo {fmt(saldoInvestimento(estado, x.id))}{x.meta ? ` · meta ${fmt(x.meta)}` : ''}{estado.desejos.filter((d) => !d.comprado && d.investimentoId === x.id).map((d) => ` · guarda a meta "${d.nome}"${porMesMeta(estado, d) ? ` (${fmt(porMesMeta(estado, d)!)}/mês)` : ''}`).join('')}</div></div>
+                  {(() => {
+                    const campo = <input className="input" inputMode="decimal" aria-label={`Quanto aplicar em ${x.nome} neste ciclo`} autoFocus={editando.includes(`i:${x.id}`)} placeholder={sugestaoInv(x.id) ? valorParaCampo(sugestaoInv(x.id)) : '0,00'} defaultValue={aplicarNoCiclo(estado, p, x.id) ? valorParaCampo(aplicarNoCiclo(estado, p, x.id)) : ''} onBlur={(e) => definir('investimentos', x.id, e.target.value)} />
+                    const plan = aplicarNoCiclo(estado, p, x.id), feito = aplicadoNoCiclo(x.id)
+                    if (plan > 0) return confirmado(`i:${x.id}`, feito ? `${fmt(feito)} aplicados de` : 'Aplicar', plan, campo)
+                    return feito ? confirmado(`i:${x.id}`, 'Já aplicado neste ciclo', feito, campo) : campo
+                  })()}
+                </div>
+              ))}
+            </div>
+          </>}
+          {metasSoltas.length > 0 && <>
+            <h3 className="plan-sub">Metas</h3>
+            <div className="plan-tabela">
+              {metasSoltas.map((d) => (
+                <div className="plan-linha" key={d.id}>
+                  <div><div className="forte">{d.nome}</div><div className="sub">Faltam {fmt(Math.max(0, progressoMeta(estado, d).alvo - progressoMeta(estado, d).atual))}{porMesMeta(estado, d) ? ` · sugestão: ${fmt(porMesMeta(estado, d)!)} por mês` : ''}</div></div>
+                  <input className="input" inputMode="decimal" aria-label={`Quanto separar para ${d.nome} neste ciclo`} placeholder={porMesMeta(estado, d) ? valorParaCampo(porMesMeta(estado, d)!) : '0,00'} defaultValue={p.metas?.[d.id] !== undefined ? valorParaCampo(p.metas[d.id]) : ''} onBlur={(e) => definir('metas', d.id, e.target.value)} />
                 </div>
               ))}
             </div>
@@ -261,7 +428,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
         <div className="plan-passo">
           <div className="plan-resumo">
             <div><span className="sub">Deve entrar</span><span className="forte verde">{fmt(r.entra)}</span><span className="sub">{fmt(r.entradas)} de entradas{r.recebo ? ` + ${fmt(r.recebo)} de quem te deve` : ''}</span></div>
-            <div><span className="sub">Deve sair</span><span className="forte vermelho">{fmt(r.sai)}</span><span className="sub">{fmt(r.contas)} contas · {fmt(r.faturas)} faturas{r.devo ? ` · ${fmt(r.devo)} dívidas` : ''}{r.investir ? ` · ${fmt(r.investir)} investimentos` : ''}</span></div>
+            <div><span className="sub">Deve sair</span><span className="forte vermelho">{fmt(r.sai)}</span><span className="sub">{fmt(r.contas)} contas · {fmt(r.faturas)} faturas{r.tarefas ? ` · ${fmt(r.tarefas)} tarefas` : ''}{r.devo ? ` · ${fmt(r.devo)} dívidas` : ''}{r.investir ? ` · ${fmt(r.investir)} investimentos` : ''}{r.metas ? ` · ${fmt(r.metas)} metas` : ''}</span></div>
             <div><span className="sub">Sobra prevista</span><span className="forte" style={{ color: r.sobra >= 0 ? 'var(--yel)' : 'var(--red-txt)' }}>{fmt(r.sobra)}</span><span className="sub">{r.sobra >= 0 ? `Cerca de ${fmt(r.porSemana)} por semana para mercado, lazer e o resto` : 'As saídas previstas passam das entradas'}</span></div>
           </div>
           {r.aInformar.length > 0 && <p className="nota" style={{ margin: 0 }}>Ainda sem valor neste ciclo: {r.aInformar.join(', ')}. Essas contas não entram em "Deve sair" até você informar o valor.</p>}

@@ -1,3 +1,4 @@
+import { GastoPorCategoria } from '../components/BlocosMes'
 import { useMemo, useState } from 'react'
 import { itensDoMes, porCategoria, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, type Grupo } from '../types'
@@ -9,7 +10,7 @@ const ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'o
 
 /** Resumo do ano: totais, mês a mês, para onde foi e de onde veio o dinheiro no ano inteiro. */
 export function Resumo() {
-  const { estado, setMes, irPara } = useStore()
+  const { estado, mes, setMes, irPara } = useStore()
   const hoje = mesDe(hojeISO())
   const [ano, setAno] = useState(Number(hoje.slice(0, 4)))
   const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, '0')}`)
@@ -141,6 +142,7 @@ export function Resumo() {
             ))}
           </section>
         </div>
+        <GastoPorCategoria mes={mes} />
       </>)}
     </>
   )

@@ -10,6 +10,20 @@ import { Janela } from './ui'
 export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-15b', data: '15/12/2026', titulo: 'Painel novo, central de avisos e melhorias nas finanças',
+    abas: [
+      { aba: 'Visão geral', texto: 'painel novo: Saldo atual, Sobra prevista até o fim do ciclo (clique para ver a conta), gasto do mês, a pagar e "Hoje e amanhã"' },
+      { aba: 'Avisos', texto: 'o sino no menu junta tudo o que pede atenção e pode avisar no computador' },
+      { aba: 'Cartões', texto: 'no mês atual, a fatura aberta com as compras de hoje; a fechada fica numa linha; dá para ajustar o valor de uma parcela' },
+      { aba: 'Assinaturas', texto: 'com o dia da cobrança: entram na fatura certa e só usam o limite depois de cobradas' },
+      { aba: 'Lançamentos', texto: 'entradas e saídas juntas, em ordem de data' },
+      { aba: 'A receber', texto: 'acertos de quem te devia aparecem como recebidos' },
+      { aba: 'Investimentos', texto: 'CDI e IPCA vêm sozinhos do Banco Central; dá para começar um investimento do zero' },
+      { aba: 'Planejamento do ciclo', texto: 'o que já entrou ou foi pago vem confirmado; os aportes planejados entram na previsão' },
+      { aba: 'Ajustes', texto: 'entradas com valor previsto são de todo mês; sem valor, o valor muda; os atalhos abrem a aba certa' },
+    ],
+  },
+  {
     id: '2026-12-15', data: '15/12/2026', titulo: 'Correções no Saldo atual e na virada do dia',
     abas: [{ aba: 'Visão geral', texto: 'o Saldo atual não depende mais do relógio do computador, e o app atualiza sozinho quando o dia vira com ele aberto' }],
   },

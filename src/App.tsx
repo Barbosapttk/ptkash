@@ -1,3 +1,4 @@
+import { useTaxasAutomaticas } from './pages/Investimentos'
 import logo from './assets/logo.webp'
 import { useEffect } from 'react'
 import { useStore, type Pagina } from './store'
@@ -13,7 +14,10 @@ import { Cartoes } from './pages/Cartoes'
 import { Contas } from './pages/Contas'
 import { Receber } from './pages/Receber'
 import { ConferenciaSemanal } from './components/ConferenciaSemanal'
+import { NovaTarefaJanela } from './components/Tarefas'
 import { Planos } from './pages/Planos'
+import { PlanosOficial } from './pages/PlanosOficial'
+import { EM_TESTE } from './recursos'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
 import { Pendencias } from './pages/Pendencias'
@@ -37,10 +41,16 @@ const MENU: [Pagina, NomeIcone, string, string][] = [
   ['ajustes', 'ajustes', 'Ajustes', 'Ajustes'],
 ]
 
+import { BotaoAvisos, useNotificacoes } from './components/CentralAvisos'
+import { useMarcos } from './components/Metas'
+
 export default function App() {
   const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado } = useStore()
   useEffect(() => { if (pronto || erroCarga) avisarPronto() }, [pronto, erroCarga])
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
+  useNotificacoes()
+  useTaxasAutomaticas()
+  useMarcos(EM_TESTE)
 
 
   if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><OfertaDadosLocais /><Toast /><Confirmacao /></>
@@ -61,6 +71,7 @@ export default function App() {
               <Icone n={ic} /><span className="txt">{nome}</span><span className="rotulo" aria-hidden="true">{curto}</span>
             </button>
           ))}
+          <BotaoAvisos />
         </nav>
         <div className="rodape">
           <Atualizacao />
@@ -80,7 +91,7 @@ export default function App() {
             {pagina === 'receber' && <Receber />}
             {pagina === 'pendencias' && <Pendencias />}
             {pagina === 'investimentos' && <Investimentos />}
-            {pagina === 'planos' && <Planos />}
+            {pagina === 'planos' && (EM_TESTE ? <Planos /> : <PlanosOficial />)}
             {pagina === 'resumo' && <Resumo />}
             {pagina === 'ajustes' && <Ajustes />}
           </>
@@ -92,6 +103,7 @@ export default function App() {
       {pronto && modal?.startsWith('invest:') && <MovimentoInvestimento key={modal} acao={modal.split(':')[1] as 'aporte' | 'resgate' | 'saldo'} id={modal.split(':')[2]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('planejar:') && <PlanejarCiclo key={modal} ciclo={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal === 'conferir' && <ConferenciaSemanal onFechar={() => abrirModal(null)} />}
+      {pronto && modal === 'tarefa' && <NovaTarefaJanela onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('recebi:') && <RecebiRapido key={modal} tipoId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('receber:') && <NovaEntrada key={modal} pendenciaInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}

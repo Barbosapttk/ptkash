@@ -1,3 +1,4 @@
+import { DeOndeVeio } from '../components/BlocosMes'
 import { Fragment, useState } from 'react'
 import { nomeCiclo, pagoDaPendencia, periodoCiclo, pendenciasAbertas, previsoesDoCiclo, saldoDaPendencia, useStore, type Previsao } from '../store'
 import { TIPO_RESGATE, TIPO_TERCEIROS } from '../seed'
@@ -20,7 +21,12 @@ export function Receber() {
   const [pend, setPend] = useState<{ tipoId: string; valor: number } | null>(null)
 
   const previsto = r2(previstas.reduce((s, p) => s + (p.previsto ?? 0), 0))
-  const recebido = r2(previstas.reduce((s, p) => s + p.recebido, 0))
+  // Acertos de quem me devia que entraram no ciclo: não eram previstos, mas entraram
+  const { inicio: iniC, fim: fimC } = periodoCiclo(estado, ciclo)
+  const acertos = estado.rendas.filter((r) => r.tipoId === TIPO_TERCEIROS.id && r.data >= iniC && r.data <= fimC)
+  const totalAcertos = r2(acertos.reduce((s, r) => s + r.valor, 0))
+  const nomeDe = (r: Estado['rendas'][0]) => estado.pendencias.find((p) => p.id === r.pendenciaId)?.pessoa ?? r.descricao
+  const recebido = r2(previstas.reduce((s, p) => s + p.recebido, 0) + totalAcertos)
   const falta = r2(previstas.reduce((s, p) => s + p.falta, 0))
   const totalDevem = r2(devem.reduce((s, p) => s + saldoDaPendencia(estado, p.id), 0))
 
@@ -50,7 +56,7 @@ export function Receber() {
       <Topo sub="Contas a receber" />
       <div className="kpis">
         <Kpi label="Previsto no ciclo" valor={fmt(previsto)} nota={`Ciclo ${nomeCiclo(estado, ciclo)}`} />
-        <Kpi label="Já recebido" valor={fmt(recebido)} cor="var(--txt)" nota={`${previstas.filter((p) => p.completa).length} de ${previstas.length} completas`} />
+        <Kpi label="Já recebido" valor={fmt(recebido)} cor="var(--txt)" nota={`${previstas.filter((p) => p.completa).length} de ${previstas.length} completas${totalAcertos ? ` · inclui ${fmt(totalAcertos)} de acertos` : ''}`} />
         <Kpi label="Falta receber" valor={fmt(falta)} cor="var(--yel)" nota="É previsão: só conta quando você marca que recebeu" />
       </div>
 
@@ -61,6 +67,15 @@ export function Receber() {
             <tbody>
               {previstas.length === 0 && <tr><td colSpan={5} className="vazio">Nenhuma entrada prevista neste ciclo. Coloque um valor em "Outras entradas", abaixo.</td></tr>}
               {previstas.map((p) => <LinhaPrevista key={p.tipoId} p={p} ciclo={ciclo} onMudar={(t) => mudou(p.tipoId, t, p.previsto)} onRecebi={() => abrirModal(`recebi:${p.tipoId}`)} escolha={escolha(p.tipoId)} />)}
+              {totalAcertos > 0 && (
+                <tr>
+                  <td><div className="forte">{TIPO_TERCEIROS.nome}</div><div className="sub">{[...new Set(acertos.map(nomeDe))].join(', ')}</div></td>
+                  <td className="muted">Não era previsto</td>
+                  <td className="direita muted">—</td>
+                  <td className="direita forte">{fmt(totalAcertos)}</td>
+                  <td className="direita"><span className="verde"><Icone n="check" s={14} /> Recebida</span></td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
@@ -98,6 +113,8 @@ export function Receber() {
           )
         })}
       </section>
+
+      <DeOndeVeio mes={mes} />
     </>
   )
 }
