@@ -428,3 +428,12 @@ details.card > summary { cursor: pointer; }
 
 .tile-fechada { display: block; font-size: 12px; margin-bottom: 6px; padding: 4px 8px; border-radius: 8px; background: rgba(0,0,0,.28); }
 .fatura-aberta { opacity: .85; }
+
+.situacao-faturas { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
+.tag-fatura { font-size: 12px; padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,.06); }
+.tag-fatura.paga { color: #3ecf8e; }
+.tag-fatura.atrasada { color: var(--red-txt, #ff6b6b); }
+.tag-fatura.a-pagar { color: var(--yel, #f5c518); }
+
+.novidade-lista { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.novidade + .novidade { border-top: 1px solid rgba(255,255,255,.08); padding-top: 12px; }

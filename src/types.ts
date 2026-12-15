@@ -26,6 +26,8 @@ export interface Cartao { id: string; nome: string; cor: string; limite?: number
 /** Compra que se repete todo mês no cartão (assinatura, mensalidade). */
 export interface Recorrente { id: string; cartaoId: string; descricao: string; valor: number; categoriaId: string; inicio: string; fim?: string }
 export interface Conta {
+  /** Fatura: dia em que cada fatura foi marcada como paga (mês da fatura → data), para o saldo em conta */
+  pagasEm?: Record<string, string>
   id: string
   nome: string
   valor: number
@@ -71,8 +73,12 @@ export interface Taxas { cdi?: number; ipca?: number; atualizadoEm?: string }
 /** Conferência semanal: dia da semana (0 = domingo) e a data da última feita. */
 export interface Conferencia { dia: number; ultima?: string }
 
+/** Saldo das contas (corrente, carteira digital…) informado pela pessoa numa data: é a referência do saldo atual. */
+export interface SaldoConta { data: string; valor: number }
+
 export interface Estado {
   versao: 2
+  saldoConta?: SaldoConta[] // conferências do saldo em conta (a última até hoje é a referência)
   configurado?: boolean // false = mostrar o assistente de primeiro acesso
   categorias: Categoria[]
   lancamentos: Lancamento[]

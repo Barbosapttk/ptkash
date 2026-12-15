@@ -23,7 +23,7 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     tipos_entrada: m(e.tiposEntrada, (t) => t.id, (t) => ({ id: t.id, nome: t.nome, fixa: t.fixa, valor_previsto: t.valorPrevisto ?? null, dia: t.dia ?? null })),
     cartoes: m(e.cartoes, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, cor: c.cor, limite: c.limite ?? null, dia_fechamento: c.diaFechamento ?? null, dia_vencimento: c.diaVencimento ?? null })),
     recorrentes: m(e.recorrentes, (x) => x.id, (x) => ({ id: x.id, cartao_id: x.cartaoId, descricao: x.descricao, valor: x.valor, categoria_id: x.categoriaId, inicio: x.inicio, fim: x.fim ?? null })),
-    contas: m(e.contas, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, valor: c.valor, dia_vencimento: c.diaVencimento ?? null, tipo: c.tipo, categoria_id: c.categoriaId ?? null, cartao_id: c.cartaoId ?? null, faturas_pagas: c.faturasPagas })),
+    contas: m(e.contas, (c) => c.id, (c) => ({ id: c.id, nome: c.nome, valor: c.valor, dia_vencimento: c.diaVencimento ?? null, tipo: c.tipo, categoria_id: c.categoriaId ?? null, cartao_id: c.cartaoId ?? null, faturas_pagas: c.faturasPagas, pagas_em: c.pagasEm ?? null })),
     lancamentos: m(e.lancamentos, (l) => l.id, (l) => ({ id: l.id, data: l.data, valor: l.valor, descricao: l.descricao, categoria_id: l.categoriaId, pagamento: l.pagamento, cartao_id: l.cartaoId ?? null, parcelas: l.parcelas ?? 1, foto_id: l.fotoId ?? null, conta_id: l.contaId ?? null, anterior: !!l.anterior, pendencia_id: l.pendenciaId ?? null, investimento_id: l.investimentoId ?? null })),
     rendas: m(e.rendas, (r) => r.id, (r) => ({ id: r.id, data: r.data, descricao: r.descricao, valor: r.valor, tipo_id: r.tipoId ?? null, pendencia_id: r.pendenciaId ?? null, investimento_id: r.investimentoId ?? null })),
     orcamentos: m(orc, (o) => `${o.mes}|${o.categoria_id}`, (o) => o),
@@ -32,7 +32,7 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     pendencias: m(e.pendencias, (p) => p.id, (p) => ({ id: p.id, tipo: p.tipo, pessoa: p.pessoa, descricao: p.descricao ?? null, valor: p.valor, criada_em: p.criadaEm, obs: p.obs ?? null })),
     planejamentos: m(Object.entries(e.planejamentos), ([c]) => c, ([ciclo, p]) => ({ ciclo, entradas: p.entradas, contas: p.contas, pendencias: p.pendencias, investimentos: p.investimentos ?? {}, revisado_em: p.revisadoEm ?? null })),
     // Uma linha por usuário: dia do ciclo e se o primeiro acesso já foi feito
-    preferencias: m(e.diaCiclo || e.configurado !== undefined || e.taxas || e.conferencia ? [e] : [], () => uid, (x) => ({ dia_ciclo: x.diaCiclo ?? null, configurado: x.configurado ?? null, taxas: x.taxas ?? null, conferencia: x.conferencia ?? null })),
+    preferencias: m(e.diaCiclo || e.configurado !== undefined || e.taxas || e.conferencia || e.saldoConta ? [e] : [], () => uid, (x) => ({ dia_ciclo: x.diaCiclo ?? null, configurado: x.configurado ?? null, taxas: x.taxas ?? null, conferencia: x.conferencia ?? null, extra: x.saldoConta ? { saldoConta: x.saldoConta } : null })),
     investimentos: m(e.investimentos, (i) => i.id, (i) => ({ id: i.id, nome: i.nome, tipo: i.tipo, instituicao: i.instituicao ?? null, meta: i.meta ?? null, obs: i.obs ?? null, saldos: i.saldos, rendimento: i.rendimento ?? null })),
   }
 }
@@ -53,7 +53,7 @@ export async function carregar(): Promise<Estado | null> {
     tiposEntrada: tip.map((t) => ({ id: t.id as string, nome: t.nome as string, fixa: !!t.fixa, valorPrevisto: n(t.valor_previsto), dia: n(t.dia) })),
     recorrentes: rec.map((x) => ({ id: x.id as string, cartaoId: x.cartao_id as string, descricao: x.descricao as string, valor: Number(x.valor), categoriaId: x.categoria_id as string, inicio: x.inicio as string, fim: (x.fim as string) ?? undefined })),
     cartoes: car.map((c) => ({ id: c.id as string, nome: c.nome as string, cor: c.cor as string, limite: n(c.limite), diaFechamento: n(c.dia_fechamento), diaVencimento: n(c.dia_vencimento) })),
-    contas: con.map((c) => ({ id: c.id as string, nome: c.nome as string, valor: Number(c.valor), diaVencimento: n(c.dia_vencimento), tipo: c.tipo as 'despesa' | 'fatura', categoriaId: (c.categoria_id as string) ?? undefined, cartaoId: (c.cartao_id as string) ?? undefined, faturasPagas: (c.faturas_pagas as string[]) ?? [] })),
+    contas: con.map((c) => ({ id: c.id as string, nome: c.nome as string, valor: Number(c.valor), diaVencimento: n(c.dia_vencimento), tipo: c.tipo as 'despesa' | 'fatura', categoriaId: (c.categoria_id as string) ?? undefined, cartaoId: (c.cartao_id as string) ?? undefined, faturasPagas: (c.faturas_pagas as string[]) ?? [], ...(c.pagas_em ? { pagasEm: c.pagas_em as Record<string, string> } : {}) })),
     lancamentos: lan.map((l) => ({ id: l.id as string, criadoEm: (l.criado_em as string) ?? undefined, data: l.data as string, valor: Number(l.valor), descricao: l.descricao as string, categoriaId: l.categoria_id as string, pagamento: l.pagamento as Estado['lancamentos'][0]['pagamento'], cartaoId: (l.cartao_id as string) ?? undefined, parcelas: n(l.parcelas), fotoId: (l.foto_id as string) ?? undefined, contaId: (l.conta_id as string) ?? undefined, anterior: l.anterior ? true : undefined, pendenciaId: (l.pendencia_id as string) ?? undefined, investimentoId: (l.investimento_id as string) ?? undefined })),
     rendas: ren.map((r) => ({ id: r.id as string, criadoEm: (r.criado_em as string) ?? undefined, data: r.data as string, descricao: r.descricao as string, valor: Number(r.valor), tipoId: (r.tipo_id as string) ?? undefined, pendenciaId: (r.pendencia_id as string) ?? undefined, investimentoId: (r.investimento_id as string) ?? undefined })),
     orcamentos,
@@ -64,6 +64,7 @@ export async function carregar(): Promise<Estado | null> {
     diaCiclo: n(pref[0]?.dia_ciclo),
     taxas: (pref[0]?.taxas as Estado['taxas']) ?? undefined,
     conferencia: (pref[0]?.conferencia as Estado['conferencia']) ?? undefined,
+    saldoConta: ((pref[0]?.extra as { saldoConta?: Estado['saldoConta'] } | null)?.saldoConta) ?? undefined,
     investimentos: inv.map((i) => ({ id: i.id as string, nome: i.nome as string, tipo: i.tipo as string, instituicao: (i.instituicao as string) ?? undefined, meta: n(i.meta), obs: (i.obs as string) ?? undefined, saldos: ((i.saldos ?? []) as { data: string; valor: number; ajuste?: number }[]), rendimento: (i.rendimento as Estado['investimentos'][0]['rendimento']) ?? undefined })),
   }
 }

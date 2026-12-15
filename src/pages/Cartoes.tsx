@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { faturaDoMes, limiteUsado, pagarConta, parcelamentosAtivos, porCategoria, soma, useStore, situacaoCartao } from '../store'
+import { faturaDoCartao, faturaDoMes, limiteUsado, pagarConta, parcelamentosAtivos, porCategoria, soma, useStore, situacaoCartao } from '../store'
 import { dataBR, fmt, hojeISO, mesDe, nomeMes } from '../util'
 import { Icone, toast, Topo, VerFoto } from '../components/ui'
+
+const NOME_SITUACAO = { paga: 'paga ✓', 'a pagar': 'a pagar', atrasada: 'atrasada', aberta: 'aberta (recebendo compras)', prevista: 'prevista (parcelas e assinaturas)' } as const
 
 export function Cartoes() {
   const { estado, mes, irPara, abrirModal, atualizar } = useStore()
@@ -36,16 +38,25 @@ export function Cartoes() {
       <div className="tiles">
         {estado.cartoes.map((c) => {
           const st = situacao[c.id]
+          // Mês atual: situação de hoje (fechada a pagar + aberta). Outro mês: a fatura daquele mês.
+          const outroMes = mes !== mesDe(hojeISO())
+          const fm = faturaDoCartao(estado, c.id, mes)
           const usado = limiteUsado(estado, c.id, hoje)
           const pct = c.limite ? Math.min(100, (usado / c.limite) * 100) : 0
           return (
             <button key={c.id} className={`tile${sel === c.id ? ' on' : ''}`} style={{ background: c.cor }} onClick={() => setSel(sel === c.id ? '' : c.id)} aria-pressed={sel === c.id} title={sel === c.id ? 'Mostrar todos os cartões' : `Mostrar só ${c.nome}`}>
               <span className="linha" style={{ width: '100%' }}><span className="forte">{c.nome}</span><Icone n="card" s={22} /></span>
               <span>
+                {outroMes ? <>
+                  <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>Fatura de {nomeMes(mes).toLowerCase()} · {NOME_SITUACAO[fm.situacao]}</span>
+                  <span className="v" style={{ display: 'block' }}>{fmt(fm.valor)}</span>
+                  <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>{fm.fecha ? `Fecha ${curta(fm.fecha)} · ` : ''}Vence {curta(fm.vence)}</span>
+                </> : <>
                 {st.fechadas.map((f) => <span key={f.mesRef} className="tile-fechada">Fechada · {f.vence && f.vence < hojeISO() ? 'venceu' : 'vence'} {curta(f.vence)}: <strong>{fmt(f.valor)}</strong></span>)}
                 <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>{st.semFechamento ? `Fatura de ${nomeMes(st.aberta.mesRef).toLowerCase()}` : 'Fatura aberta'}</span>
                 <span className="v" style={{ display: 'block' }}>{fmt(st.aberta.valor)}</span>
                 <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>{st.semFechamento ? `Vence ${curta(st.aberta.vence)} · sem dia de fechamento` : `Fecha ${curta(st.aberta.fecha)} · Vence ${curta(st.aberta.vence)}`}</span>
+                </>}
               </span>
               {c.limite ? (
                 <span className="limite">
@@ -123,6 +134,7 @@ export function Cartoes() {
           </div>
           <section className="card col-2">
             <div className="card-head"><h2>{varios ? 'Faturas' : 'Fatura'} de {nomeMes(mes)} · {fmt(soma(itens))}</h2><button className="link" onClick={() => abrirModal('gasto')}>+ Nova compra</button></div>
+            <div className="situacao-faturas">{visiveis.map((c) => { const f = faturaDoCartao(estado, c.id, mes); return f.valor > 0 ? <span key={c.id} className={`tag-fatura ${f.situacao.replace(' ', '-')}`}>{varios ? `${c.nome}: ` : ''}{NOME_SITUACAO[f.situacao]}{f.vence && !f.paga ? ` · vence ${curta(f.vence)}` : ''}</span> : null })}</div>
             <div className="tabela-wrap">
               <table style={{ minWidth: varios ? 640 : 520 }}>
                 <thead><tr><th>Data</th><th>Onde</th>{varios && <th>Cartão</th>}<th>Categoria</th><th>Nota</th><th className="direita">Valor</th><th><span className="sr">Ações</span></th></tr></thead>

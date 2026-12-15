@@ -11,6 +11,7 @@ import { GRUPOS, NOME_RENDIMENTO, type Estado, type Grupo, type TipoRendimento }
 import { fmt, hojeISO, mesDe, parseValor, uid, valorParaCampo } from '../util'
 import { COR_GRUPO } from './graficos'
 import { confirmar, Icone, toast } from './ui'
+import { marcarNovidadesVistas } from './Novidades'
 
 /** O app está "sem uso": nunca configurado e só com os dados de teste (ou nada). */
 export function precisaPrimeiroAcesso(e: Estado) {
@@ -54,6 +55,7 @@ export function PrimeiroAcesso() {
   }
   function concluir() {
     // A primeira conferência da semana fica para o próximo domingo (dá para mudar o dia na própria conferência)
+    marcarNovidadesVistas()
     atualizar((s) => ({ ...s, configurado: true, conferencia: s.conferencia ?? { dia: 0, ultima: hojeISO() } }))
     setMes(mesAtual)
     irPara('inicio')

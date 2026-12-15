@@ -7,6 +7,7 @@ import { Icone, Topo, toast } from '../components/ui'
 import { Avisos } from '../components/Avisos'
 import { Planejamento } from '../components/PlanejarCiclo'
 import { BarrasMensais, COR_GRUPO, COR_RENDA, Rosca, type PontoMes } from '../components/graficos'
+import { SaldoAtual } from '../components/SaldoAtual'
 
 const ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
@@ -29,7 +30,6 @@ export function Inicio() {
   const aReceber = previstas.reduce((s, p) => s + p.falta, 0)
   const comCiclo = (estado.diaCiclo ?? 1) !== 1
   const { media, meses } = useMemo(() => mediaPorCategoria(estado, mes), [estado, mes])
-  const mediaTotal = Object.values(media).reduce((s, v) => s + v, 0)
 
   const cat = porCategoria(itens)
   const grupoDe = Object.fromEntries(estado.categorias.map((c) => [c.id, c.grupo])) as Record<string, Grupo>
@@ -94,11 +94,7 @@ export function Inicio() {
           <span className="v" style={{ color: sobrou >= 0 ? 'var(--yel)' : 'var(--red-txt)' }}>{fmt(sobrou)}</span>
           <span className="sub">Renda − despesas</span>
         </div>
-        <div className="kpi">
-          <span className="label">Média de despesas</span>
-          <span className="v">{meses.length ? fmt(mediaTotal) : '—'}</span>
-          <span className="sub">{meses.length ? <>Este mês: <Variacao atual={despesas} media={mediaTotal} /> · base: {meses.length} {meses.length === 1 ? 'mês' : 'meses'}</> : 'Aparece quando houver meses anteriores'}</span>
-        </div>
+        <SaldoAtual />
       </div>
 
       <div className="cols alinhar">

@@ -5,6 +5,7 @@ import { Confirmacao, Icone, Toast, type NomeIcone } from './components/ui'
 import { LancarGasto } from './components/LancarGasto'
 import { NovaEntrada, RecebiRapido } from './components/NovaEntrada'
 import { PrimeiroAcesso, precisaPrimeiroAcesso } from './components/PrimeiroAcesso'
+import { Novidades } from './components/Novidades'
 import { Atualizacao } from './components/Atualizacao'
 import { Inicio } from './pages/Inicio'
 import { Lancamentos } from './pages/Lancamentos'
@@ -46,6 +47,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <Novidades />
       <aside className="side">
         <img className="logo" src={logo} alt="PTKash" />
         <img className="logo-icone" src={icone} alt="PTKash" />

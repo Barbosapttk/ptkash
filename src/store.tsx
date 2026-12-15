@@ -370,7 +370,7 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
 /** Marca uma conta como paga: conta fixa vira um gasto do mês; fatura só fica marcada (as compras já contam). */
 export function pagarConta(s: Estado, item: ItemConta): Estado {
   const c = item.conta
-  if (c.tipo === 'fatura') return { ...s, contas: s.contas.map((x) => (x.id === c.id ? { ...x, faturasPagas: [...x.faturasPagas, item.mesRef] } : x)) }
+  if (c.tipo === 'fatura') return { ...s, contas: s.contas.map((x) => (x.id === c.id ? { ...x, faturasPagas: [...x.faturasPagas, item.mesRef], pagasEm: { ...(x.pagasEm ?? {}), [item.mesRef]: hojeISO() } } : x)) }
   const hoje = hojeISO()
   const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
   return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
@@ -384,6 +384,42 @@ export interface FaturaHoje { mesRef: string; valor: number; fecha?: string; ven
  * Fatura do mês M fecha no dia de fechamento de M (compras desse dia já vão para a seguinte) e vence em
  * `vencimentoDaFatura` (no mesmo mês ou no seguinte, quando o vencimento vem antes do fechamento).
  */
+/** Uma fatura qualquer de um cartão (pelo mês da fatura), com a situação dela hoje. */
+export type EstadoFatura = 'paga' | 'a pagar' | 'atrasada' | 'aberta' | 'prevista'
+export function faturaDoCartao(e: Estado, cartaoId: string, mesRef: string, hoje = hojeISO()) {
+  const k = e.cartoes.find((x) => x.id === cartaoId)
+  const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
+  const fecha = k?.diaFechamento ? diaMes(mesRef, k.diaFechamento) : diaMes(mesRef, 31)
+  const vence = vencimentoDaFatura(mesRef, k?.diaFechamento, k?.diaVencimento)
+  const paga = (conta?.faturasPagas ?? []).includes(mesRef)
+  const aberta = mesFatura(hoje, k?.diaFechamento)
+  const situacao: EstadoFatura = paga ? 'paga' : mesRef === aberta ? 'aberta' : mesRef > aberta ? 'prevista' : vence && vence < hoje ? 'atrasada' : 'a pagar'
+  return { mesRef, valor: soma(faturaDoMes(e, cartaoId, mesRef)), fecha: k?.diaFechamento ? fecha : undefined, vence, paga, situacao }
+}
+
+/**
+ * Saldo atual em conta: o último saldo informado (até hoje) + entradas − saídas que não foram no cartão
+ * (Pix, débito, dinheiro, contas pagas, aportes, pagamento de dívidas) − faturas pagas depois dele (até hoje).
+ * Compra no cartão não mexe no saldo: o dinheiro sai quando a fatura é paga. Sem saldo informado: null.
+ */
+export function saldoEmConta(e: Estado, hoje = hojeISO()) {
+  const ref = [...(e.saldoConta ?? [])].filter((s) => s.data <= hoje).sort((a, b) => a.data.localeCompare(b.data)).pop()
+  if (!ref) return null
+  const depois = (d: string) => d > ref.data && d <= hoje
+  const entrou = e.rendas.filter((r) => depois(r.data)).reduce((s, r) => s + r.valor, 0)
+  const saiu = e.lancamentos.filter((l) => l.pagamento !== 'cartao' && depois(l.data)).reduce((s, l) => s + l.valor, 0)
+  let faturas = 0
+  for (const c of e.contas) if (c.tipo === 'fatura' && c.cartaoId) {
+    const k = e.cartoes.find((x) => x.id === c.cartaoId)
+    for (const m of c.faturasPagas) {
+      // Dia do pagamento: o registrado ao marcar como paga; nas antigas, o vencimento
+      const pagoEm = c.pagasEm?.[m] ?? vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento)
+      if (pagoEm && depois(pagoEm)) faturas += soma(faturaDoMes(e, c.cartaoId, m))
+    }
+  }
+  return { valor: r2(ref.valor + entrou - saiu - faturas), ref, entrou: r2(entrou), saiu: r2(saiu + faturas) }
+}
+
 export function situacaoCartao(e: Estado, cartaoId: string, hoje = hojeISO()) {
   const k = e.cartoes.find((x) => x.id === cartaoId)
   const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)

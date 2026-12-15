@@ -1,0 +1,48 @@
+import { useState } from 'react'
+import { useStore } from '../store'
+import { Janela } from './ui'
+
+/**
+ * Notas de atualização ("Novidades"). A cada publicação, acrescente uma entrada no INÍCIO da lista
+ * (id novo, data e o que mudou em cada aba). Quem já usava o app vê a janela uma vez por atualização;
+ * quem acabou de criar a conta não vê (o primeiro acesso marca a última como vista).
+ */
+export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
+export const NOVIDADES: Novidade[] = [
+  {
+    id: '2026-12-14', data: '14/12/2026', titulo: 'Melhorias em várias partes do app',
+    abas: [{ aba: 'Visão geral' }, { aba: 'Cartões' }, { aba: 'A receber' }, { aba: 'Planejamento do ciclo' }, { aba: 'Resumo do ano' }],
+  },
+]
+
+const CHAVE = 'ptkash:novidades'
+const lerVista = () => { try { return localStorage.getItem(CHAVE) ?? '' } catch { return '' } }
+/** Marca a atualização mais recente como vista (usado ao terminar o primeiro acesso). */
+export function marcarNovidadesVistas() { try { localStorage.setItem(CHAVE, NOVIDADES[0]?.id ?? '') } catch { /* sem armazenamento */ } }
+
+/** Janela "Novidades": aparece uma vez quando há uma atualização que esta pessoa ainda não viu. */
+export function Novidades() {
+  const { pronto } = useStore()
+  const [vista, setVista] = useState(lerVista)
+  const nova = NOVIDADES[0]
+  if (!pronto || !nova || vista >= nova.id) return null
+  // Mostra também as atualizações anteriores que a pessoa perdeu (no máximo 3)
+  const lista = NOVIDADES.filter((n) => n.id > vista).slice(0, 3)
+  function fechar() { marcarNovidadesVistas(); setVista(nova.id) }
+  return (
+    <Janela titulo="Novidades no PTKash" onFechar={fechar} largura={480}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {lista.map((n) => (
+          <div key={n.id} className="novidade">
+            <div className="sub">Atualização de {n.data}</div>
+            <div className="forte" style={{ margin: '2px 0 8px' }}>{n.titulo}</div>
+            <ul className="novidade-lista">
+              {n.abas.map((a) => <li key={a.aba}><strong>{a.aba}</strong>{a.texto ? `: ${a.texto}` : ''}</li>)}
+            </ul>
+          </div>
+        ))}
+        <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={fechar}>Entendi</button>
+      </div>
+    </Janela>
+  )
+}
