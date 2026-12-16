@@ -10,6 +10,12 @@ import { Janela } from './ui'
 export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-15c', data: '15/12/2026', titulo: 'Correção nos investimentos',
+    abas: [
+      { aba: 'Investimentos', texto: 'aporte feito no mesmo dia em que o investimento foi cadastrado não aparece mais como perda no rendimento' },
+    ],
+  },
+  {
     id: '2026-12-15b', data: '15/12/2026', titulo: 'Painel novo, central de avisos e melhorias nas finanças',
     abas: [
       { aba: 'Visão geral', texto: 'painel novo: Saldo atual, Sobra prevista até o fim do ciclo (clique para ver a conta), gasto do mês, a pagar e "Hoje e amanhã"' },

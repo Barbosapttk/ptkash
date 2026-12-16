@@ -569,7 +569,15 @@ export function estimativaInvestimento(e: Estado, id: string) {
   if (!inv || !base || t === null) return { conferido, estimado: null as number | null, rendeu: 0, desde: base?.data }
   const hoje = hojeISO()
   const cresce = (data: string) => Math.pow(1 + t, diasUteis(data, hoje) / 252)
-  let est = base.valor * cresce(base.data)
+  // Ponto de partida = saldo calculado no dia do último saldo (inclui aportes e resgates desse mesmo dia),
+  // igual ao que contasInvestimento usa. Assim um aporte no dia do saldo inicial não vira "perda".
+  const ini = inv.saldos[0]
+  const ate = (d: string) => d >= ini.data && d <= base.data
+  const noDia = ini.valor
+    + aportesDe(e, id).filter((l) => ate(l.data)).reduce((s, l) => s + l.valor, 0)
+    - resgatesDe(e, id).filter((r) => ate(r.data)).reduce((s, r) => s + r.valor, 0)
+    + inv.saldos.slice(1).reduce((s, x) => s + (x.ajuste ?? 0), 0)
+  let est = noDia * cresce(base.data)
   for (const l of aportesDe(e, id)) if (l.data > base.data && l.data <= hoje) est += l.valor * cresce(l.data)
   for (const r of resgatesDe(e, id)) if (r.data > base.data && r.data <= hoje) est -= r.valor * cresce(r.data)
   const estimado = Math.round(est * 100) / 100
