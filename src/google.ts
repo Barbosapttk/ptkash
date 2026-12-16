@@ -41,6 +41,35 @@ declare global {
   interface Window { google?: { accounts: { oauth2: { initTokenClient: (c: Record<string, unknown>) => TokenClient; revoke: (t: string, cb?: () => void) => void } } } }
 }
 let token: { valor: string; expira: number } | null = null
+
+// ---------- login sem janelinha (app instalado) ----------
+// No app instalado o navegador pode bloquear a janelinha do Google. Aí a própria janela vai ao Google
+// e volta por /google.html, que guarda o acesso nesta janela (sessionStorage) e retorna ao app.
+const TOKEN_SESSAO = 'ptkash:google-token'
+const VOLTA = 'ptkash:google-volta'
+const noAppInstalado = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches } catch { return false } }
+function guardarToken() { try { if (token) sessionStorage.setItem(TOKEN_SESSAO, JSON.stringify(token)); else sessionStorage.removeItem(TOKEN_SESSAO) } catch { /* nada */ } }
+try { const t = JSON.parse(sessionStorage.getItem(TOKEN_SESSAO) ?? 'null'); if (t?.valor && t.expira > Date.now()) token = t } catch { /* nada */ }
+
+/** Leva esta janela à página do Google; a volta é tratada por `voltaDoGoogle`. */
+function irAoGoogle() {
+  const estado = Math.random().toString(36).slice(2) + Date.now().toString(36)
+  try { sessionStorage.setItem('ptkash:google-estado', estado) } catch { /* nada */ }
+  const q = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID, redirect_uri: location.origin + '/google.html', response_type: 'token',
+    scope: ESCOPO, state: estado, include_granted_scopes: 'true', ...(lerInfo().calendarioId ? {} : { prompt: 'consent' }),
+  })
+  location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q)
+}
+
+/** Chamado ao abrir o app: se acabou de voltar do Google, guarda o acesso. null = não veio do Google. */
+export function voltaDoGoogle(): { ok: true } | { ok: false; erro: string } | null {
+  let v: { token?: { valor: string; expira: number }; erro?: string } | null = null
+  try { v = JSON.parse(sessionStorage.getItem(VOLTA) ?? 'null'); sessionStorage.removeItem(VOLTA) } catch { return null }
+  if (!v) return null
+  if (v.token?.valor) { token = v.token; guardarToken(); return { ok: true } }
+  return { ok: false, erro: v.erro === 'access_denied' ? 'Permissão negada no Google.' : 'Não foi possível conectar ao Google. Tente de novo.' }
+}
 let carregando: Promise<void> | null = null
 
 function carregarGis(): Promise<void> {
@@ -56,11 +85,15 @@ function carregarGis(): Promise<void> {
   return carregando
 }
 
+/** Baixa o login do Google antes do clique, para a janela abrir na hora (sem ser bloqueada). */
+export function preCarregarGoogle() { carregarGis().catch(() => { /* tenta de novo no clique */ }) }
+
 export const temAcesso = () => !!token && token.expira > Date.now() + 60_000
 
 /** Abre a janela do Google (precisa vir de um clique). Na primeira vez pede permissão; depois só confirma a conta. */
 export async function conectar(): Promise<void> {
   if (temAcesso()) return
+  if (noAppInstalado()) { irAoGoogle(); return new Promise<void>(() => { /* a janela vai sair para o Google */ }) }
   await carregarGis()
   await new Promise<void>((ok, erro) => {
     const cliente = window.google!.accounts.oauth2.initTokenClient({
@@ -69,9 +102,10 @@ export async function conectar(): Promise<void> {
       callback: (r: TokenResp) => {
         if (r.error || !r.access_token) { erro(new Error(r.error === 'access_denied' ? 'Permissão negada no Google.' : r.error_description || r.error || 'Falha no login do Google.')); return }
         token = { valor: r.access_token, expira: Date.now() + (r.expires_in ?? 3600) * 1000 }
+        guardarToken()
         ok()
       },
-      error_callback: (e: { type?: string }) => erro(new Error(e?.type === 'popup_closed' ? 'A janela do Google foi fechada.' : e?.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Libere pop-ups para este site.' : 'Falha no login do Google.')),
+      error_callback: (e: { type?: string }) => e?.type === 'popup_failed_to_open' ? irAoGoogle() : erro(new Error(e?.type === 'popup_closed' ? 'A janela do Google foi fechada.' : e?.type === 'popup_failed_to_open' ? 'O navegador bloqueou a janela do Google. Libere pop-ups para este site.' : 'Falha no login do Google.')),
     })
     cliente.requestAccessToken({ prompt: lerInfo().calendarioId ? '' : 'consent' })
   })
@@ -80,6 +114,7 @@ export async function conectar(): Promise<void> {
 export function desconectar() {
   if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.valor)
   esquecer()
+  guardarToken()
 }
 
 async function api<T = unknown>(caminho: string, metodo = 'GET', corpo?: unknown): Promise<{ status: number; dados: T }> {
@@ -89,7 +124,7 @@ async function api<T = unknown>(caminho: string, metodo = 'GET', corpo?: unknown
     headers: { Authorization: `Bearer ${token!.valor}`, ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
     body: corpo ? JSON.stringify(corpo) : undefined,
   })
-  if (r.status === 401) { token = null; throw new Error('O acesso ao Google expirou. Clique em sincronizar de novo.') }
+  if (r.status === 401) { token = null; guardarToken(); throw new Error('O acesso ao Google expirou. Clique em sincronizar de novo.') }
   const texto = await r.text()
   return { status: r.status, dados: (texto ? JSON.parse(texto) : {}) as T }
 }

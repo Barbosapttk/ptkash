@@ -10,6 +10,12 @@ import { Janela } from './ui'
 export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-16', data: '16/12/2026', titulo: 'Google Agenda no app instalado',
+    abas: [
+      { aba: 'Google Agenda', texto: 'no app instalado, a conexão abre a página do Google na própria janela e volta sozinha, sem pop-up bloqueado' },
+    ],
+  },
+  {
     id: '2026-12-15d', data: '15/12/2026', titulo: 'Correção na Sobra prevista',
     abas: [
       { aba: 'Visão geral', texto: 'a Sobra prevista desconta a fatura paga no ciclo mesmo quando ela venceu antes de você começar a usar o app' },

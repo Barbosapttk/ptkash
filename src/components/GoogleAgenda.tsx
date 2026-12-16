@@ -1,7 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useStore } from '../store'
-import { conectar, desconectar, eventosDoEstado, googleLiberado, lerInfo, sincronizar, temAcesso, type InfoGoogle } from '../google'
+import { conectar, desconectar, preCarregarGoogle, voltaDoGoogle, eventosDoEstado, googleLiberado, lerInfo, sincronizar, temAcesso, type InfoGoogle } from '../google'
 import { Icone, confirmar, toast } from './ui'
+import { pedirAbaAjustes } from '../pages/Ajustes'
+
+/** Se o app acabou de voltar da página do Google (app instalado), o resultado fica aqui uma vez. */
+let voltaPendente = voltaDoGoogle()
 
 type Situacao = 'parado' | 'sincronizando' | 'erro'
 interface Ctx { info: InfoGoogle; situacao: Situacao; erro: string; conectado: boolean; sincronizarAgora: () => Promise<void>; sair: () => void }
@@ -10,7 +14,7 @@ export const useGoogle = () => useContext(GoogleCtx)!
 
 /** Mantém a agenda PTKash atualizada: enquanto o acesso do Google estiver válido, cada mudança no app é enviada sozinha. */
 export function GoogleProvider({ children }: { children: ReactNode }) {
-  const { estado, email, modo } = useStore()
+  const { estado, email, modo, pronto, irPara } = useStore()
   const liberado = googleLiberado(email, modo)
   const [info, setInfo] = useState<InfoGoogle>(lerInfo)
   const [situacao, setSituacao] = useState<Situacao>('parado')
@@ -37,6 +41,15 @@ export function GoogleProvider({ children }: { children: ReactNode }) {
     await enviar()
   }, [enviar])
 
+  // Voltou da página do Google (app instalado): já envia para a agenda e mostra a aba do Google
+  useEffect(() => {
+    if (!pronto || !voltaPendente) return
+    const v = voltaPendente; voltaPendente = null
+    pedirAbaAjustes('google'); irPara('ajustes')
+    if (v.ok) { forcar((n) => n + 1); void enviar().then(() => toast('Google Agenda conectado')) }
+    else { setErro(v.erro); setSituacao('erro'); toast(v.erro) }
+  }, [pronto, enviar, irPara])
+
   // Envio automático: só quando o que vai para a agenda mudou e o acesso ainda vale
   useEffect(() => {
     if (!liberado || !info.calendarioId || !temAcesso()) return
@@ -59,6 +72,7 @@ const hora = (iso?: string) => (iso ? new Date(iso).toLocaleString('pt-BR', { da
 /** Botão discreto (página Planos): mostra se está em dia e sincroniza com um clique. */
 export function BotaoGoogle() {
   const g = useGoogle()
+  useEffect(() => { if (g.conectado) preCarregarGoogle() }, [g.conectado])
   if (!g.conectado) return null
   const emDia = temAcesso() && g.situacao === 'parado'
   const titulo = g.situacao === 'erro' ? g.erro : emDia ? `Google Agenda atualizado (${hora(g.info.ultimaSync)})` : 'Clique para enviar as mudanças ao Google Agenda'
@@ -74,6 +88,7 @@ export function BotaoGoogle() {
 export function AjustesGoogle() {
   const { estado } = useStore()
   const g = useGoogle()
+  useEffect(() => { preCarregarGoogle() }, [])
   const ev = eventosDoEstado(estado)
   const contas = ev.filter((e) => e.id.startsWith('ptk' + hex('conta:')) || e.id.startsWith('ptk' + hex('fatura:'))).length
   const semDia = estado.contas.filter((c) => c.tipo === 'despesa' && !c.diaVencimento).length + estado.cartoes.filter((k) => !k.diaVencimento).length
