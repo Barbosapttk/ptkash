@@ -10,6 +10,12 @@ import { Janela } from './ui'
 export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
 export const NOVIDADES: Novidade[] = [
   {
+    id: '2026-12-15d', data: '15/12/2026', titulo: 'Correção na Sobra prevista',
+    abas: [
+      { aba: 'Visão geral', texto: 'a Sobra prevista desconta a fatura paga no ciclo mesmo quando ela venceu antes de você começar a usar o app' },
+    ],
+  },
+  {
     id: '2026-12-15c', data: '15/12/2026', titulo: 'Correção nos investimentos',
     abas: [
       { aba: 'Investimentos', texto: 'aporte feito no mesmo dia em que o investimento foi cadastrado não aparece mais como perda no rendimento' },

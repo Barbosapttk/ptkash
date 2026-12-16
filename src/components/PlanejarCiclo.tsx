@@ -48,6 +48,8 @@ export interface LinhaSobra { nome: string; valor: number; data?: string; tipo: 
  * - Vai sair: contas fixas e faturas que vencem no ciclo e ainda não foram pagas, aportes e pagamentos de dívida planejados que faltam.
  * Compras no cartão entram pela fatura em que caem (a fatura que vence depois do ciclo fica para o próximo).
  */
+/** Dia (AAAA-MM-DD, horário do computador) de uma data e hora gravada em ISO. */
+const diaLocal = (iso?: string) => { if (!iso) return undefined; const d = new Date(iso); return isNaN(+d) ? iso.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
   const { inicio, fim } = periodoCiclo(e, ciclo)
   const dentro = (d?: string) => !!d && d >= inicio && d <= fim
@@ -67,7 +69,10 @@ export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
   const ini = inicioUso(e), vistas = new Set<string>()
   for (const m of [...new Set([somaMes(mesDe(inicio), -1), mesDe(inicio), mesDe(fim)])]) for (const x of contasDoMes(e, m)) {
     const k = `${x.conta.id}:${x.mesRef}`
-    if (vistas.has(k) || !dentro(x.vence) || (ini && x.vence! < ini) || contaDeEconomia(e, x.conta)) continue
+    if (vistas.has(k) || contaDeEconomia(e, x.conta)) continue
+    // Fatura paga conta pelo dia do pagamento: o dinheiro saiu nesse dia, mesmo que ela tenha vencido antes do início do uso.
+    const pagaEm = x.conta.tipo === 'fatura' && x.pago ? diaLocal(x.conta.pagasEm?.[x.mesRef]) : undefined
+    if (pagaEm ? !dentro(pagaEm) : (!dentro(x.vence) || (ini && x.vence! < ini))) continue
     vistas.add(k)
     if (x.conta.tipo === 'fatura') {
       if (x.pago) faturasPagas += x.valor
