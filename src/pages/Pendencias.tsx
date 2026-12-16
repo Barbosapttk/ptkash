@@ -16,12 +16,7 @@ const TEXTO: Record<Lado, { aba: string; pessoa: string; exemplo: string; acao: 
 /** Pendências: dívidas sem data certa para pagar (Eu devo) e valores que outras pessoas te devem (Me devem). */
 export function Pendencias() {
   const { estado, atualizar, abrirModal, setRascunho } = useStore()
-  const [lado, setLado] = useState<Lado>('devo')
   const [editando, setEditando] = useState<string | null>(null)
-  const t = TEXTO[lado]
-  const lista = estado.pendencias.filter((p) => p.tipo === lado)
-  const abertas = lista.filter((p) => saldoDaPendencia(estado, p.id) > 0).sort((a, b) => saldoDaPendencia(estado, b.id) - saldoDaPendencia(estado, a.id))
-  const quitadas = lista.filter((p) => saldoDaPendencia(estado, p.id) <= 0)
   const total = (l: Lado) => estado.pendencias.filter((p) => p.tipo === l).reduce((s, p) => s + saldoDaPendencia(estado, p.id), 0)
 
   function registrar(p: Pendencia) {
@@ -47,6 +42,35 @@ export function Pendencias() {
     }))
   }
 
+  /** Um quadro por lado: as pendências em aberto e, embaixo, as quitadas. */
+  const quadro = (lado: Lado) => {
+    const t = TEXTO[lado]
+    const lista = estado.pendencias.filter((p) => p.tipo === lado)
+    const abertas = lista.filter((p) => saldoDaPendencia(estado, p.id) > 0).sort((a, b) => saldoDaPendencia(estado, b.id) - saldoDaPendencia(estado, a.id))
+    const quitadas = lista.filter((p) => saldoDaPendencia(estado, p.id) <= 0)
+    return (
+      <section className="card metade-card">
+        <div className="card-head"><h2>{t.aba}</h2><span className="sub">{lado === 'devo' ? 'Cada pagamento entra como gasto do mês' : 'Cada valor recebido entra como entrada do mês'}</span></div>
+        {abertas.length === 0 && <p className="vazio">{t.vazio}</p>}
+        <div className="pend-lista">
+          {abertas.map((p) => editando === p.id
+            ? <FormPendencia key={p.id} orig={p} onFim={() => setEditando(null)} />
+            : <ItemPendencia key={p.id} p={p} acao={t.acao} onRegistrar={() => registrar(p)} onEditar={() => setEditando(p.id)} onExcluir={() => excluir(p)} />)}
+        </div>
+        {quitadas.length > 0 && (
+          <details>
+            <summary className="forte">{t.quitada} ({quitadas.length})</summary>
+            <div className="pend-lista" style={{ marginTop: 12 }}>
+              {quitadas.map((p) => editando === p.id
+                ? <FormPendencia key={p.id} orig={p} onFim={() => setEditando(null)} />
+                : <ItemPendencia key={p.id} p={p} acao="" onEditar={() => setEditando(p.id)} onExcluir={() => excluir(p)} />)}
+            </div>
+          </details>
+        )}
+      </section>
+    )
+  }
+
   return (
     <>
       <header className="topo"><div><div className="sub">Dívidas e valores a receber, sem data certa</div><h1>Pendências</h1></div></header>
@@ -56,36 +80,15 @@ export function Pendencias() {
         <Kpi label="Me devem" valor={fmt(total('recebo'))} nota={`${estado.pendencias.filter((p) => p.tipo === 'recebo' && saldoDaPendencia(estado, p.id) > 0).length} em aberto`} cor="#5fc9ae" />
       </div>
 
-      <div className="abas" role="tablist" aria-label="Tipo de pendência">
-        {(['devo', 'recebo'] as Lado[]).map((l) => (
-          <button key={l} role="tab" aria-selected={lado === l} className={lado === l ? 'on' : ''} onClick={() => { setLado(l); setEditando(null) }}>{TEXTO[l].aba}</button>
-        ))}
+      <div className="cols alinhar">
+        <div className="metade">{quadro('devo')}</div>
+        <div className="metade">{quadro('recebo')}</div>
       </div>
 
       <section className="card">
-        <div className="card-head"><h2>{t.aba}</h2><span className="sub">{lado === 'devo' ? 'Cada pagamento entra como gasto do mês e abate o saldo' : 'Cada valor recebido entra como entrada do mês e abate o saldo'}</span></div>
-        {abertas.length === 0 && <p className="vazio">{t.vazio}</p>}
-        <div className="pend-lista">
-          {abertas.map((p) => editando === p.id
-            ? <FormPendencia key={p.id} lado={lado} orig={p} onFim={() => setEditando(null)} />
-            : <ItemPendencia key={p.id} p={p} acao={t.acao} onRegistrar={() => registrar(p)} onEditar={() => setEditando(p.id)} onExcluir={() => excluir(p)} />)}
-        </div>
+        <h2>Registrar pendência</h2>
+        <FormPendencia />
       </section>
-
-      <section className="card">
-        <h2>{lado === 'devo' ? 'Nova dívida' : 'Alguém te deve?'}</h2>
-        {editando === null && <FormPendencia key={lado} lado={lado} />}
-        {editando !== null && <p className="sub" style={{ margin: 0 }}>Termine a edição acima para adicionar outra.</p>}
-      </section>
-
-      {quitadas.length > 0 && (
-        <details className="card">
-          <summary className="forte">{t.quitada} ({quitadas.length})</summary>
-          <div className="pend-lista" style={{ marginTop: 12 }}>
-            {quitadas.map((p) => <ItemPendencia key={p.id} p={p} acao="" onEditar={() => setEditando(p.id)} onExcluir={() => excluir(p)} />)}
-          </div>
-        </details>
-      )}
     </>
   )
 }
@@ -132,8 +135,9 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
   )
 }
 
-function FormPendencia({ lado, orig, onFim }: { lado: Lado; orig?: Pendencia; onFim?: () => void }) {
+function FormPendencia({ orig, onFim }: { orig?: Pendencia; onFim?: () => void }) {
   const { atualizar } = useStore()
+  const [lado, setLado] = useState<Lado>(orig?.tipo ?? 'devo')
   const t = TEXTO[lado]
   const [pessoa, setPessoa] = useState(orig?.pessoa ?? '')
   const [descricao, setDescricao] = useState(orig?.descricao ?? '')
@@ -156,6 +160,12 @@ function FormPendencia({ lado, orig, onFim }: { lado: Lado; orig?: Pendencia; on
   }
   return (
     <form className="pend-form" onSubmit={salvar}>
+      {!orig && <div className="campo largo"><span className="label" id="p-lado">Quem deve?</span>
+        <div className="abas" role="radiogroup" aria-labelledby="p-lado">
+          {(['devo', 'recebo'] as Lado[]).map((l) => (
+            <button key={l} type="button" role="radio" aria-checked={lado === l} className={lado === l ? 'on' : ''} onClick={() => setLado(l)}>{l === 'devo' ? 'Eu devo para alguém' : 'Alguém me deve'}</button>
+          ))}
+        </div></div>}
       <div className="campo"><label className="label" htmlFor={`pp-${id}`}>{t.pessoa}</label>
         <input id={`pp-${id}`} className="input" placeholder={t.exemplo} value={pessoa} onChange={(e) => setPessoa(e.target.value)} /></div>
       <div className="campo"><label className="label" htmlFor={`pd-${id}`}>Do que se trata (opcional)</label>
@@ -168,7 +178,7 @@ function FormPendencia({ lado, orig, onFim }: { lado: Lado; orig?: Pendencia; on
         <input id={`po-${id}`} className="input" placeholder="Ex.: combinei pagar quando der" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
       {erro && <div className="erro largo" role="alert">{erro}</div>}
       <div className="largo" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <button type="submit" className="btn red">{orig ? 'Salvar alterações' : 'Adicionar'}</button>
+        <button type="submit" className="btn red">{orig ? 'Salvar alterações' : 'Registrar pendência'}</button>
         {orig && <button type="button" className="btn" onClick={onFim}>Cancelar</button>}
       </div>
     </form>

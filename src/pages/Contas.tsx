@@ -4,6 +4,7 @@ import { EM_TESTE } from '../recursos'
 import { useState } from 'react'
 import { cicloDaData, contasDoMes, faturaDoMes, informarValorConta, pagarConta, semValorFixo, soma, useStore, valorContaNoCiclo } from '../store'
 import { usePagarConta } from '../components/PagarConta'
+import { ParaOndeFoi } from '../components/BlocosMes'
 import { GRUPOS, type Conta } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, uid, valorParaCampo } from '../util'
 import { Icone, Kpi, Topo, confirmar, toast } from '../components/ui'
@@ -97,15 +98,19 @@ export function Contas() {
     <>
       <Topo sub="Contas a pagar" />
       {janelaPagar}
+      <div className="nota" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+        <Icone n="bell" cor="var(--yel)" />
+        <span>Preencha o dia de vencimento de cada conta. Com o Google Agenda conectado (Ajustes → Google Agenda), elas viram lembretes automáticos.</span>
+      </div>
       <div className="kpis">
         <Kpi label="Previsto no mês" valor={fmt(previsto)} nota={aInformar ? `${linhas.length} contas · ${aInformar} com valor a informar` : `${linhas.length} contas fixas`} />
         <Kpi label="Já pago" valor={fmt(pagoTotal)} cor="var(--txt)" nota={`${linhas.filter((x) => x.pago).length} de ${linhas.length} pagas`} />
         <Kpi label="Falta pagar" valor={fmt(Math.round((previsto - pagoTotal) * 100) / 100)} cor="var(--red-txt)" nota="Contas comuns entram nas despesas ao marcar como paga" />
       </div>
-      <div className="nota" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-        <Icone n="bell" cor="var(--yel)" />
-        <span>Preencha o dia de vencimento de cada conta. Quando o Google Agenda for conectado (etapa 4), elas viram lembretes automáticos.</span>
-      </div>
+
+      <div className="cols alinhar">
+      <div className="col-1 col-flex"><ParaOndeFoi mes={mes} detalhado empilhado /></div>
+      <div className="col-2 col-flex">
       {fechadas.length > 0 && (
         <section className="card">
           <h2>Faturas fechadas sem pagar</h2>
@@ -118,9 +123,10 @@ export function Contas() {
           ))}
         </section>
       )}
-      <section className="card" style={{ padding: '8px 20px 12px' }}>
+      <section className="card" style={{ padding: '18px 20px 12px' }}>
+        <div className="card-head"><h2>Contas do mês</h2><span className="sub">Contas fixas e faturas dos cartões: valor, vencimento e pagamento</span></div>
         <div className="tabela-wrap">
-          <table style={{ minWidth: 680 }}>
+          <table className="tab-contas" style={{ minWidth: 600 }}>
             <thead><tr><th>Conta</th><th>Categoria</th><th>Dia do vencimento</th><th className="direita">Valor</th><th className="direita">Status</th><th><span className="sr">Ações</span></th></tr></thead>
             <tbody>
               {linhas.map(({ c, lanc, pago, valor }) => (
@@ -161,6 +167,8 @@ export function Contas() {
           </table>
         </div>
       </section>
+      </div>
+      </div>
       <form className="card" onSubmit={nova} aria-label="Nova conta fixa" style={{ maxWidth: 760 }}>
         <h2>Nova conta fixa</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>

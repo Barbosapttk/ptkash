@@ -34,7 +34,8 @@ export function NovaEntrada({ onFechar, tipoInicial, editarId, pendenciaInicial 
     // Sugere o que falta da previsão do ciclo (ou o saldo da pendência)
     const sug = pendenciaId && tipoId === TIPO_TERCEIROS.id ? saldoDaPendencia(estado, pendenciaId) : prev?.previsto ? prev.falta : tipo?.valorPrevisto
     setValor(sug ? valorParaCampo(sug) : '')
-    if (tipo?.dia && /^\d{4}-\d{2}/.test(data)) setData(`${data.slice(0, 7)}-${String(Math.min(tipo.dia, 28)).padStart(2, '0')}`)
+    // O dia previsto do tipo só sugere a data em outro mês; no mês atual fica a data de hoje (o que entrou hoje, entrou hoje).
+    if (tipo?.dia && /^\d{4}-\d{2}/.test(data) && data !== hojeISO()) setData(`${data.slice(0, 7)}-${String(Math.min(tipo.dia, 28)).padStart(2, '0')}`)
     valorRef.current?.focus()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tipoId])

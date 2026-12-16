@@ -60,9 +60,12 @@ export function Receber() {
         <Kpi label="Falta receber" valor={fmt(falta)} cor="var(--yel)" nota="É previsão: só conta quando você marca que recebeu" />
       </div>
 
-      <section className="card" style={{ padding: '8px 20px 12px' }}>
+      <DeOndeVeio mes={mes} />
+
+      <section className="card" style={{ padding: '18px 20px 12px' }}>
+        <div className="card-head"><h2>Entradas do ciclo</h2><span className="sub">O que está previsto e o que já entrou</span></div>
         <div className="tabela-wrap">
-          <table style={{ minWidth: 680 }}>
+          <table style={{ minWidth: 600 }}>
             <thead><tr><th>Entrada</th><th>Costuma cair</th><th className="direita">Previsto</th><th className="direita">Recebido</th><th className="direita">Status</th></tr></thead>
             <tbody>
               {previstas.length === 0 && <tr><td colSpan={5} className="vazio">Nenhuma entrada prevista neste ciclo. Coloque um valor em "Outras entradas", abaixo.</td></tr>}
@@ -114,7 +117,6 @@ export function Receber() {
         })}
       </section>
 
-      <DeOndeVeio mes={mes} />
     </>
   )
 }

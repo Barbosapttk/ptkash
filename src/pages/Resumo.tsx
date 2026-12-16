@@ -49,8 +49,6 @@ export function Resumo() {
     .map(([id, valor]) => ({ id, nome: id === 'outras' ? 'Outras entradas' : estado.tiposEntrada.find((t) => t.id === id)?.nome ?? '', valor, cor: id === 'outras' ? '#8B9099' : COR_RENDA[ordem[id]] }))
 
   const historico: PontoMes[] = dados.map((d, i) => ({ mes: d.mes, rotulo: ABREV[i], renda: d.renda, despesa: d.despesa }))
-  const maisGastou = [...comDados].sort((a, b) => b.despesa - a.despesa)[0]
-  const maisSobrou = [...comDados].sort((a, b) => (b.renda - b.despesa) - (a.renda - a.despesa))[0]
   const abrirMes = (m: string) => { setMes(m); irPara('inicio') }
 
   return (
@@ -100,30 +98,21 @@ export function Resumo() {
 
         <div className="cols alinhar">
           <section className="card col-2">
-            <div className="card-head"><h2>Para onde foi o dinheiro no ano</h2></div>
+            <div className="card-head"><h2>Para onde foi o dinheiro no ano</h2><span className="sub">Cartão pelo mês da fatura</span></div>
             <div className="pizza">
-              <Rosca fatias={fatias} total={despesas} rotulo="Despesas" />
+              <Rosca fatias={fatias} total={despesas} rotulo="Gastos" />
               <table className="legenda-tab">
-                <thead><tr><th>Grupo</th><th className="direita">Gasto</th><th className="direita">%</th><th className="direita">Por mês</th></tr></thead>
+                <thead><tr><th>Grupo</th><th className="direita">Gasto</th><th className="direita">%</th></tr></thead>
                 <tbody>
-                  {porGrupo.map((x) => (
-                    <tr key={x.g}><td><i className="ponto" style={{ background: COR_GRUPO[x.g] }} />{x.g}</td><td className="direita forte">{fmt(x.valor)}</td><td className="direita muted">{despesas ? Math.round((x.valor / despesas) * 100) : 0}%</td><td className="direita muted">{fmt(x.valor / comDados.length)}</td></tr>
+                  {[...porGrupo].sort((a, b) => b.valor - a.valor).map((x) => (
+                    <tr key={x.g}><td><i className="ponto" style={{ background: COR_GRUPO[x.g] }} />{x.g}</td><td className="direita forte">{fmt(x.valor)}</td><td className="direita muted">{despesas ? Math.round((x.valor / despesas) * 100) : 0}%</td></tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </section>
           <section className="card col-1">
-            <div className="card-head"><h2>Destaques</h2></div>
-            {maisGastou && <div className="destaque"><span className="sub">Mês que mais gastou</span><span className="forte">{nomeMes(maisGastou.mes)} · {fmt(maisGastou.despesa)}</span></div>}
-            {maisSobrou && <div className="destaque"><span className="sub">Mês que mais sobrou</span><span className="forte">{nomeMes(maisSobrou.mes)} · {fmt(maisSobrou.renda - maisSobrou.despesa)}</span></div>}
-            {topCats[0] && <div className="destaque"><span className="sub">Maior categoria</span><span className="forte">{topCats[0].nome} · {fmt(topCats[0].valor)}</span></div>}
-          </section>
-        </div>
-
-        <div className="cols alinhar">
-          <section className="card col-2">
-            <div className="card-head"><h2>Maiores gastos do ano por categoria</h2></div>
+            <div className="card-head"><h2>Maiores gastos do ano</h2><span className="sub">Por categoria</span></div>
             <div className="cat-lista">
               {topCats.map((c) => (
                 <div key={c.id} className="cat-linha resumo">
@@ -134,15 +123,25 @@ export function Resumo() {
               ))}
             </div>
           </section>
-          <section className="card col-1">
-            <div className="card-head"><h2>De onde veio o dinheiro no ano</h2></div>
-            <Rosca fatias={fatiasRenda} total={renda} rotulo="Renda" />
-            {fatiasRenda.map((f) => (
-              <div className="linha" key={f.id}><span><i className="ponto" style={{ background: f.cor }} />{f.nome}</span><span className="forte">{fmt(f.valor)} <span className="muted">· {renda ? Math.round((f.valor / renda) * 100) : 0}%</span></span></div>
-            ))}
-          </section>
         </div>
-        <GastoPorCategoria mes={mes} />
+
+        <div className="cols alinhar">
+          <section className="card col-2">
+            <div className="card-head"><h2>De onde veio o dinheiro no ano</h2><span className="sub">O que entrou</span></div>
+            <div className="pizza">
+              <Rosca fatias={fatiasRenda} total={renda} rotulo="Entradas" />
+              <table className="legenda-tab">
+                <thead><tr><th>Entrada</th><th className="direita">Recebido</th><th className="direita">%</th></tr></thead>
+                <tbody>
+                  {[...fatiasRenda].sort((a, b) => b.valor - a.valor).map((f) => (
+                    <tr key={f.id}><td><i className="ponto" style={{ background: f.cor }} />{f.nome}</td><td className="direita forte">{fmt(f.valor)}</td><td className="direita muted">{renda ? Math.round((f.valor / renda) * 100) : 0}%</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+          <div className="col-1"><GastoPorCategoria mes={mes} /></div>
+        </div>
       </>)}
     </>
   )

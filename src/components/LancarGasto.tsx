@@ -105,11 +105,11 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
       const cat = r.categoriaId && estado.categorias.find((c) => c.id === r.categoriaId)
       if (cat && !tocado.current.categoria) { setCategoriaId(cat.id); achou.push(cat.nome) }
       setLeitura(achou.length
-        ? { estado: 'ok', progresso: 1, msg: `Lido da nota: ${achou.join(' · ')}. Confira antes de salvar.` }
+        ? { estado: 'ok', progresso: 1, msg: `Lido do comprovante: ${achou.join(' · ')}. Confira antes de salvar.` }
         : { estado: 'falhou', progresso: 1, msg: 'Não consegui ler os dados desta foto. A foto fica anexada; preencha os campos à mão.' })
     } catch (err) {
       console.error('Leitura da nota falhou', err)
-      setLeitura({ estado: 'falhou', progresso: 1, msg: 'Não consegui ler a nota agora. A foto fica anexada; preencha os campos à mão.' })
+      setLeitura({ estado: 'falhou', progresso: 1, msg: 'Não consegui ler o comprovante agora. A foto fica anexada; preencha os campos à mão.' })
     }
   }
 
@@ -198,7 +198,7 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
         <input ref={arquivo} id="g-foto" type="file" accept="image/*" capture="environment" className="sr" onChange={(e) => { const f = e.target.files?.[0] ?? null; setFoto(f); if (f) lerFoto(f) }} />
         {fotoAtual && !foto ? (
           <div className="linha foto-atual">
-            <span className="sub"><Icone n="receipt" s={16} cor="var(--yel)" /> Nota anexada</span>
+            <span className="sub"><Icone n="receipt" s={16} cor="var(--yel)" /> Comprovante anexado</span>
             <span style={{ display: 'flex', gap: 8 }}>
               <button type="button" className="btn peq" onClick={() => setVerFoto(true)}>Ver</button>
               <button type="button" className="btn peq" onClick={() => arquivo.current?.click()}>Trocar</button>
@@ -207,14 +207,14 @@ export function LancarGasto({ onFechar, editarId }: { onFechar: () => void; edit
           </div>
         ) : (
           <button type="button" className="btn foto" onClick={() => arquivo.current?.click()}>
-            <Icone n="cam" /> {foto ? `Foto anexada: ${foto.name}` : 'Fotografar ou anexar a nota (preenche sozinho)'}
+            <Icone n="cam" /> {foto ? `Foto anexada: ${foto.name}` : 'Fotografar ou anexar o comprovante (preenche sozinho)'}
           </button>
         )}
         {leitura && (
           <div className={`leitura ${leitura.estado}`} role="status">
             <Icone n="leitura" s={18} />
             {leitura.estado === 'lendo'
-              ? <span>Lendo a nota… {Math.round(leitura.progresso * 100)}%<span className="leitura-barra"><span style={{ width: `${Math.max(4, leitura.progresso * 100)}%` }} /></span></span>
+              ? <span>Lendo o comprovante… {Math.round(leitura.progresso * 100)}%<span className="leitura-barra"><span style={{ width: `${Math.max(4, leitura.progresso * 100)}%` }} /></span></span>
               : <span>{leitura.msg}</span>}
           </div>
         )}

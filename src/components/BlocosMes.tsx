@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
-import type { Grupo } from '../types'
+import { GRUPOS, type Grupo } from '../types'
 import { fmt, nomeMes } from '../util'
 import { COR_GRUPO, COR_RENDA, Rosca } from './graficos'
 
@@ -44,12 +44,55 @@ export function GastoPorCategoria({ mes }: { mes: string }) {
   )
 }
 
-/** Renda recebida no mês por tipo de entrada, comparada com a média. */
-export function DeOndeVeio({ mes }: { mes: string }) {
+/** Gasto do mês por grupo (rosca). Com `detalhado`, mostra as categorias de cada grupo. Sem média. */
+export function ParaOndeFoi({ mes, detalhado, compacto, empilhado }: { mes: string; detalhado?: boolean; compacto?: boolean; empilhado?: boolean }) {
+  const { estado } = useStore()
+  const itens = useMemo(() => itensDoMes(estado, mes), [estado, mes])
+  const total = soma(itens)
+  const cat = porCategoria(itens)
+  const catDe = Object.fromEntries(estado.categorias.map((c) => [c.id, c]))
+  const grupos = GRUPOS.map((g) => {
+    const cats = Object.entries(cat).filter(([id]) => (catDe[id]?.grupo ?? 'Diversos') === g)
+      .map(([id, valor]) => ({ id, nome: catDe[id]?.nome ?? 'Sem categoria', valor })).sort((a, b) => b.valor - a.valor)
+    return { g, valor: cats.reduce((t, c) => t + c.valor, 0), cats }
+  }).filter((x) => x.valor > 0).sort((a, b) => b.valor - a.valor)
+  const fatias = grupos.map((x) => ({ id: x.g, nome: x.g, valor: x.valor, cor: COR_GRUPO[x.g] }))
+  const pct = (v: number) => (total ? `${Math.round((v / total) * 100)}%` : '0%')
+  return (
+    <section className={`card${compacto ? ' pizza-compacta' : ''}${empilhado ? ' pizza-empilhada' : ''}`}>
+      <div className="card-head"><h2>Para onde foi o dinheiro · {nomeMes(mes)}</h2><span className="sub">Cartão pelo mês da fatura</span></div>
+      <div className="pizza">
+        <Rosca fatias={fatias} total={total} rotulo="Gastos" />
+        <table className="legenda-tab">
+          <thead><tr><th>{detalhado ? 'Grupo e categoria' : 'Grupo'}</th><th className="direita">Gasto</th><th className="direita">%</th></tr></thead>
+          <tbody>
+            {grupos.map((x) => [
+              <tr key={x.g}>
+                <td className="forte"><i className="ponto" style={{ background: COR_GRUPO[x.g] }} />{x.g}</td>
+                <td className="direita forte">{fmt(x.valor)}</td>
+                <td className="direita muted">{pct(x.valor)}</td>
+              </tr>,
+              ...(detalhado ? x.cats : []).map((c) => (
+                <tr key={`${x.g}-${c.id}`} className="sub-linha">
+                  <td className="muted">{c.nome}</td>
+                  <td className="direita">{fmt(c.valor)}</td>
+                  <td className="direita muted">{pct(c.valor)}</td>
+                </tr>
+              )),
+            ])}
+            {grupos.length === 0 && <tr><td colSpan={3} className="vazio">Nenhum gasto em {nomeMes(mes)} ainda.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
+/** Renda recebida no mês por tipo de entrada. Sem média. */
+export function DeOndeVeio({ mes, compacto }: { mes: string; compacto?: boolean }) {
   const { estado } = useStore()
   const rendas = rendasDoMes(estado, mes)
   const renda = soma(rendas)
-  const { meses } = useMemo(() => mediaPorCategoria(estado, mes), [estado, mes])
   // A cor segue o tipo, pela ordem em Ajustes; do 7º em diante vira "Outras"
   const tiposUsados = estado.tiposEntrada.filter((t) => estado.rendas.some((r) => r.tipoId === t.id))
   const ordemTipo = Object.fromEntries(tiposUsados.map((t, i) => [t.id, i]))
@@ -57,27 +100,24 @@ export function DeOndeVeio({ mes }: { mes: string }) {
   const chave = (id?: string) => (id && ordemTipo[id] !== undefined && ordemTipo[id] < COR_RENDA.length ? id : 'outras')
   const porTipo: Record<string, number> = {}
   for (const r of rendas) porTipo[chave(r.tipoId)] = (porTipo[chave(r.tipoId)] ?? 0) + r.valor
-  const fatias = Object.entries(porTipo).sort((a, b) => (ordemTipo[a[0]] ?? 99) - (ordemTipo[b[0]] ?? 99))
+  const fatias = Object.entries(porTipo).sort((a, b) => b[1] - a[1])
     .map(([id, valor]) => ({ id, nome: id === 'outras' ? 'Outras entradas' : nomeTipo[id], valor, cor: id === 'outras' ? '#8B9099' : COR_RENDA[ordemTipo[id]] }))
-  const media: Record<string, number> = {}
-  for (const m of meses) for (const r of rendasDoMes(estado, m)) media[chave(r.tipoId)] = (media[chave(r.tipoId)] ?? 0) + r.valor / meses.length
   return (
-    <section className="card">
-      <div className="card-head"><h2>De onde veio o dinheiro · {nomeMes(mes)}</h2><span className="sub">Comparado com a média dos meses anteriores</span></div>
+    <section className={`card${compacto ? ' pizza-compacta' : ''}`}>
+      <div className="card-head"><h2>De onde veio o dinheiro · {nomeMes(mes)}</h2><span className="sub">O que já entrou</span></div>
       <div className="pizza">
-        <Rosca fatias={fatias} total={renda} rotulo="Renda" />
+        <Rosca fatias={fatias} total={renda} rotulo="Entradas" />
         <table className="legenda-tab">
-          <thead><tr><th>Entrada</th><th className="direita">Recebido</th><th className="direita">%</th><th className="direita">vs média</th></tr></thead>
+          <thead><tr><th>Entrada</th><th className="direita">Recebido</th><th className="direita">%</th></tr></thead>
           <tbody>
             {fatias.map((f) => (
               <tr key={f.id}>
                 <td><i className="ponto" style={{ background: f.cor }} />{f.nome}</td>
                 <td className="direita forte">{fmt(f.valor)}</td>
                 <td className="direita muted">{renda ? Math.round((f.valor / renda) * 100) : 0}%</td>
-                <td className="direita" title={media[f.id] ? `Média: ${fmt(media[f.id])}` : 'Sem meses anteriores'}><Variacao atual={f.valor} media={media[f.id]} inverso /></td>
               </tr>
             ))}
-            {fatias.length === 0 && <tr><td colSpan={4} className="vazio">Nenhuma entrada recebida em {nomeMes(mes)} ainda.</td></tr>}
+            {fatias.length === 0 && <tr><td colSpan={3} className="vazio">Nenhuma entrada recebida em {nomeMes(mes)} ainda.</td></tr>}
           </tbody>
         </table>
       </div>

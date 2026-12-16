@@ -41,6 +41,7 @@ export function Ajustes() {
 
 // ---------- Categorias ----------
 function Categorias() {
+  const [abertos, setAbertos] = useState<Set<Grupo>>(new Set())
   const { estado, atualizar } = useStore()
   const [nome, setNome] = useState('')
   const [grupo, setGrupo] = useState<Grupo>('Vida diária')
@@ -66,18 +67,31 @@ function Categorias() {
     if (!nome.trim()) return
     atualizar((s) => ({ ...s, categorias: [...s.categorias, { id: uid(), nome: nome.trim(), grupo }] }))
     setNome('')
+    setAbertos((a) => new Set(a).add(grupo))
     toast('Categoria adicionada')
   }
 
   return (
     <div className="cols">
       <div className="col-2">
+        <div className="grupos-acoes">
+          <span className="sub">Clique num grupo para ver e editar as categorias dele.</span>
+          <button type="button" className="btn peq" onClick={() => setAbertos(abertos.size === GRUPOS.length ? new Set() : new Set(GRUPOS))}>
+            <Icone n={abertos.size === GRUPOS.length ? 'cima' : 'baixo'} s={14} /> {abertos.size === GRUPOS.length ? 'Recolher todos' : 'Expandir todos'}
+          </button>
+        </div>
         {GRUPOS.map((g) => {
           const cs = estado.categorias.filter((c) => c.grupo === g)
+          const aberto = abertos.has(g)
           return (
-            <section className="card" key={g}>
-              <div className="card-head"><h2><i className="ponto" style={{ background: COR_GRUPO[g] }} />{g}</h2><span className="sub">{cs.length} categorias</span></div>
-              {cs.map((c) => (
+            <section className="card grupo-cat" key={g}>
+              <button type="button" className="grupo-cab" aria-expanded={aberto} onClick={() => setAbertos((a) => { const n = new Set(a); if (n.has(g)) n.delete(g); else n.add(g); return n })}>
+                <span className="grupo-tit"><i className="ponto" style={{ background: COR_GRUPO[g] }} />{g}</span>
+                <span className="sub grupo-resumo">{aberto ? '' : cs.map((c) => c.nome).join(', ')}</span>
+                <span className="sub" style={{ whiteSpace: 'nowrap' }}>{cs.length} {cs.length === 1 ? 'categoria' : 'categorias'}</span>
+                <Icone n={aberto ? 'cima' : 'baixo'} s={16} />
+              </button>
+              {aberto && cs.map((c) => (
                 <div className="cfg-linha" key={c.id}>
                   <label className="sr" htmlFor={`cn-${c.id}`}>Nome da categoria</label>
                   <input id={`cn-${c.id}`} className="input" defaultValue={c.nome} onBlur={(e) => e.target.value !== c.nome && renomear(c.id, e.target.value)} />

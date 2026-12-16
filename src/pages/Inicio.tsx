@@ -8,7 +8,7 @@ import { Avisos } from '../components/Avisos'
 import { PrioridadeAgora, ResumoCicloAnterior } from '../components/Conexoes'
 import { Planejamento, sobraDoCiclo } from '../components/PlanejarCiclo'
 import { MinhaSemana } from '../components/MinhaSemana'
-import { Variacao } from '../components/BlocosMes'
+import { DeOndeVeio, ParaOndeFoi, Variacao } from '../components/BlocosMes'
 import { COR_GRUPO } from '../components/graficos'
 import { SaldoAtual } from '../components/SaldoAtual'
 import { SobraPrevista } from '../components/SobraPrevista'
@@ -84,6 +84,12 @@ export function Inicio() {
           {totalPlanejado > 0 && <span className="sub">inclui {fmt(totalPlanejado)} de aportes e dívidas planejados</span>}
           {abertaCartoes > 0 && <span className="sub">+ {fmt(abertaCartoes)} na fatura aberta dos cartões</span>}
         </button>
+      </div>
+
+      {/* Os dois gráficos do mês: de onde veio e para onde foi o dinheiro */}
+      <div className="cols alinhar">
+        <div className="metade"><DeOndeVeio mes={mes} compacto /></div>
+        <div className="metade"><ParaOndeFoi mes={mes} compacto /></div>
       </div>
 
       <div className={lateral ? 'cols alinhar' : ''}>

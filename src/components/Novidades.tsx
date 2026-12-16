@@ -1,14 +1,53 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { Janela } from './ui'
+import logo from '../assets/logo.webp'
 
 /**
  * Notas de atualização ("Novidades"). A cada publicação, acrescente uma entrada no INÍCIO da lista
  * (id novo, data e o que mudou em cada aba). Quem já usava o app vê a janela uma vez por atualização;
  * quem acabou de criar a conta não vê (o primeiro acesso marca a última como vista).
  */
-export interface Novidade { id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[] }
+export interface Novidade {
+  id: string; data: string; titulo: string; abas: { aba: string; texto?: string }[]
+  /** Versão nova (ex.: "1.1"): a janela vira um quadro especial com as listas do que mudou. */
+  versao?: string; chamada?: string
+  listas?: { titulo: string; itens: string[] }[]
+}
 export const NOVIDADES: Novidade[] = [
+  {
+    id: '2026-12-16b', data: '16/12/2026', versao: '1.1', titulo: 'PTKash 1.1',
+    chamada: 'Visual renovado em todas as telas e novas funções. Tudo mais organizado, do painel ao Resumo do ano.',
+    abas: [],
+    listas: [
+      {
+        titulo: 'Novo visual',
+        itens: [
+          'Painel com "De onde veio o dinheiro" e "Para onde foi o dinheiro" lado a lado, do mesmo tamanho, com a porcentagem ao passar o mouse.',
+          'Lançamentos separados por dia, com o total que entrou e saiu em cada um, e o resumo do mês no topo: entradas, saídas e resultado.',
+          'Cada lançamento com a cor do seu grupo e um ✓ verde ao lado do valor quando há comprovante anexado.',
+          'A pagar com o aviso no topo, o gráfico de gastos por grupo e categoria ao lado das "Contas do mês" e o cadastro de conta embaixo.',
+          'A receber com "De onde veio o dinheiro" logo abaixo dos números do ciclo e a tabela "Entradas do ciclo".',
+          'Pendências com "Eu devo" e "Me devem" lado a lado, e um só botão "Registrar pendência" para os dois casos.',
+          'Investimentos com o cadastro à esquerda e as aplicações à direita, no mesmo padrão de Cartões.',
+          'Resumo do ano com "Para onde foi" e "De onde veio o dinheiro" no mesmo formato, os maiores gastos do ano e o gasto por categoria.',
+          'Ajustes com as categorias recolhidas por grupo, com opção de expandir todos.',
+          'Menu lateral mais largo, com o logo maior e os botões Gasto e Entrada em destaque.',
+        ],
+      },
+      {
+        titulo: 'Funções e correções',
+        itens: [
+          'Lançamentos do mesmo dia aparecem na ordem em que foram feitos.',
+          'Nova entrada usa a data de hoje, e não mais o dia previsto do tipo de entrada.',
+          '"Nota" agora se chama "comprovante".',
+          'Google Agenda conecta no app instalado, sem pop-up bloqueado.',
+          'Sobra prevista desconta a fatura paga no ciclo, mesmo quando ela venceu antes de você começar a usar o app.',
+          'Aporte feito no mesmo dia do cadastro do investimento não aparece mais como perda no rendimento.',
+        ],
+      },
+    ],
+  },
   {
     id: '2026-12-16', data: '16/12/2026', titulo: 'Google Agenda no app instalado',
     abas: [
@@ -73,6 +112,7 @@ export function Novidades() {
   // Mostra também as atualizações anteriores que a pessoa perdeu (no máximo 3)
   const lista = NOVIDADES.filter((n) => n.id > vista).slice(0, 3)
   function fechar() { marcarNovidadesVistas(); setVista(nova.id) }
+  if (nova.versao) return <JanelaVersao n={nova} onFechar={fechar} />
   return (
     <Janela titulo="Novidades no PTKash" onFechar={fechar} largura={480}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -86,6 +126,31 @@ export function Novidades() {
           </div>
         ))}
         <button className="btn red" style={{ alignSelf: 'flex-start' }} onClick={fechar}>Entendi</button>
+      </div>
+    </Janela>
+  )
+}
+
+/** Quadro especial de versão nova (ex.: 1.1): logo, número da versão e as listas do que mudou. */
+export function JanelaVersao({ n, onFechar }: { n: Novidade; onFechar: () => void }) {
+  return (
+    <Janela titulo={`Novidades: versão ${n.versao}`} onFechar={onFechar} largura={640}>
+      <div className="versao">
+        <div className="versao-topo">
+          <img src={logo} alt="" className="versao-logo" />
+          <div>
+            <div className="versao-selo">Nova versão · {n.data}</div>
+            <div className="versao-titulo">PTKash <span>{n.versao}</span></div>
+            {n.chamada && <p className="versao-chamada">{n.chamada}</p>}
+          </div>
+        </div>
+        {n.listas?.map((l) => (
+          <div key={l.titulo} className="versao-lista">
+            <div className="label">{l.titulo}</div>
+            <ul>{l.itens.map((t) => <li key={t}>{t}</li>)}</ul>
+          </div>
+        ))}
+        <button className="btn red" onClick={onFechar}>Explorar a versão {n.versao}</button>
       </div>
     </Janela>
   )

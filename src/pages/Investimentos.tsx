@@ -43,15 +43,6 @@ export function Investimentos() {
       </div>
 
       <div className="grid-invest">
-        <section className="card">
-          <div className="card-head"><h2>Suas aplicações</h2><span className="sub">Aporte sai do mês como gasto; resgate entra como entrada</span></div>
-          {lista.length === 0 && <p className="vazio">Nenhum investimento ainda. Cadastre ao lado onde seu dinheiro está guardado.</p>}
-          <div className="pend-lista">
-            {lista.map((i) => editando === i.id
-              ? <FormInvestimento key={i.id} orig={i} onFim={() => setEditando(null)} />
-              : <ItemInvestimento key={i.id} i={i} onEditar={() => setEditando(i.id)} onExcluir={() => excluir(i)} abrir={(acao) => abrirModal(`invest:${acao}:${i.id}`)} />)}
-          </div>
-        </section>
         <div className="col-lado">
           <section className="card">
             <h2>Novo investimento</h2>
@@ -70,6 +61,15 @@ export function Investimentos() {
             </section>
           )}
         </div>
+        <section className="card">
+          <div className="card-head"><h2>Suas aplicações</h2><span className="sub">Aporte sai do mês como gasto; resgate entra como entrada</span></div>
+          {lista.length === 0 && <p className="vazio">Nenhum investimento ainda. Cadastre ao lado onde seu dinheiro está guardado.</p>}
+          <div className="pend-lista">
+            {lista.map((i) => editando === i.id
+              ? <FormInvestimento key={i.id} orig={i} onFim={() => setEditando(null)} />
+              : <ItemInvestimento key={i.id} i={i} onEditar={() => setEditando(i.id)} onExcluir={() => excluir(i)} abrir={(acao) => abrirModal(`invest:${acao}:${i.id}`)} />)}
+          </div>
+        </section>
       </div>
     </>
   )
