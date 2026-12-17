@@ -168,6 +168,20 @@ tr.grupo td { background: var(--surf2); font-weight: 700; font-size: 12px; text-
 .limite { display: flex; flex-direction: column; gap: 6px; }
 .limite-barra { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
 .limite-barra > span { display: block; height: 6px; background: var(--yel); border-radius: 3px; }
+.limite-barra.duas { display: flex; }
+.limite-barra.duas > span { flex: none; border-radius: 0; }
+.limite-barra.duas > span:first-child { border-radius: 3px 0 0 3px; }
+.limite-barra.duas > span.prev { background: repeating-linear-gradient(135deg, rgba(245,197,24,.75) 0 3px, rgba(245,197,24,.3) 3px 6px); border-radius: 0 3px 3px 0; }
+.limite-total { font-size: 12px; opacity: .85; }
+.limite-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 10px; font-size: 11.5px; }
+.limite-grade > span { display: flex; flex-direction: column; min-width: 0; opacity: .9; }
+.limite-grade strong { font-size: 13px; white-space: nowrap; }
+.limite-grade .apos { opacity: 1; }
+.limite-grade .apos strong { font-size: 14px; }
+.bolinha { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0; }
+.bolinha.usado { background: var(--yel); }
+.bolinha.prev { background: repeating-linear-gradient(135deg, rgba(245,197,24,.85) 0 2px, rgba(245,197,24,.3) 2px 4px); }
+.limite-nota { font-size: 11px; opacity: .75; }
 .item-mini { display: flex; flex-direction: column; gap: 6px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 .item-mini:last-child { border-bottom: 0; padding-bottom: 0; }
 

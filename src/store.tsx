@@ -307,6 +307,34 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
   return r2(usado)
 }
 
+/**
+ * Previsão do limite: a próxima cobrança de cada assinatura do cartão que ainda não ocupou o limite
+ * (uma por assinatura) e quanto do "usado" são parcelas que ainda vão cair em faturas futuras.
+ */
+export function previsaoLimite(e: Estado, cartaoId: string) {
+  const k = e.cartoes.find((x) => x.id === cartaoId)
+  const conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
+  const pagas = new Set(conta?.faturasPagas ?? [])
+  const hoje = hojeISO(), aberta = mesFatura(hoje, k?.diaFechamento)
+  const itens: { descricao: string; valor: number; data?: string }[] = []
+  for (const rc of e.recorrentes.filter((r) => r.cartaoId === cartaoId)) {
+    for (const m of [aberta, somaMes(aberta, 1)]) {
+      if (pagas.has(m) || rc.inicio > m || (rc.fim && rc.fim < m)) continue
+      const cobrada = cobrancaNaFatura(e, rc, m)
+      // Na fatura aberta, sem dia ou já cobrada = já está no usado
+      if (m === aberta && (!cobrada || cobrada <= hoje)) continue
+      itens.push({ descricao: rc.descricao, valor: rc.valor, data: cobrada }); break
+    }
+  }
+  let parcelasFuturas = 0
+  for (const l of e.lancamentos) {
+    if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId || (l.parcelas ?? 1) < 2 || l.data > hoje) continue
+    const n = l.parcelas!
+    for (let i = 0; i < n; i++) { const m = mesDaParcela(e, l, i); if (m > aberta && !pagas.has(m)) parcelasFuturas += parcelaDe(l, i) }
+  }
+  return { recorrentes: r2(itens.reduce((t, x) => t + x.valor, 0)), itens, parcelasFuturas: r2(parcelasFuturas) }
+}
+
 /** Compras parceladas que ainda têm parcelas a partir de `mes`. */
 export function parcelamentosAtivos(e: Estado, cartaoId: string, mes: string) {
   return e.lancamentos.filter((l) => l.pagamento === 'cartao' && l.cartaoId === cartaoId && (l.parcelas ?? 1) > 1).map((l) => {

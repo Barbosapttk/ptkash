@@ -1,6 +1,6 @@
 import { pedirAbaAjustes } from './Ajustes'
 import { useState } from 'react'
-import { faturaDoCartao, faturaDoMes, limiteUsado, valorParcela, pagarConta, parcelamentosAtivos, porCategoria, soma, useStore, situacaoCartao } from '../store'
+import { faturaDoCartao, faturaDoMes, limiteUsado, previsaoLimite, valorParcela, pagarConta, parcelamentosAtivos, porCategoria, soma, useStore, situacaoCartao } from '../store'
 import { dataBR, fmt, hojeISO, mesDe, nomeMes, parseValor, valorParaCampo } from '../util'
 import { Icone, Janela, toast, Topo, VerFoto } from '../components/ui'
 
@@ -50,6 +50,8 @@ export function Cartoes() {
           const fm = faturaDoCartao(estado, c.id, mes)
           const usado = limiteUsado(estado, c.id, hoje)
           const pct = c.limite ? Math.min(100, (usado / c.limite) * 100) : 0
+          const prev = previsaoLimite(estado, c.id)
+          const pctPrev = c.limite ? Math.min(100 - pct, (prev.recorrentes / c.limite) * 100) : 0
           return (
             <button key={c.id} className={`tile${sel === c.id ? ' on' : ''}`} style={{ background: c.cor }} onClick={() => setSel(sel === c.id ? '' : c.id)} aria-pressed={sel === c.id} title={sel === c.id ? 'Mostrar todos os cartões' : `Mostrar só ${c.nome}`}>
               <span className="linha" style={{ width: '100%' }}><span className="forte">{c.nome}</span><Icone n="card" s={22} /></span>
@@ -67,8 +69,15 @@ export function Cartoes() {
               </span>
               {c.limite ? (
                 <span className="limite">
-                  <span className="limite-barra"><span style={{ width: `${pct}%` }} /></span>
-                  <span className="linha" style={{ fontSize: 12 }}><span>Usado {fmt(usado)}</span><span className="forte">Disponível {fmt(Math.max(0, c.limite - usado))}</span></span>
+                  <span className="linha limite-total"><span>Limite</span><span>{fmt(c.limite)}</span></span>
+                  <span className="limite-barra duas"><span style={{ width: `${pct}%` }} />{pctPrev > 0 && <span className="prev" style={{ width: `${pctPrev}%` }} />}</span>
+                  <span className="limite-grade">
+                    <span><span><span className="bolinha usado" />Usado</span><strong>{fmt(usado)}</strong></span>
+                    <span title={prev.itens.map((x) => `${x.descricao}: ${fmt(x.valor)}${x.data ? ` (${curta(x.data)})` : ''}`).join('\n') || 'Nenhuma assinatura a cobrar'}><span><span className="bolinha prev" />Previsto</span><strong>{fmt(prev.recorrentes)}</strong></span>
+                    <span>Disponível hoje<strong>{fmt(Math.max(0, c.limite - usado))}</strong></span>
+                    <span className="apos">Após a previsão<strong>{fmt(Math.max(0, c.limite - usado - prev.recorrentes))}</strong></span>
+                  </span>
+                  {prev.parcelasFuturas > 0 && <span className="limite-nota">O usado inclui {fmt(prev.parcelasFuturas)} de parcelas das próximas faturas</span>}
                 </span>
               ) : <span style={{ fontSize: 12, opacity: 0.85 }}>Limite não cadastrado</span>}
             </button>
