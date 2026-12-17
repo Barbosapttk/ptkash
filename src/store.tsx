@@ -308,8 +308,7 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
 }
 
 /**
- * Previsão do limite: a próxima cobrança de cada assinatura do cartão que ainda não ocupou o limite
- * (uma por assinatura) e quanto do "usado" são parcelas que ainda vão cair em faturas futuras.
+ * Previsão do limite: as cobranças de assinaturas que ainda vão cair na fatura aberta (até o fechamento) e quanto do "usado" são parcelas que ainda vão cair em faturas futuras.
  */
 export function previsaoLimite(e: Estado, cartaoId: string) {
   const k = e.cartoes.find((x) => x.id === cartaoId)
@@ -317,14 +316,13 @@ export function previsaoLimite(e: Estado, cartaoId: string) {
   const pagas = new Set(conta?.faturasPagas ?? [])
   const hoje = hojeISO(), aberta = mesFatura(hoje, k?.diaFechamento)
   const itens: { descricao: string; valor: number; data?: string }[] = []
+  // Só o que ainda cai na fatura aberta (até o fechamento); cobrança depois do fechamento é da fatura seguinte
   for (const rc of e.recorrentes.filter((r) => r.cartaoId === cartaoId)) {
-    for (const m of [aberta, somaMes(aberta, 1)]) {
-      if (pagas.has(m) || rc.inicio > m || (rc.fim && rc.fim < m)) continue
-      const cobrada = cobrancaNaFatura(e, rc, m)
-      // Na fatura aberta, sem dia ou já cobrada = já está no usado
-      if (m === aberta && (!cobrada || cobrada <= hoje)) continue
-      itens.push({ descricao: rc.descricao, valor: rc.valor, data: cobrada }); break
-    }
+    if (pagas.has(aberta) || rc.inicio > aberta || (rc.fim && rc.fim < aberta)) continue
+    const cobrada = cobrancaNaFatura(e, rc, aberta)
+    // Sem dia ou já cobrada = já está no usado
+    if (!cobrada || cobrada <= hoje) continue
+    itens.push({ descricao: rc.descricao, valor: rc.valor, data: cobrada })
   }
   let parcelasFuturas = 0
   for (const l of e.lancamentos) {
