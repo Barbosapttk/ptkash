@@ -6,7 +6,7 @@ import { Icone, confirmar, toast } from '../components/ui'
 import { BotaoGoogle } from '../components/GoogleAgenda'
 import { MinhaSemana } from '../components/MinhaSemana'
 import { PACOTES, RotinasProntas } from '../components/Rotinas'
-import { FormTarefa, HabitoItem, TarefaItem } from '../components/Tarefas'
+import { FormTarefa, HabitoItem, TarefaItem, limiteTarefa } from '../components/Tarefas'
 import { DistribuirSobra, FormMeta, MetaCard, SugestoesMeta } from '../components/Metas'
 
 /** Abas do grupo Vida (1.2, em teste). Cada parte de Planos tem a sua tela. */
@@ -40,18 +40,53 @@ function BotaoNovo({ aberto, onClick, texto }: { aberto: boolean; onClick: () =>
   return <button className={`btn peq${aberto ? '' : ' red'}`} onClick={onClick}>{aberto ? 'Fechar' : <><Icone n="plus" s={14} /> {texto}</>}</button>
 }
 
+const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro']
+const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+const somaDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10) }
+
+/** Separa as tarefas pendentes por quando vencem: atrasadas, hoje, amanhã, esta semana (até domingo),
+ *  próxima semana, o resto do mês, cada mês seguinte e, por fim, "este ano" sem data. */
+export function gruposPorData(pendentes: Plano[], hoje: string): [string, Plano[]][] {
+  const amanha = somaDias(hoje, 1)
+  const dow = new Date(hoje + 'T12:00:00').getDay()
+  const fimSemana = somaDias(hoje, (7 - dow) % 7)
+  const fimProx = somaDias(fimSemana, 7)
+  const fimMes = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7), 0, 12).toISOString().slice(0, 10)
+  const diaBR = (iso: string) => `${SEMANA[new Date(iso + 'T12:00:00').getDay()]}, ${dataBR(iso).slice(0, 5)}`
+  const ordem = (a: Plano, b: Plano) => `${a.prazo === 'data' ? a.data : '9'}${a.hora ?? ''}`.localeCompare(`${b.prazo === 'data' ? b.data : '9'}${b.hora ?? ''}`)
+  const m = new Map<string, Plano[]>()
+  const por = (t: string, p: Plano) => { if (!m.has(t)) m.set(t, []); m.get(t)!.push(p) }
+  const fixos = ['Atrasadas', `Hoje · ${diaBR(hoje)}`, `Amanhã · ${diaBR(amanha)}`, 'Esta semana', 'Próxima semana', 'Ainda este mês']
+  fixos.forEach((t) => m.set(t, []))
+  for (const p of pendentes) {
+    if (p.prazo !== 'data' || !p.data) {
+      const lim = limiteTarefa(p)
+      if (lim && lim < hoje) por('Atrasadas', p)
+      else if (p.prazo === 'semana') por('Esta semana', p)
+      else if (p.prazo === 'mes') por('Ainda este mês', p)
+      else por('Este ano, sem data', p)
+      continue
+    }
+    const d = p.data
+    if (d < hoje) por('Atrasadas', p)
+    else if (d === hoje) por(fixos[1], p)
+    else if (d === amanha) por(fixos[2], p)
+    else if (d <= fimSemana) por('Esta semana', p)
+    else if (d <= fimProx) por('Próxima semana', p)
+    else if (d <= fimMes) por('Ainda este mês', p)
+    else por(`${MESES[+d.slice(5, 7) - 1]}${d.slice(0, 4) === hoje.slice(0, 4) ? '' : ` de ${d.slice(0, 4)}`}`, p)
+  }
+  const fim = m.get('Este ano, sem data'); m.delete('Este ano, sem data'); if (fim) m.set('Este ano, sem data', fim)
+  return [...m.entries()].map(([t, xs]) => [t, xs.sort(ordem)] as [string, Plano[]])
+}
+
 function AbaTarefas() {
   const { estado } = useStore()
   const [filtro, setFiltro] = useState<Area | ''>('')
   const [nova, setNova] = useState(false)
   const daArea = (p: Plano) => !filtro || p.area === filtro
   const pendentes = estado.planos.filter((p) => !p.feito && !p.habito && daArea(p))
-  const grupos: [string, Plano[]][] = [
-    ['Com data marcada', pendentes.filter((p) => p.prazo === 'data').sort((a, b) => `${a.data}${a.hora ?? ''}`.localeCompare(`${b.data}${b.hora ?? ''}`))],
-    ['Esta semana', pendentes.filter((p) => p.prazo === 'semana')],
-    ['Este mês', pendentes.filter((p) => p.prazo === 'mes')],
-    ['Este ano', pendentes.filter((p) => p.prazo === 'ano')],
-  ]
+  const grupos = gruposPorData(pendentes, hojeISO())
   const feitos = estado.planos.filter((p) => p.feito && !p.habito && daArea(p)).sort((a, b) => (b.data ?? b.criadoEm).localeCompare(a.data ?? a.criadoEm))
   const areasUsadas = (Object.keys(NOME_AREA) as Area[]).filter((a) => estado.planos.some((p) => p.area === a))
   return (
@@ -64,7 +99,7 @@ function AbaTarefas() {
       </div>}
       {pendentes.length === 0 && <p className="vazio">Nada pendente{filtro ? ` em ${NOME_AREA[filtro]}` : ''}.</p>}
       {grupos.filter(([, xs]) => xs.length).map(([t, xs]) => (
-        <div key={t} className="grupo-tarefas"><div className="sub-titulo">{t}</div>{xs.map((p) => <TarefaItem key={p.id} p={p} />)}</div>
+        <div key={t} className={`grupo-tarefas${t === 'Atrasadas' ? ' atrasadas' : ''}`}><div className="sub-titulo">{t} <span className="qtd">{xs.length}</span></div>{xs.map((p) => <TarefaItem key={p.id} p={p} />)}</div>
       ))}
       {feitos.length > 0 && (
         <details className="grupo-tarefas">
