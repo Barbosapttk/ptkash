@@ -555,7 +555,7 @@ export function pagoDaPendencia(e: Estado, id: string) {
   const lista = p.tipo === 'devo' ? e.lancamentos.filter((l) => l.pendenciaId === id) : e.rendas.filter((r) => r.pendenciaId === id)
   return r2(lista.reduce((s, x) => s + x.valor, 0))
 }
-export const saldoDaPendencia = (e: Estado, id: string) => Math.max(0, r2((e.pendencias.find((x) => x.id === id)?.valor ?? 0) - pagoDaPendencia(e, id)))
+export const saldoDaPendencia = (e: Estado, id: string) => { const p = e.pendencias.find((x) => x.id === id); return Math.max(0, r2((p?.valor ?? 0) - pagoDaPendencia(e, id) - (p?.perdoado?.valor ?? 0))) }
 export const pendenciasAbertas = (e: Estado, tipo: 'devo' | 'recebo') => e.pendencias.filter((p) => p.tipo === tipo && saldoDaPendencia(e, p.id) > 0)
 
 /** Valor de uma conta fixa num ciclo: o que foi planejado para o ciclo ou o valor padrão. */
@@ -794,7 +794,7 @@ export function proximaData(data: string, r: Repeticao, opt: { repDias?: number[
     return ultimoDiaUtil(isoDe(prox).slice(0, 7))
   } else if (r === 'apos') return somaDiasISO(opt.concluidoEm ?? data, Math.max(1, opt.repIntervalo ?? 30))
   else {
-    const n = r === 'mensal' ? 1 : r === 'trimestral' ? 3 : r === 'semestral' ? 6 : 12
+    const n = r === 'meses' ? Math.max(1, opt.repIntervalo ?? 2) : r === 'mensal' ? 1 : r === 'trimestral' ? 3 : r === 'semestral' ? 6 : 12
     d.setDate(1); d.setMonth(d.getMonth() + n)
     d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())) // dia 31 em mês de 30 dias vira 30
   }

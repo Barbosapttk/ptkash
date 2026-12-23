@@ -84,6 +84,15 @@ const VERSAO_12: Novidade = {
 }
 
 export const NOVIDADES: Novidade[] = [
+  {
+    id: '2026-12-23', data: '23/12/2026', titulo: 'Tarefas por data e novas opções',
+    abas: [
+      { aba: 'Tarefas', texto: 'separadas por data (atrasadas, hoje, amanhã, esta semana…), repetição a cada N meses e campo "Para quem", com filtro' },
+      { aba: 'Hábitos', texto: 'data de início opcional: o hábito só começa a contar nesse dia' },
+      { aba: 'Pendências', texto: '"Perdoar o resto" fecha a pendência guardando o histórico, sem lançar entrada nem gasto' },
+      { aba: 'Visão geral', texto: 'a Sobra prevista mostra também quanto fica depois do que ainda falta gastar do orçamento' },
+    ],
+  },
   ...(EM_TESTE ? [VERSAO_12] : []),
   {
     id: '2026-12-16b', data: '16/12/2026', versao: '1.1', titulo: 'PTKash 1.1',

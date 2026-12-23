@@ -69,9 +69,9 @@ export interface Desejo {
 /** Tarefa ou compromisso: algo a fazer numa data marcada ou dentro de um período (semana, mês, ano). */
 export type Prazo = 'data' | 'semana' | 'mes' | 'ano'
 /** Repetição de uma tarefa com data: ao marcar como feita, a próxima aparece sozinha. */
-export type Repeticao = 'diaria' | 'semanal' | 'quinzenal' | 'mensal' | 'trimestral' | 'semestral' | 'anual' | 'dias' | 'ultimo-util' | 'apos'
+export type Repeticao = 'diaria' | 'semanal' | 'quinzenal' | 'mensal' | 'meses' | 'trimestral' | 'semestral' | 'anual' | 'dias' | 'ultimo-util' | 'apos'
 export const NOME_REPETICAO: Record<Repeticao, string> = {
-  diaria: 'Todo dia', semanal: 'Toda semana', quinzenal: 'A cada 15 dias', mensal: 'Todo mês', trimestral: 'A cada 3 meses', semestral: 'A cada 6 meses', anual: 'Todo ano',
+  diaria: 'Todo dia', semanal: 'Toda semana', quinzenal: 'A cada 15 dias', mensal: 'Todo mês', meses: 'A cada N meses', trimestral: 'A cada 3 meses', semestral: 'A cada 6 meses', anual: 'Todo ano',
   dias: 'Em dias da semana', 'ultimo-util': 'Último dia útil do mês', apos: 'X dias depois de concluir',
 }
 /** Área (etiqueta) de uma tarefa, para filtrar. */
@@ -82,7 +82,7 @@ export interface Plano {
   id: string; titulo: string; prazo: Prazo; data?: string; hora?: string; obs?: string; criadoEm: string; feito: boolean; feitoEm?: string
   repete?: Repeticao // só para prazo 'data'
   repDias?: number[] // repete 'dias': dias da semana (0 = domingo)
-  repIntervalo?: number // repete 'apos': quantos dias depois de concluir
+  repIntervalo?: number // repete 'apos': quantos dias depois de concluir; repete 'meses': de quantos em quantos meses
   serie?: string // id da primeira tarefa da repetição (para contar a sequência)
   pausadoAte?: string // rotina pausada até esta data (não cobra nem quebra a sequência)
   valor?: number // tarefa com valor previsto (ex.: pagar IPVA): ao concluir, oferece lançar o gasto
@@ -93,11 +93,14 @@ export interface Plano {
   avisoDias?: number[] // avisar N dias antes da data (ex.: documento: 60, 30 e 7)
   fotoId?: string // anexo (foto do boleto, comprovante, documento)
   origem?: { tipo: 'lancamento' | 'conta' | 'pendencia'; id: string } // de onde a tarefa nasceu
-  habito?: { vezes: number; registros: string[] } // hábito: N vezes por semana; datas em que foi feito
+  habito?: { vezes: number; registros: string[]; inicio?: string } // hábito: N vezes por semana; datas em que foi feito; `inicio`: só começa a contar nesta data
+  pessoa?: string // para quem é a tarefa (ex.: Eu, Mãe), para filtrar
   pacote?: string // rotina pronta de onde veio (carro, casa, saude...)
 }
 /** Dívida que eu tenho (devo) ou valor que alguém me deve (recebo), sem data certa para acertar. */
-export interface Pendencia { id: string; tipo: 'devo' | 'recebo'; pessoa: string; descricao?: string; valor: number; criadaEm: string; obs?: string }
+export interface Pendencia { id: string; tipo: 'devo' | 'recebo'; pessoa: string; descricao?: string; valor: number; criadaEm: string; obs?: string
+  perdoado?: { valor: number; data: string } // o resto que foi perdoado: sai do saldo sem lançar entrada nem gasto, e o histórico fica
+}
 /** Planejamento de um ciclo (chave = mês em que o ciclo começa, YYYY-MM). Previsões, não certezas. */
 export interface Planejamento {
   entradas: Record<string, number> // tipoId -> quanto espera receber no ciclo

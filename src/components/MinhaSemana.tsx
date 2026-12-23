@@ -33,6 +33,7 @@ export function agenda(e: Estado, dias = 7, hoje = hojeISO()): ItemAgenda[] {
     if (p.feito) continue
     const pausada = !!p.pausadoAte && p.pausadoAte >= hoje
     if (p.habito) {
+      if (p.habito.inicio && p.habito.inicio > hoje) continue // hábito que ainda não começou
       // Hábito: aparece hoje enquanto a meta da semana não foi batida e ainda não foi feito hoje
       const feitos = feitosNaSemana(p, hoje)
       if (!pausada && feitos < p.habito.vezes && !p.habito.registros.includes(hoje)) itens.push({ tipo: 'habito', data: hoje, plano: p, feitos })

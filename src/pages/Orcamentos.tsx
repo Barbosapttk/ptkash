@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { cicloAtual, nomeCiclo, periodoCiclo, useStore } from '../store'
-import { itensDoCiclo, orcamentoDoCiclo } from '../orcamentoCiclo'
+import { faltaDoOrcamento, itensDoCiclo, orcamentoDoCiclo } from '../orcamentoCiclo'
 import { fmt, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { Icone, Janela, Kpi, Topo, confirmar, toast } from '../components/ui'
 import { sobraDoCiclo } from '../components/PlanejarCiclo'
@@ -54,7 +54,7 @@ export function Orcamentos() {
   for (const i of itens) (porCat[i.categoriaId] ??= []).push(i)
   const gastoPlanejado = Object.keys(porCat).reduce((t, id) => t + Math.min(gasto[id] ?? 0, porCat[id].reduce((s, i) => s + i.valor, 0)), 0)
   // Sem destino: a sobra prevista (que já desconta o que foi gasto) menos o que ainda falta gastar do planejado
-  const semDestino = Math.round((sobra - Math.max(0, planejado - gastoPlanejado)) * 100) / 100
+  const semDestino = Math.round((sobra - faltaDoOrcamento(estado, ciclo).falta) * 100) / 100
   // O automático divide só o que ainda está sem destino, sem contar os gastos que você listou à mão
   const manuais = itens.filter((i) => !i.auto), porCatM: Record<string, number> = {}
   for (const i of manuais) porCatM[i.categoriaId] = (porCatM[i.categoriaId] ?? 0) + i.valor

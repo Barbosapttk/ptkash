@@ -108,7 +108,7 @@ export function Pendencias() {
 
 function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pendencia; acao: string; onRegistrar?: () => void; onEditar: () => void; onExcluir: () => void }) {
   const novaTarefa = useNovaTarefa()
-  const { estado } = useStore()
+  const { estado, atualizar } = useStore()
   const pago = pagoDaPendencia(estado, p.id)
   const saldo = saldoDaPendencia(estado, p.id)
   const historico = (p.tipo === 'devo'
@@ -117,6 +117,14 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
   ).sort((a, b) => b.data.localeCompare(a.data))
   const pct = p.valor ? Math.min(100, (pago / p.valor) * 100) : 0
   const parc = EM_TESTE && p.tipo === 'devo' ? parcelamentoDaDivida(estado, p) : null
+  const mudar = (perdoado: Pendencia['perdoado']) => atualizar((s) => ({ ...s, pendencias: s.pendencias.map((x) => (x.id === p.id ? { ...x, perdoado } : x)) }))
+  async function perdoar() {
+    const txt = p.tipo === 'recebo'
+      ? `Perdoar os ${fmt(saldo)} que ${p.pessoa} ainda te deve? A pendência fica como quitada, com o histórico guardado. Nenhuma entrada é lançada.`
+      : `Registrar que ${p.pessoa} perdoou os ${fmt(saldo)} que faltavam? A dívida fica como quitada, com o histórico guardado. Nenhum gasto é lançado.`
+    if (!(await confirmar(txt))) return
+    mudar({ valor: Math.round(((p.perdoado?.valor ?? 0) + saldo) * 100) / 100, data: hojeISO() }); toast(p.tipo === 'recebo' ? 'Pendência perdoada' : 'Dívida perdoada')
+  }
   return (
     <div className="pend">
       <div className="pend-topo">
@@ -125,18 +133,20 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
           <div className="sub">{p.descricao ? `${p.descricao} · ` : ''}desde {dataBR(p.criadaEm)}</div>
         </div>
         <div className="pend-valor">
-          <div className="forte">{saldo > 0 ? `Faltam ${fmt(saldo)}` : p.tipo === 'devo' ? 'Quitada' : 'Recebida'}</div>
+          <div className="forte">{saldo > 0 ? `Faltam ${fmt(saldo)}` : p.perdoado ? 'Perdoada' : p.tipo === 'devo' ? 'Quitada' : 'Recebida'}</div>
           <div className="sub">{fmt(pago)} de {fmt(p.valor)}</div>
         </div>
       </div>
       <div className="barra" aria-hidden="true"><div style={{ width: `${pct}%`, background: p.tipo === 'devo' ? 'var(--red)' : '#00a888' }} /></div>
       {parc && saldo > 0 && <div className="sub pend-parcela"><Icone n="cal" s={13} /> Parcela de {fmt(parc.conta.valor)} todo dia {parc.conta.diaVencimento ?? '—'} · faltam {parc.faltam} {parc.faltam === 1 ? 'parcela' : 'parcelas'}{parc.termina ? ` · termina em ${nomeMes(parc.termina).toLowerCase()}` : ''}</div>}
       {p.obs && <div className="sub">{p.obs}</div>}
+      {p.perdoado && <div className="sub">{fmt(p.perdoado.valor)} perdoado em {dataBR(p.perdoado.data)} · <button className="link" onClick={() => { mudar(undefined); toast('Perdão desfeito') }}>Desfazer</button></div>}
       <div className="pend-acoes">
         {acao && <button className="btn peq red" onClick={onRegistrar}><Icone n={p.tipo === 'devo' ? 'saida' : 'entrada'} s={14} /> {acao}</button>}
         {EM_TESTE && saldo > 0 && <button className="btn peq" onClick={() => novaTarefa(p.tipo === 'recebo'
           ? { titulo: `Cobrar ${p.pessoa} (${fmt(saldo)})`, repete: 'quinzenal', data: somaDiasISO(hojeISO(), 3), area: 'financas', origem: { tipo: 'pendencia', id: p.id } }
           : { titulo: `Pagar ${p.pessoa} (${fmt(saldo)})`, area: 'financas', origem: { tipo: 'pendencia', id: p.id } })}><Icone n="bell" s={14} /> {p.tipo === 'recebo' ? 'Lembrar de cobrar' : 'Lembrete'}</button>}
+        {saldo > 0 && <button className="link" onClick={perdoar}>{p.tipo === 'recebo' ? 'Perdoar o resto' : 'Perdoaram o resto'}</button>}
         <button className="icone-btn mini" aria-label={`Editar ${p.pessoa}`} title="Editar" onClick={onEditar}><Icone n="editar" s={16} /></button>
         <button className="icone-btn mini" aria-label={`Excluir ${p.pessoa}`} title="Excluir" onClick={onExcluir}><Icone n="lixo" s={16} /></button>
         {historico.length > 0 && (

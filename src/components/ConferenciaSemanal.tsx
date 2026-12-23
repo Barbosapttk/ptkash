@@ -76,7 +76,7 @@ export function ConferenciaSemanal({ onFechar }: { onFechar: () => void }) {
   // 5. Rotina e metas
   const pendentes = estado.planos.filter((p) => !p.feito && !p.habito && !(p.pausadoAte && p.pausadoAte >= hoje))
     .filter((p) => { const l = limiteTarefa(p); return !!l && l <= limite }).sort((a, b) => (limiteTarefa(a) ?? '').localeCompare(limiteTarefa(b) ?? ''))
-  const habitos = estado.planos.filter((p) => !!p.habito && !p.feito)
+  const habitos = estado.planos.filter((p) => !!p.habito && !p.feito && !(p.habito.inicio && p.habito.inicio > hoje))
   const feitas = estado.planos.filter((p) => p.feito && !!p.feitoEm && p.feitoEm > desde).length
   const metas = estado.desejos.filter((d) => !d.comprado).map((d) => ({ d, r: resumoMeta(estado, d), pm: porMesMeta(estado, d) }))
   // Conta sem valor fixo: o valor do boleto vale só para este mês

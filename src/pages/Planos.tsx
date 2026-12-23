@@ -83,8 +83,10 @@ export function gruposPorData(pendentes: Plano[], hoje: string): [string, Plano[
 function AbaTarefas() {
   const { estado } = useStore()
   const [filtro, setFiltro] = useState<Area | ''>('')
+  const [quem, setQuem] = useState('')
   const [nova, setNova] = useState(false)
-  const daArea = (p: Plano) => !filtro || p.area === filtro
+  const daArea = (p: Plano) => (!filtro || p.area === filtro) && (!quem || p.pessoa === quem)
+  const pessoas = [...new Set(estado.planos.filter((p) => !p.habito).map((p) => p.pessoa).filter((x): x is string => !!x))].sort()
   const pendentes = estado.planos.filter((p) => !p.feito && !p.habito && daArea(p))
   const grupos = gruposPorData(pendentes, hojeISO())
   const feitos = estado.planos.filter((p) => p.feito && !p.habito && daArea(p)).sort((a, b) => (b.data ?? b.criadoEm).localeCompare(a.data ?? a.criadoEm))
@@ -97,7 +99,12 @@ function AbaTarefas() {
         <button className={`pill${!filtro ? ' on' : ''}`} onClick={() => setFiltro('')}>Todas</button>
         {areasUsadas.map((a) => <button key={a} className={`pill${filtro === a ? ' on' : ''}`} onClick={() => setFiltro(filtro === a ? '' : a)}>{NOME_AREA[a]}</button>)}
       </div>}
-      {pendentes.length === 0 && <p className="vazio">Nada pendente{filtro ? ` em ${NOME_AREA[filtro]}` : ''}.</p>}
+      {pessoas.length > 0 && <div className="pills" role="group" aria-label="Filtrar por pessoa">
+        <span className="sub" style={{ alignSelf: 'center' }}>Para quem:</span>
+        <button className={`pill${!quem ? ' on' : ''}`} onClick={() => setQuem('')}>Todos</button>
+        {pessoas.map((x) => <button key={x} className={`pill${quem === x ? ' on' : ''}`} onClick={() => setQuem(quem === x ? '' : x)}>{x}</button>)}
+      </div>}
+      {pendentes.length === 0 && <p className="vazio">Nada pendente{filtro ? ` em ${NOME_AREA[filtro]}` : ''}{quem ? ` para ${quem}` : ''}.</p>}
       {grupos.filter(([, xs]) => xs.length).map(([t, xs]) => (
         <div key={t} className={`grupo-tarefas${t === 'Atrasadas' ? ' atrasadas' : ''}`}><div className="sub-titulo">{t} <span className="qtd">{xs.length}</span></div>{xs.map((p) => <TarefaItem key={p.id} p={p} />)}</div>
       ))}

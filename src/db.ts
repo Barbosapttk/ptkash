@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Conta, Estado, Lancamento, Orcamento } from './types'
+import type { Conta, Estado, Lancamento, Orcamento, Pendencia } from './types'
 
 // A chave "publishable" é pública por natureza: quem protege os dados são as regras (RLS) do banco.
 const SUPA_URL = import.meta.env?.VITE_SUPABASE_URL ?? 'https://twmcsppxjlbnynebauoh.supabase.co'
@@ -29,7 +29,7 @@ export function paraLinhas(e: Estado, uid: string): Record<Tabela, Map<string, L
     orcamentos: m(orc, (o) => `${o.mes}|${o.categoria_id}`, (o) => o),
     desejos: m(e.desejos, (d) => d.id, (d) => ({ id: d.id, nome: d.nome, preco: d.preco, guardado: d.guardado, prioridade: d.prioridade, comprado: d.comprado, data_alvo: d.dataAlvo ?? null, investimento_id: d.investimentoId ?? null, extra: extraMeta(d) })),
     planos: m(e.planos, (p) => p.id, (p) => ({ id: p.id, titulo: p.titulo, prazo: p.prazo, data: p.data ?? null, hora: p.hora ?? null, obs: p.obs ?? null, criado_em: p.criadoEm, feito: p.feito, repete: p.repete ?? null, serie: p.serie ?? null, valor: p.valor ?? null, categoria_id: p.categoriaId ?? null, lancamento_id: p.lancamentoId ?? null, extra: extraPlano(p) })),
-    pendencias: m(e.pendencias, (p) => p.id, (p) => ({ id: p.id, tipo: p.tipo, pessoa: p.pessoa, descricao: p.descricao ?? null, valor: p.valor, criada_em: p.criadaEm, obs: p.obs ?? null })),
+    pendencias: m(e.pendencias, (p) => p.id, (p) => ({ id: p.id, tipo: p.tipo, pessoa: p.pessoa, descricao: p.descricao ?? null, valor: p.valor, criada_em: p.criadaEm, obs: p.obs ?? null, perdoado: p.perdoado ?? null })),
     planejamentos: m(Object.entries(e.planejamentos), ([c]) => c, ([ciclo, p]) => ({ ciclo, entradas: p.entradas, contas: p.contas, pendencias: p.pendencias, investimentos: p.investimentos ?? {}, metas: p.metas ?? {}, ...(p.orcamento ? { orcamento: p.orcamento } : {}), revisado_em: p.revisadoEm ?? null })),
     // Uma linha por usuário: dia do ciclo e se o primeiro acesso já foi feito
     preferencias: m(e.diaCiclo || e.configurado !== undefined || e.taxas || e.conferencia || e.avisos || e.saldoConta ? [e] : [], () => uid, (x) => ({ dia_ciclo: x.diaCiclo ?? null, configurado: x.configurado ?? null, taxas: x.taxas ?? null, conferencia: x.conferencia ?? null, extra: x.avisos || x.saldoConta ? { ...(x.avisos ? { avisos: x.avisos } : {}), ...(x.saldoConta ? { saldoConta: x.saldoConta } : {}) } : null })),
@@ -59,7 +59,7 @@ export async function carregar(): Promise<Estado | null> {
     orcamentos,
     desejos: des.map((d) => ({ id: d.id as string, nome: d.nome as string, preco: Number(d.preco), guardado: Number(d.guardado), prioridade: d.prioridade as 'alta' | 'media' | 'baixa', comprado: !!d.comprado, dataAlvo: (d.data_alvo as string) ?? undefined, investimentoId: (d.investimento_id as string) ?? undefined, ...((d.extra ?? {}) as object) })),
     planos: pla.map((p) => ({ id: p.id as string, titulo: p.titulo as string, prazo: ((p.prazo as string) ?? 'mes') as Estado['planos'][0]['prazo'], data: (p.data as string) ?? undefined, hora: (p.hora as string) ?? undefined, obs: (p.obs as string) ?? undefined, criadoEm: (p.criado_em as string) ?? '', feito: !!p.feito, repete: (p.repete as Estado['planos'][0]['repete']) ?? undefined, serie: (p.serie as string) ?? undefined, valor: p.valor == null ? undefined : Number(p.valor), categoriaId: (p.categoria_id as string) ?? undefined, lancamentoId: (p.lancamento_id as string) ?? undefined, ...((p.extra ?? {}) as object) })),
-    pendencias: pen.map((p) => ({ id: p.id as string, tipo: p.tipo as 'devo' | 'recebo', pessoa: p.pessoa as string, descricao: (p.descricao as string) ?? undefined, valor: Number(p.valor), criadaEm: p.criada_em as string, obs: (p.obs as string) ?? undefined })),
+    pendencias: pen.map((p) => ({ id: p.id as string, tipo: p.tipo as 'devo' | 'recebo', pessoa: p.pessoa as string, descricao: (p.descricao as string) ?? undefined, valor: Number(p.valor), criadaEm: p.criada_em as string, obs: (p.obs as string) ?? undefined, ...(p.perdoado ? { perdoado: p.perdoado as Pendencia['perdoado'] } : {}) })),
     planejamentos: Object.fromEntries(plj.map((p) => [p.ciclo as string, { entradas: (p.entradas ?? {}) as Record<string, number>, contas: (p.contas ?? {}) as Record<string, number>, pendencias: (p.pendencias ?? {}) as Record<string, number>, investimentos: (p.investimentos ?? {}) as Record<string, number>, metas: (p.metas ?? {}) as Record<string, number>, orcamento: (p.orcamento as Orcamento | null) ?? undefined, revisadoEm: (p.revisado_em as string) ?? undefined }])),
     diaCiclo: n(pref[0]?.dia_ciclo),
     taxas: (pref[0]?.taxas as Estado['taxas']) ?? undefined,
@@ -109,7 +109,7 @@ export async function removerFoto(uid: string, id: string) {
 // Campos novos de tarefas e metas vão juntos numa coluna jsonb `extra` (sem nulos, para o diff de sincronização ficar estável)
 const limpo = (o: Record<string, unknown>) => { const r: Record<string, unknown> = {}; for (const [k, v] of Object.entries(o)) if (v !== undefined) r[k] = v; return Object.keys(r).length ? r : null }
 function extraPlano(p: Estado['planos'][0]) {
-  return limpo({ area: p.area, checklist: p.checklist, avisoDias: p.avisoDias, fotoId: p.fotoId, origem: p.origem, repDias: p.repDias, repIntervalo: p.repIntervalo, pausadoAte: p.pausadoAte, habito: p.habito, pacote: p.pacote, feitoEm: p.feitoEm })
+  return limpo({ area: p.area, checklist: p.checklist, avisoDias: p.avisoDias, fotoId: p.fotoId, origem: p.origem, repDias: p.repDias, repIntervalo: p.repIntervalo, pausadoAte: p.pausadoAte, habito: p.habito, pacote: p.pacote, feitoEm: p.feitoEm, pessoa: p.pessoa })
 }
 function extraMeta(d: Estado['desejos'][0]) {
   return limpo({ tipo: d.tipo, refId: d.refId, pct: d.pct, ano: d.ano, criadoEm: d.criadoEm, marcos: d.marcos })
