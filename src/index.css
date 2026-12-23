@@ -751,3 +751,6 @@ details.card > summary { cursor: pointer; }
 .backup-info > div { min-width: 0; }
 .backup-info .forte { overflow-wrap: anywhere; }
 .lanc-antecipacoes { display: flex; flex-direction: column; gap: 4px; padding-top: 6px; border-top: 1px dashed rgba(255, 255, 255, 0.08); }
+.orc-nova-cat { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; padding: 12px; border-radius: 12px; border: 1px dashed rgba(255, 255, 255, 0.14); }
+.orc-nova-cat > .nota-cartao, .orc-nova-cat > :last-child:not(button) { grid-column: 1 / -1; }
+@media (max-width: 700px) { .orc-nova-cat { grid-template-columns: 1fr; } }

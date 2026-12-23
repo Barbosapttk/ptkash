@@ -7,7 +7,11 @@ import { sobraDoCiclo } from '../components/PlanejarCiclo'
 import { EditorOrcamento } from '../components/EditorOrcamento'
 import { gastoNoCiclo, montarOrcamento, orcamentoInicial } from '../orcamento'
 import { COR_GRUPO } from '../components/graficos'
-import type { Estado, ItemOrcamento, Orcamento } from '../types'
+import type { Estado, Grupo, ItemOrcamento, Orcamento } from '../types'
+import { GRUPOS } from '../types'
+import { NotaCartao } from '../components/NotaCartao'
+
+const NOVA = '__nova'
 
 /**
  * Aba Orçamento (1.2, em teste): orçamento LIVRE do ciclo do mês aberto. A pessoa lista os gastos que pretende ter
@@ -142,11 +146,27 @@ export function Orcamentos() {
 function FormItem({ estado, fixasCat, onSalvar }: { estado: Estado; fixasCat: Set<string | undefined>; onSalvar: (i: ItemOrcamento) => void }) {
   const opcoes = estado.categorias.filter((c) => !fixasCat.has(c.id) && c.grupo !== 'Economias' && c.id !== 'saldo-cartao')
   const [nome, setNome] = useState('')
-  const [cat, setCat] = useState(opcoes[0]?.id ?? '')
+  const [cat, setCat] = useState(opcoes[0]?.id ?? NOVA)
   const [valor, setValor] = useState('')
   const [erro, setErro] = useState('')
+  // Nova categoria direto daqui (igual em Ajustes → Categorias)
+  const { atualizar } = useStore()
+  const [novaNome, setNovaNome] = useState('')
+  const [novaGrupo, setNovaGrupo] = useState<Grupo>('Vida diária')
+  const criando = cat === NOVA
+  function criarCategoria() {
+    const n = novaNome.trim()
+    if (!n) { setErro('Digite o nome da categoria.'); return }
+    const existe = estado.categorias.find((c) => normal(c.nome) === normal(n))
+    if (existe) { setCat(existe.id); setNovaNome(''); setErro(''); return }
+    const id = uid()
+    atualizar((st) => ({ ...st, categorias: [...st.categorias, { id, nome: n, grupo: novaGrupo }] }))
+    setCat(id); setNovaNome(''); setErro('')
+    toast(`Categoria ${n} criada`)
+  }
   function enviar(e: React.FormEvent) {
     e.preventDefault()
+    if (criando) { criarCategoria(); return }
     const v = parseValor(valor)
     if (!(v > 0) || !cat) { setErro('Escolha a categoria e digite um valor.'); return }
     onSalvar({ id: uid(), nome: nome.trim() || estado.categorias.find((c) => c.id === cat)?.nome || 'Gasto', categoriaId: cat, valor: v })
@@ -157,11 +177,18 @@ function FormItem({ estado, fixasCat, onSalvar }: { estado: Estado; fixasCat: Se
       <div className="grid3">
         <div className="campo"><label className="label" htmlFor="oi-nome">O que é</label><input id="oi-nome" className="input" placeholder="Ex.: Mercado do mês, vacina do cachorro" value={nome} onChange={(e) => setNome(e.target.value)} /></div>
         <div className="campo"><label className="label" htmlFor="oi-cat">Categoria</label>
-          <select id="oi-cat" className="input" value={cat} onChange={(e) => setCat(e.target.value)}>{opcoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></div>
+          <select id="oi-cat" className="input" value={cat} onChange={(e) => setCat(e.target.value)}>{opcoes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}<option value={NOVA}>+ Nova categoria…</option></select></div>
         <div className="campo"><label className="label" htmlFor="oi-valor">Quanto (R$)</label><input id="oi-valor" className="input" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
       </div>
+      {criando && <div className="orc-nova-cat">
+        <div className="campo"><label className="label" htmlFor="oi-nc-nome">Nome da nova categoria</label><input id="oi-nc-nome" className="input" placeholder="Ex.: Pet" value={novaNome} onChange={(e) => setNovaNome(e.target.value)} autoFocus /></div>
+        <div className="campo"><label className="label" htmlFor="oi-nc-grupo">Grupo</label>
+          <select id="oi-nc-grupo" className="input" value={novaGrupo} onChange={(e) => setNovaGrupo(e.target.value as Grupo)}>{GRUPOS.filter((g) => g !== 'Economias').map((g) => <option key={g}>{g}</option>)}</select></div>
+        <button type="button" className="btn" onClick={criarCategoria}>Criar categoria</button>
+        <NotaCartao nome={novaNome} />
+      </div>}
       {erro && <p className="erro">{erro}</p>}
-      <button className="btn red">Adicionar ao orçamento</button>
+      {!criando && <button className="btn red">Adicionar ao orçamento</button>}
     </form>
   )
 }
