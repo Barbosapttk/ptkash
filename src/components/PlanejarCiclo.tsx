@@ -70,7 +70,9 @@ export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
   for (const pd of e.pendencias.filter((x) => x.tipo === 'recebo')) {
     const plan = plano?.pendencias?.[pd.id] ?? 0
     const veio = e.rendas.filter((r) => r.pendenciaId === pd.id && dentro(r.data)).reduce((t, r) => t + r.valor, 0)
-    if (plan - veio >= 0.5) vaiEntrar.push({ nome: pd.pessoa, valor: r2(plan - veio), tipo: 'receber' })
+    // Nunca mais do que a pessoa ainda deve (pendência quitada, perdoada ou com valor reduzido não conta)
+    const falta = Math.min(plan - veio, saldoDaPendencia(e, pd.id))
+    if (falta >= 0.5) vaiEntrar.push({ nome: pd.pessoa, valor: r2(falta), tipo: 'receber' })
   }
   const saiuFora = r2(e.lancamentos.filter((l) => l.pagamento !== 'cartao' && dentro(l.data)).reduce((t, l) => t + l.valor, 0))
   // Pagamentos antecipados de fatura feitos no ciclo: o dinheiro já saiu (a fatura fica só com o que falta)
@@ -104,7 +106,8 @@ export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
     for (const pd of e.pendencias.filter((x) => x.tipo === 'devo' && !temParcelaFixa(e, x.id))) {
       const plan = plano.pendencias?.[pd.id] ?? 0
       const pago = e.lancamentos.filter((l) => l.pendenciaId === pd.id && dentro(l.data)).reduce((t, l) => t + l.valor, 0)
-      if (plan - pago >= 0.5) vaiSair.push({ nome: `Pagar ${pd.pessoa}`, valor: r2(plan - pago), tipo: 'divida' })
+      const falta = Math.min(plan - pago, saldoDaPendencia(e, pd.id))
+      if (falta >= 0.5) vaiSair.push({ nome: `Pagar ${pd.pessoa}`, valor: r2(falta), tipo: 'divida' })
     }
   }
   vaiSair.sort((a, b) => (a.data ?? '9').localeCompare(b.data ?? '9'))
@@ -139,8 +142,15 @@ export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
     const antes = (conta?.antecipacoes ?? []).filter((a) => a.mesRef === m && a.data < iniC).reduce((t, a) => t + a.valor, 0)
     return s + Math.max(0, soma(faturaDoMes(e, k.id, m)) - financiadoNaFatura(e, conta, m) - antes)
   }, 0)
-  const devo = e.pendencias.filter((x) => x.tipo === 'devo' && !temParcelaFixa(e, x.id)).reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
-  const recebo = e.pendencias.filter((x) => x.tipo === 'recebo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
+  // Planejado de cada pendência, limitado ao que ainda falta mais o que já foi pago/recebido no ciclo
+  const { inicio: iP, fim: fP } = periodoCiclo(e, ciclo)
+  const noCiclo = (d: string) => d >= iP && d <= fP
+  const limitado = (id: string, tipo: 'devo' | 'recebo') => {
+    const feito = tipo === 'devo' ? e.lancamentos.filter((l) => l.pendenciaId === id && noCiclo(l.data)).reduce((t, l) => t + l.valor, 0) : e.rendas.filter((r) => r.pendenciaId === id && noCiclo(r.data)).reduce((t, r) => t + r.valor, 0)
+    return Math.min(p.pendencias[id] ?? 0, saldoDaPendencia(e, id) + feito)
+  }
+  const devo = e.pendencias.filter((x) => x.tipo === 'devo' && !temParcelaFixa(e, x.id)).reduce((s, x) => s + limitado(x.id, 'devo'), 0)
+  const recebo = e.pendencias.filter((x) => x.tipo === 'recebo').reduce((s, x) => s + limitado(x.id, 'recebo'), 0)
   // Contas de economia: sem investimento cadastrado, entram aqui direto; com investimento, a pessoa diz em qual vai
   const investir = e.investimentos.length ? e.investimentos.reduce((s, x) => s + aplicarNoCiclo(e, p, x.id), 0) : totalEconomia(e, p)
   // Metas sem investimento ligado: o que separar para elas (as ligadas já entram em "investir")
