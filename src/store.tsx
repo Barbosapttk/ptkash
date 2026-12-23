@@ -1,15 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import { EM_TESTE } from './recursos'
 import type { Conta, Desejo, Estado, Investimento, ItemDespesa, Lancamento, Plano, Repeticao } from './types'
 import { TIPO_RESGATE, TIPO_TERCEIROS, estadoBase, estadoInicial, migrar } from './seed'
-import { fmt, hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
+import { dataNaFatura, fmt, hojeISO, mesDe, mesFatura, somaMes, uid, vencimentoDaFatura } from './util'
 import { get, set, del } from 'idb-keyval'
 import { baixarFoto, carregar, enviarFoto, removerFoto, sincronizar, supabase } from './db'
 
 // Sem login, os dados ficam salvos neste computador (IndexedDB do navegador).
 const CHAVE_LOCAL = 'ptkash:estado:v1'
 
-export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'receber' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
+export type Pagina = 'inicio' | 'lancamentos' | 'cartoes' | 'contas' | 'receber' | 'orcamentos' | 'pendencias' | 'investimentos' | 'planos' | 'resumo' | 'ajustes'
+  // Grupo Vida (1.2, em teste): as partes de Planos em abas próprias
+  | 'semana' | 'tarefas' | 'rotinas' | 'habitos' | 'metas' | 'documentos'
 export interface Rascunho { valor?: string; descricao?: string; categoriaId?: string; pendenciaId?: string; pag?: string; investimentoId?: string; desejoId?: string; planoId?: string; tarefa?: Partial<Plano> & { sugestoes?: string[] } }
 export type StatusNuvem = 'salvo' | 'salvando' | 'erro'
 export type Modal = string | null // 'gasto' | 'entrada' | 'entrada:<tipoId>'
@@ -108,7 +111,13 @@ export function StoreProvider({ session, abrirLogin, children }: { session: Sess
   // Virada do dia com o app aberto: à meia-noite (e ao voltar para a janela) a tela é redesenhada com a data nova
   useEffect(() => {
     let dia = hojeISO()
-    const refazer = () => { if (hojeISO() !== dia) { dia = hojeISO(); setEstado({ ...atual.current }) } }
+    const refazer = () => {
+      if (hojeISO() === dia) return
+      const mesAntes = mesDe(dia)
+      dia = hojeISO(); setEstado({ ...atual.current })
+      // Virada do mês (1.2, em teste): quem estava vendo o mês que acabou passa para o mês novo
+      if (EM_TESTE && mesDe(dia) !== mesAntes) setMes((m) => (m === mesAntes ? mesDe(dia) : m))
+    }
     let t: ReturnType<typeof setTimeout>
     const agendar = () => { const a = new Date(), m = new Date(a.getFullYear(), a.getMonth(), a.getDate() + 1, 0, 0, 5); t = setTimeout(() => { refazer(); agendar() }, m.getTime() - a.getTime()) }
     agendar()
@@ -181,8 +190,26 @@ export function valorParcela(total: number, n: number, i: number) {
 
 /** Valor da parcela i de um lançamento, com o ajuste feito na fatura (quando o banco cobra centavos diferentes). */
 export const parcelaDe = (l: Lancamento, i: number) => l.ajustesParcela?.[i] ?? valorParcela(l.valor, Math.max(1, l.parcelas ?? 1), i)
-/** Total de fato de uma compra: a soma das parcelas, com os ajustes. */
-export const totalDe = (l: Lancamento) => { const n = Math.max(1, l.parcelas ?? 1); return r2(Array.from({ length: n }, (_, i) => parcelaDe(l, i)).reduce((t, v) => t + v, 0)) }
+/** Quantas parcelas (as últimas) foram antecipadas. */
+export const qtdAntecipadas = (l: Lancamento) => Math.min(Math.max(1, l.parcelas ?? 1), (l.antecipadas ?? []).reduce((t, a) => t + a.qtd, 0))
+/** Total de fato de uma compra: a soma das parcelas (com os ajustes), e as antecipadas pelo valor pago. */
+export const totalDe = (l: Lancamento) => {
+  const n = Math.max(1, l.parcelas ?? 1), k = n - qtdAntecipadas(l)
+  return r2(Array.from({ length: k }, (_, i) => parcelaDe(l, i)).reduce((t, v) => t + v, 0) + (l.antecipadas ?? []).reduce((t, a) => t + a.valor, 0))
+}
+/** Parte de juros da parcela i de um parcelamento de fatura (o resto é a dívida da fatura, que já contou nos gastos). */
+export const jurosDaParcela = (l: Lancamento, i: number) => l.acordo ? Math.max(0, r2(parcelaDe(l, i) - valorParcela(l.acordo.principal, Math.max(1, l.parcelas ?? 1), i))) : parcelaDe(l, i)
+/**
+ * Tudo o que uma compra no cartão cobra, fatura por fatura: as parcelas normais (`i` = 0 é a primeira) e, para cada
+ * antecipação, um item só na fatura em que foi feita (`i` negativo, `qtd` parcelas, valor com desconto).
+ */
+export function cobrancasDe(e: Estado, l: Lancamento): { i: number; mes: string; valor: number; qtd?: number }[] {
+  const n = Math.max(1, l.parcelas ?? 1), k = n - qtdAntecipadas(l)
+  const out: { i: number; mes: string; valor: number; qtd?: number }[] = []
+  for (let i = 0; i < k; i++) out.push({ i, mes: mesDaParcela(e, l, i), valor: parcelaDe(l, i) })
+  ;(l.antecipadas ?? []).forEach((a, j) => out.push({ i: -1 - j, mes: a.mes, valor: a.valor, qtd: a.qtd }))
+  return out
+}
 
 /** Mês da fatura em que cai a parcela i (0 = primeira) de uma compra. */
 export function mesDaParcela(e: Estado, l: Lancamento, i: number) {
@@ -190,7 +217,11 @@ export function mesDaParcela(e: Estado, l: Lancamento, i: number) {
   return somaMes(mesFatura(l.data, c?.diaFechamento), i)
 }
 
-export function itensDoMes(e: Estado, mes: string): ItemDespesa[] {
+/**
+ * Gastos do mês: o que saiu fora do cartão pela data e, no cartão, o que cai na fatura do mês.
+ * `fatura` = true dá o valor cobrado na fatura; sem ele, o parcelamento de fatura conta só o juro (as compras já contaram).
+ */
+export function itensDoMes(e: Estado, mes: string, fatura = false): ItemDespesa[] {
   const out: ItemDespesa[] = []
   for (const l of e.lancamentos) {
     if (l.pagamento !== 'cartao') {
@@ -198,9 +229,12 @@ export function itensDoMes(e: Estado, mes: string): ItemDespesa[] {
       continue
     }
     const n = Math.max(1, l.parcelas ?? 1)
-    const primeiro = mesDaParcela(e, l, 0)
-    const i = diffMeses(primeiro, mes)
-    if (i >= 0 && i < n) out.push({ chave: `${l.id}#${i}`, data: l.data, descricao: l.descricao, categoriaId: l.categoriaId, valor: parcelaDe(l, i), origem: n > 1 ? 'parcela' : 'direto', cartaoId: l.cartaoId, parcela: i + 1, parcelas: n, lancamentoId: l.id, fotoId: l.fotoId })
+    for (const c of cobrancasDe(e, l)) {
+      if (c.mes !== mes) continue
+      if (c.qtd) { out.push({ chave: `${l.id}#a${-1 - c.i}`, data: l.data, descricao: `${l.descricao} (${c.qtd} ${c.qtd > 1 ? 'parcelas antecipadas' : 'parcela antecipada'})`, categoriaId: l.categoriaId, valor: c.valor, origem: 'direto', cartaoId: l.cartaoId, lancamentoId: l.id, fotoId: l.fotoId, antecipadas: c.qtd }); continue }
+      const valor = l.acordo && !fatura ? jurosDaParcela(l, c.i) : c.valor
+      out.push({ chave: `${l.id}#${c.i}`, data: l.data, descricao: l.acordo && !fatura ? `${l.descricao} · juros` : l.descricao, categoriaId: l.categoriaId, valor, origem: n > 1 ? 'parcela' : 'direto', cartaoId: l.cartaoId, parcela: c.i + 1, parcelas: n, lancamentoId: l.id, fotoId: l.fotoId, ...(l.acordo ? { acordo: true } : {}) })
+    }
   }
   for (const rc of e.recorrentes) {
     if (rc.inicio <= mes && (!rc.fim || rc.fim >= mes)) out.push({ chave: `rec-${rc.id}-${mes}`, data: cobrancaNaFatura(e, rc, mes) ?? `${mes}-01`, descricao: rc.descricao, categoriaId: rc.categoriaId, valor: rc.valor, origem: 'recorrente', cartaoId: rc.cartaoId, recorrenteId: rc.id })
@@ -237,7 +271,25 @@ export function rendasDoMes(e: Estado, mes: string) {
   return e.rendas.filter((r) => mesDe(r.data) === mes)
 }
 export function faturaDoMes(e: Estado, cartaoId: string, mes: string) {
-  return itensDoMes(e, mes).filter((x) => x.cartaoId === cartaoId)
+  return itensDoMes(e, mes, true).filter((x) => x.cartaoId === cartaoId)
+}
+const contaDaFatura = (e: Estado, cartaoId: string) => e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId)
+/** Quanto já foi pago antes (antecipado) de uma fatura. */
+export const antecipadoNaFatura = (c: Conta | undefined, mesRef: string) => r2((c?.antecipacoes ?? []).filter((a) => a.mesRef === mesRef).reduce((t, a) => t + a.valor, 0))
+/** Quanto de uma fatura virou parcelamento com o banco (sai das próximas faturas, não desta). */
+export const financiadoNaFatura = (e: Estado, c: Conta | undefined, mesRef: string) =>
+  r2((c?.acordos ?? []).filter((a) => a.mesRef === mesRef && e.lancamentos.some((l) => l.id === a.lancamentoId)).reduce((t, a) => t + (a.total - a.entrada), 0))
+/**
+ * Quanto falta pagar de uma fatura: o total menos o que foi antecipado, o que virou parcelamento e o crédito que
+ * sobrou da fatura anterior (antecipou mais do que ela deu).
+ */
+export function aPagarDaFatura(e: Estado, cartaoId: string, mesRef: string) {
+  const c = contaDaFatura(e, cartaoId)
+  const total = soma(faturaDoMes(e, cartaoId, mesRef))
+  const antecipado = antecipadoNaFatura(c, mesRef), financiado = financiadoNaFatura(e, c, mesRef)
+  const ant = somaMes(mesRef, -1)
+  const credito = c?.antecipacoes?.some((a) => a.mesRef === ant) ? Math.max(0, r2(antecipadoNaFatura(c, ant) - soma(faturaDoMes(e, cartaoId, ant)))) : 0
+  return { total, antecipado, financiado, credito, aPagar: Math.max(0, r2(total - antecipado - financiado - credito)) }
 }
 
 /** Total por categoria no mês. */
@@ -252,7 +304,7 @@ export function mesesAnterioresComDados(e: Estado, mes: string, n = 3) {
   const todos = new Set<string>()
   // Conta só meses em que o app foi de fato usado (gasto ou entrada lançados naquele mês);
   // parcelas que apenas "caem" no mês ou parcelamentos anteriores ao app não contam.
-  for (const l of e.lancamentos) if (!l.anterior) todos.add(l.pagamento === 'cartao' ? mesDaParcela(e, l, 0) : mesDe(l.data))
+  for (const l of e.lancamentos) if (!l.anterior && !l.acordo) todos.add(l.pagamento === 'cartao' ? mesDaParcela(e, l, 0) : mesDe(l.data))
   for (const r of e.rendas) todos.add(mesDe(r.data))
   return [...todos].filter((m) => m < mes).sort().reverse().slice(0, n)
 }
@@ -285,14 +337,13 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
   const k = e.cartoes.find((x) => x.id === cartaoId), ini = inicioUso(e)
   // Fatura que venceu antes de começar a usar o app já foi paga lá fora
   const antiga = (m: string) => { const v = vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento); return !!ini && !!v && v < ini }
-  let usado = 0
+  const porMes: Record<string, number> = {}
+  const somar = (m: string, v: number) => { porMes[m] = (porMes[m] ?? 0) + v }
   for (const l of e.lancamentos) {
     if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId) continue
-    const n = Math.max(1, l.parcelas ?? 1)
-    for (let i = 0; i < n; i++) {
-      const m = mesDaParcela(e, l, i)
+    for (const c of cobrancasDe(e, l)) {
       // Faturas deste mês em diante e a do mês anterior se ainda não foi paga (atrasada ou vencendo)
-      if ((m >= mesAtual || m === anterior) && !pagas.has(m) && !antiga(m)) usado += parcelaDe(l, i)
+      if ((c.mes >= mesAtual || c.mes === anterior) && !pagas.has(c.mes) && !antiga(c.mes)) somar(c.mes, c.valor)
     }
   }
   // Cobranças recorrentes: só ocupam o limite depois de cobradas (a próxima cobrança ainda não usou o limite)
@@ -301,9 +352,12 @@ export function limiteUsado(e: Estado, cartaoId: string, mesAtual: string) {
     for (const m of [...new Set([anterior, mesAtual, aberta])]) {
       if (pagas.has(m) || antiga(m) || rc.inicio > m || (rc.fim && rc.fim < m) || m > aberta) continue
       const cobrada = cobrancaNaFatura(e, rc, m)
-      if (!cobrada || cobrada <= hoje) usado += rc.valor
+      if (!cobrada || cobrada <= hoje) somar(m, rc.valor)
     }
   }
+  // Pagamento antecipado libera o limite na hora (o que passar da fatura fica de crédito)
+  let usado = 0
+  for (const [m, v] of Object.entries(porMes)) usado += Math.max(0, v - antecipadoNaFatura(conta, m))
   return r2(usado)
 }
 
@@ -327,8 +381,7 @@ export function previsaoLimite(e: Estado, cartaoId: string) {
   let parcelasFuturas = 0
   for (const l of e.lancamentos) {
     if (l.pagamento !== 'cartao' || l.cartaoId !== cartaoId || (l.parcelas ?? 1) < 2 || l.data > hoje) continue
-    const n = l.parcelas!
-    for (let i = 0; i < n; i++) { const m = mesDaParcela(e, l, i); if (m > aberta && !pagas.has(m)) parcelasFuturas += parcelaDe(l, i) }
+    for (const c of cobrancasDe(e, l)) if (c.mes > aberta && !pagas.has(c.mes)) parcelasFuturas += c.valor
   }
   return { recorrentes: r2(itens.reduce((t, x) => t + x.valor, 0)), itens, parcelasFuturas: r2(parcelasFuturas) }
 }
@@ -337,9 +390,108 @@ export function previsaoLimite(e: Estado, cartaoId: string) {
 export function parcelamentosAtivos(e: Estado, cartaoId: string, mes: string) {
   return e.lancamentos.filter((l) => l.pagamento === 'cartao' && l.cartaoId === cartaoId && (l.parcelas ?? 1) > 1).map((l) => {
     const n = l.parcelas!
+    const cs = cobrancasDe(e, l)
     const atual = diffMeses(mesDaParcela(e, l, 0), mes) + 1
-    return { l, n, atual, valorParcela: parcelaDe(l, Math.min(Math.max(atual - 1, 0), n - 1)), total: totalDe(l), restante: r2(totalDe(l) - soma(Array.from({ length: Math.min(Math.max(atual - 1, 0), n) }, (_, i) => ({ valor: parcelaDe(l, i) })))), ultimoMes: mesDaParcela(e, l, n - 1) }
-  }).filter((x) => x.atual <= x.n)
+    const normais = cs.filter((c) => c.i >= 0)
+    return { l, n, atual, valorParcela: parcelaDe(l, Math.min(Math.max(atual - 1, 0), n - 1)), total: totalDe(l), restante: r2(cs.filter((c) => c.mes >= mes).reduce((t, c) => t + c.valor, 0)), ultimoMes: cs.reduce((m, c) => (c.mes > m ? c.mes : m), ''), antecipadas: qtdAntecipadas(l), ativo: normais.some((c) => c.mes >= mes) }
+  }).filter((x) => x.ativo)
+}
+
+/** Parcelas de uma compra que ainda dá para antecipar: as que caem depois da fatura aberta (das últimas para trás). */
+export function parcelasParaAntecipar(e: Estado, l: Lancamento, hoje = hojeISO()) {
+  const k = e.cartoes.find((x) => x.id === l.cartaoId)
+  const aberta = mesFatura(hoje, k?.diaFechamento)
+  const futuras = cobrancasDe(e, l).filter((c) => c.i >= 0 && c.mes > aberta)
+  return { aberta, futuras }
+}
+/** Antecipa as últimas `qtd` parcelas de uma compra: elas saem das faturas futuras e caem na fatura aberta pelo valor pago. */
+export function anteciparParcelas(s: Estado, lancId: string, qtd: number, valor: number, hoje = hojeISO()): Estado {
+  return { ...s, lancamentos: s.lancamentos.map((l) => {
+    if (l.id !== lancId) return l
+    const k = s.cartoes.find((x) => x.id === l.cartaoId)
+    return { ...l, antecipadas: [...(l.antecipadas ?? []), { qtd, mes: mesFatura(hoje, k?.diaFechamento), valor: r2(valor), data: hoje }] }
+  }) }
+}
+/** Desfaz a última antecipação de parcelas de uma compra. */
+export function desfazerAntecipacaoParcelas(s: Estado, lancId: string): Estado {
+  return { ...s, lancamentos: s.lancamentos.map((l) => (l.id !== lancId ? l : { ...l, antecipadas: l.antecipadas && l.antecipadas.length > 1 ? l.antecipadas.slice(0, -1) : undefined })) }
+}
+
+/** Conta "fatura" de um cartão (criada se ainda não existe). */
+function comContaFatura(s: Estado, cartaoId: string): [Estado, Conta] {
+  const c = s.contas.find((x) => x.tipo === 'fatura' && x.cartaoId === cartaoId)
+  if (c) return [s, c]
+  const k = s.cartoes.find((x) => x.id === cartaoId)
+  const nova: Conta = { id: uid(), nome: `Fatura ${k?.nome ?? 'do cartão'}`, valor: 0, tipo: 'fatura', cartaoId, faturasPagas: [] }
+  return [{ ...s, contas: [...s.contas, nova] }, nova]
+}
+/** Fatura já fechou hoje (as compras de hoje vão para uma fatura depois dela). */
+const faturaFechou = (e: Estado, cartaoId: string, mesRef: string, hoje = hojeISO()) => mesRef < mesFatura(hoje, e.cartoes.find((x) => x.id === cartaoId)?.diaFechamento)
+/** Pagamento antecipado de uma fatura. Se ela já fechou e ficou quitada, fica marcada como paga. */
+export function anteciparPagamento(s0: Estado, cartaoId: string, mesRef: string, valor: number, data = hojeISO()): Estado {
+  const [s, conta] = comContaFatura(s0, cartaoId)
+  let n: Estado = { ...s, contas: s.contas.map((c) => (c.id === conta.id ? { ...c, antecipacoes: [...(c.antecipacoes ?? []), { id: uid(), mesRef, valor: r2(valor), data }] } : c)) }
+  if (faturaFechou(n, cartaoId, mesRef) && aPagarDaFatura(n, cartaoId, mesRef).aPagar <= 0) n = marcarFaturaPaga(n, cartaoId, mesRef)
+  return n
+}
+export function removerAntecipacao(s: Estado, cartaoId: string, id: string): Estado {
+  return { ...s, contas: s.contas.map((c) => (c.tipo === 'fatura' && c.cartaoId === cartaoId ? { ...c, antecipacoes: (c.antecipacoes ?? []).filter((a) => a.id !== id) } : c)) }
+}
+function marcarFaturaPaga(s: Estado, cartaoId: string, mesRef: string): Estado {
+  return { ...s, contas: s.contas.map((c) => (c.tipo === 'fatura' && c.cartaoId === cartaoId && !c.faturasPagas.includes(mesRef) ? { ...c, faturasPagas: [...c.faturasPagas, mesRef], pagasEm: { ...(c.pagasEm ?? {}), [mesRef]: new Date().toISOString() } } : c)) }
+}
+export const CAT_JUROS_CARTAO = { id: 'juros-cartao', nome: 'Juros e encargos do cartão', grupo: 'Obrigações' as const }
+/**
+ * Parcelamento da fatura com o banco: paga a entrada agora (a fatura fica paga), e as N parcelas com juros caem nas
+ * próximas faturas do mesmo cartão. Nos gastos entra só o juro de cada parcela (as compras da fatura já contaram).
+ */
+export function parcelarFatura(s0: Estado, cartaoId: string, mesRef: string, a: { total: number; entrada: number; n: number; parcela: number; juros: number; tipo?: 'parcelado' | 'rotativo'; encargos?: number }): Estado {
+  let [s, conta] = comContaFatura(s0, cartaoId)
+  if (!s.categorias.some((c) => c.id === CAT_JUROS_CARTAO.id)) s = { ...s, categorias: [...s.categorias, CAT_JUROS_CARTAO] }
+  const k = s.cartoes.find((x) => x.id === cartaoId)
+  const prox = somaMes(mesRef, 1)
+  const lancId = uid()
+  const lanc: Lancamento = { id: lancId, data: dataNaFatura(prox, k?.diaFechamento), valor: r2(a.parcela * a.n), descricao: a.tipo === 'rotativo' ? `Saldo da fatura de ${nomeMesCurto(mesRef)}` : `Parcelamento da fatura de ${nomeMesCurto(mesRef)}`, categoriaId: CAT_JUROS_CARTAO.id, pagamento: 'cartao', cartaoId, parcelas: a.n, acordo: { contaId: conta.id, mesRef, principal: r2(a.total - a.entrada) } }
+  const acordo = { id: uid(), mesRef, ...a, data: hojeISO(), lancamentoId: lancId }
+  s = { ...s, lancamentos: [...s.lancamentos, lanc], contas: s.contas.map((c) => (c.id === conta.id ? { ...c, acordos: [...(c.acordos ?? []), acordo] } : c)) }
+  return marcarFaturaPaga(s, cartaoId, mesRef)
+}
+/**
+ * Pagou só uma parte de uma fatura fechada: o que pagou sai agora e o resto vai para a próxima fatura do mesmo cartão
+ * ("Saldo da fatura anterior", que não é gasto novo) com os juros e impostos informados (esses entram nos gastos).
+ */
+export function pagarParteDaFatura(s: Estado, cartaoId: string, mesRef: string, total: number, pago: number, encargos: number): Estado {
+  const resto = r2(total - pago)
+  return parcelarFatura(s, cartaoId, mesRef, { total, entrada: pago, n: 1, parcela: r2(resto + encargos), juros: 0, tipo: 'rotativo', encargos: r2(encargos) })
+}
+/** Muda os juros e impostos do resto que foi para a próxima fatura (quando a fatura nova mostrar o valor certo). */
+export function mudarEncargos(s: Estado, lancId: string, encargos: number): Estado {
+  const l = s.lancamentos.find((x) => x.id === lancId)
+  if (!l?.acordo) return s
+  const valor = r2(l.acordo.principal + encargos)
+  return { ...s, lancamentos: s.lancamentos.map((x) => (x.id === lancId ? { ...x, valor } : x)),
+    contas: s.contas.map((c) => (c.id !== l.acordo!.contaId ? c : { ...c, acordos: (c.acordos ?? []).map((a) => (a.lancamentoId === lancId ? { ...a, parcela: valor, encargos: r2(encargos) } : a)) })) }
+}
+/** Desfaz um parcelamento de fatura: apaga as parcelas e a fatura volta a ficar a pagar. */
+export function desfazerParcelamento(s: Estado, lancId: string): Estado {
+  const l = s.lancamentos.find((x) => x.id === lancId)
+  if (!l?.acordo) return s
+  const { contaId, mesRef } = l.acordo
+  return { ...s, lancamentos: s.lancamentos.filter((x) => x.id !== lancId), contas: s.contas.map((c) => (c.id !== contaId ? c : { ...c, acordos: (c.acordos ?? []).filter((a) => a.lancamentoId !== lancId), faturasPagas: c.faturasPagas.filter((m) => m !== mesRef), pagasEm: Object.fromEntries(Object.entries(c.pagasEm ?? {}).filter(([m]) => m !== mesRef)) })) }
+}
+
+/** Parcela de um parcelamento com juros (tabela Price): P = V·i / (1 − (1+i)^−n). Sem juros, V/n. */
+export function parcelaComJuros(valor: number, n: number, jurosMes: number) {
+  if (n < 1) return 0
+  const i = jurosMes / 100
+  return r2(i <= 0 ? valor / n : (valor * i) / (1 - Math.pow(1 + i, -n)))
+}
+/** O contrário: os juros ao mês (%) que dão essa parcela. */
+export function jurosDaParcelaInformada(valor: number, n: number, parcela: number) {
+  if (n < 1 || valor <= 0 || parcela * n <= valor) return 0
+  let lo = 0, hi = 1
+  for (let k = 0; k < 80; k++) { const m = (lo + hi) / 2; if (parcelaComJuros(valor, n, m * 100) > parcela) hi = m; else lo = m }
+  return Math.round(((lo + hi) / 2) * 10000) / 100
 }
 
 /** Entradas fixas previstas para o mês que ainda não foram recebidas. */
@@ -414,7 +566,7 @@ export const mesAnterior = (m: string) => somaMes(m, -1)
 
 // ---------- Contas a pagar do mês (painel e avisos) ----------
 /** `aInformar`: conta fixa sem valor fixo cujo valor deste mês ainda não foi informado (fica fora dos totais). */
-export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean; aInformar?: boolean }
+export interface ItemConta { chave: string; conta: Conta; mesRef: string; valor: number; pago: boolean; vence?: string; lancId?: string; fechadaAnterior?: boolean; aInformar?: boolean /** fatura: total e o que já foi pago antes */; total?: number; antecipado?: number }
 /** Conta fixa cadastrada sem valor = o valor muda todo mês e é informado mês a mês. */
 export const semValorFixo = (c: Conta) => c.tipo === 'despesa' && !(c.valor > 0)
 /** Grava o valor de uma conta só para um ciclo (não muda o valor padrão nem marca o planejamento como feito). Vazio = apaga. */
@@ -437,14 +589,18 @@ export function contasDoMes(e: Estado, mes: string): ItemConta[] {
     const vence = k ? vencimentoDaFatura(mes, k.diaFechamento, k.diaVencimento) : c.diaVencimento ? diaMes(mes, c.diaVencimento) : undefined
     if (c.tipo === 'despesa') {
       const lanc = e.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes)
+      // Parcela de dívida parcelada: some depois de quitada (só fica o mês em que foi paga)
+      if (c.pendenciaId && !lanc && e.pendencias.some((p) => p.id === c.pendenciaId) && saldoDaPendencia(e, c.pendenciaId) <= 0) continue
       const valor = lanc?.valor ?? valorContaNoCiclo(e, c.id, cicloDaData(e, vence ?? `${mes}-01`))
       lista.push({ chave: c.id, conta: c, mesRef: mes, valor, pago: !!lanc, vence, lancId: lanc?.id, aInformar: !lanc && semValorFixo(c) && !(valor > 0) })
     } else if (c.cartaoId) {
-      lista.push({ chave: c.id, conta: c, mesRef: mes, valor: soma(faturaDoMes(e, c.cartaoId, mes)), pago: c.faturasPagas.includes(mes), vence })
+      // Fatura: o valor é o que falta pagar (tira o antecipado e o que virou parcelamento)
+      const f = aPagarDaFatura(e, c.cartaoId, mes)
+      lista.push({ chave: c.id, conta: c, mesRef: mes, valor: f.aPagar, pago: c.faturasPagas.includes(mes) || (f.total > 0 && f.aPagar <= 0 && f.antecipado > 0 && faturaFechou(e, c.cartaoId, mes)), vence, total: f.total, antecipado: r2(f.antecipado + f.credito) })
       const ant = somaMes(mes, -1)
       const cartao = e.cartoes.find((k) => k.id === c.cartaoId)
       const temFechada = e.lancamentos.some((l) => l.contaId === c.id && l.cartaoId === c.cartaoId && mesFatura(l.data, cartao?.diaFechamento) === ant)
-      if (temFechada && !c.faturasPagas.includes(ant)) lista.push({ chave: `${c.id}:${ant}`, conta: c, mesRef: ant, valor: soma(faturaDoMes(e, c.cartaoId, ant)), pago: false, vence: vencimentoDaFatura(ant, cartao?.diaFechamento, cartao?.diaVencimento), fechadaAnterior: true })
+      if (temFechada && !c.faturasPagas.includes(ant) && aPagarDaFatura(e, c.cartaoId, ant).aPagar > 0) lista.push({ chave: `${c.id}:${ant}`, conta: c, mesRef: ant, valor: aPagarDaFatura(e, c.cartaoId, ant).aPagar, pago: false, vence: vencimentoDaFatura(ant, cartao?.diaFechamento, cartao?.diaVencimento), fechadaAnterior: true })
     }
   }
   return lista.sort((a, b) => (a.vence ?? '9').localeCompare(b.vence ?? '9'))
@@ -455,11 +611,13 @@ export function pagarConta(s: Estado, item: ItemConta): Estado {
   if (c.tipo === 'fatura') return { ...s, contas: s.contas.map((x) => (x.id === c.id ? { ...x, faturasPagas: [...x.faturasPagas, item.mesRef], pagasEm: { ...(x.pagasEm ?? {}), [item.mesRef]: new Date().toISOString() } } : x)) }
   const hoje = hojeISO()
   const data = mesDe(hoje) === item.mesRef ? hoje : item.vence ?? `${item.mesRef}-01`
-  return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }
+  // Parcela de dívida parcelada: o gasto também fica ligado à pendência (desconta do saldo devedor)
+  const pend = c.pendenciaId && s.pendencias.some((p) => p.id === c.pendenciaId) ? { pendenciaId: c.pendenciaId } : {}
+  return { ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: item.valor, descricao: c.nome, categoriaId: c.categoriaId ?? s.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id, ...pend }] }
 }
 
 // ---------- Situação do cartão hoje (independe do mês aberto na tela) ----------
-export interface FaturaHoje { mesRef: string; valor: number; fecha?: string; vence?: string; paga: boolean }
+export interface FaturaHoje { mesRef: string; valor: number; fecha?: string; vence?: string; paga: boolean; antecipado: number; aPagar: number }
 /**
  * As faturas que importam hoje num cartão, para qualquer dia de fechamento e vencimento:
  * `aberta` = a que recebe as compras de hoje; `fechadas` = as que já fecharam e ainda não foram pagas (com valor).
@@ -476,7 +634,8 @@ export function faturaDoCartao(e: Estado, cartaoId: string, mesRef: string, hoje
   const paga = (conta?.faturasPagas ?? []).includes(mesRef)
   const aberta = mesFatura(hoje, k?.diaFechamento)
   const situacao: EstadoFatura = paga ? 'paga' : mesRef === aberta ? 'aberta' : mesRef > aberta ? 'prevista' : vence && vence < hoje ? 'atrasada' : 'a pagar'
-  return { mesRef, valor: soma(faturaDoMes(e, cartaoId, mesRef)), fecha: k?.diaFechamento ? fecha : undefined, vence, paga, situacao }
+  const f = aPagarDaFatura(e, cartaoId, mesRef)
+  return { mesRef, valor: f.total, antecipado: r2(f.antecipado + f.credito), financiado: f.financiado, aPagar: f.aPagar, fecha: k?.diaFechamento ? fecha : undefined, vence, paga, situacao }
 }
 
 /** Dia local (AAAA-MM-DD) de um momento ISO. */
@@ -501,6 +660,7 @@ export function jaNoSaldo(e: Estado, data: string): string[] {
     ...e.lancamentos.filter((l) => l.pagamento !== 'cartao' && ok(l.data)).map((l) => `l:${l.id}`),
     ...e.rendas.filter((r) => ok(r.data)).map((r) => `r:${r.id}`),
     ...e.contas.filter((c) => c.tipo === 'fatura').flatMap((c) => c.faturasPagas.map((m) => `f:${c.id}:${m}`)),
+    ...e.contas.flatMap((c) => (c.antecipacoes ?? []).filter((a) => ok(a.data)).map((a) => `a:${a.id}`)),
   ]
 }
 /**
@@ -527,8 +687,10 @@ export function saldoEmConta(e: Estado, hoje = hojeISO()) {
       // Dia do pagamento: o registrado ao marcar como paga; sem registro, o vencimento
       const pago = c.pagasEm?.[m]
       const dia = pago ? (pago.length > 10 ? diaLocal(pago) : pago) : vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento)
-      if (dia && depois(`f:${c.id}:${m}`, dia, pago && pago.length > 10 ? pago : undefined)) faturas += soma(faturaDoMes(e, c.cartaoId, m))
+      // Sai do banco o que faltava pagar (o antecipado saiu no dia da antecipação; o parcelado sai nas próximas faturas)
+      if (dia && depois(`f:${c.id}:${m}`, dia, pago && pago.length > 10 ? pago : undefined)) faturas += aPagarDaFatura(e, c.cartaoId, m).aPagar
     }
+    for (const a of c.antecipacoes ?? []) if (depois(`a:${a.id}`, a.data)) faturas += a.valor
   }
   return { valor: r2(ref.valor + entrou - saiu - faturas), ref, entrou: r2(entrou), saiu: r2(saiu + faturas) }
 }
@@ -539,13 +701,13 @@ export function situacaoCartao(e: Estado, cartaoId: string, hoje = hojeISO()) {
   const pagas = conta?.faturasPagas ?? []
   // Sem dia de fechamento cadastrado, a fatura é a do mês do calendário (como na planilha) e não há data de fechamento
   const fechaEm = (m: string) => k?.diaFechamento ? diaMes(m, k.diaFechamento) : undefined
-  const info = (m: string): FaturaHoje => ({ mesRef: m, valor: soma(faturaDoMes(e, cartaoId, m)), fecha: fechaEm(m), vence: vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento), paga: pagas.includes(m) })
+  const info = (m: string): FaturaHoje => { const f = aPagarDaFatura(e, cartaoId, m); return { mesRef: m, valor: f.total, fecha: fechaEm(m), vence: vencimentoDaFatura(m, k?.diaFechamento, k?.diaVencimento), paga: pagas.includes(m), antecipado: r2(f.antecipado + f.credito), aPagar: f.aPagar } }
   const mAberta = mesFatura(hoje, k?.diaFechamento)
   const aberta = info(mAberta)
   const ini = inicioUso(e)
-  const fechadas = [somaMes(mAberta, -3), somaMes(mAberta, -2), somaMes(mAberta, -1)].map(info).filter((f) => f.valor > 0 && !f.paga && !(ini && f.vence && f.vence < ini))
+  const fechadas = [somaMes(mAberta, -3), somaMes(mAberta, -2), somaMes(mAberta, -1)].map(info).filter((f) => f.valor > 0 && f.aPagar > 0 && !f.paga && !(ini && f.vence && f.vence < ini))
   // Para pagar pelo mesmo caminho das contas ("Paguei" marca a fatura como paga)
-  const item = (f: FaturaHoje): ItemConta | undefined => conta ? { chave: `${conta.id}:${f.mesRef}`, conta, mesRef: f.mesRef, valor: f.valor, pago: f.paga, vence: f.vence } : undefined
+  const item = (f: FaturaHoje): ItemConta | undefined => conta ? { chave: `${conta.id}:${f.mesRef}`, conta, mesRef: f.mesRef, valor: f.aPagar, pago: f.paga, vence: f.vence, total: f.valor, antecipado: f.antecipado } : undefined
   return { aberta, fechadas, item, semFechamento: !k?.diaFechamento }
 }
 

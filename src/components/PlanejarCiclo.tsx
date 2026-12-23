@@ -1,15 +1,24 @@
 import { pedirAbaAjustes } from '../pages/Ajustes'
 import { useState } from 'react'
-import { contasDoMes, inicioUso, semValorFixo, cicloAtual, faturaDoMes, nomeCiclo, progressoMeta, porMesMeta, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, useStore } from '../store'
-import type { Estado, Planejamento as Plano } from '../types'
-import { dataBR, fmt, hojeISO, mesDe, parseValor, somaMes, valorParaCampo } from '../util'
+import { contasDoMes, financiadoNaFatura, inicioUso, semValorFixo, cicloAtual, faturaDoMes, nomeCiclo, progressoMeta, porMesMeta, pendenciasAbertas, periodoCiclo, previsoesDoCiclo, saldoDaPendencia, saldoInvestimento, soma, somaDiasISO, useStore } from '../store'
+import type { Cartao, Estado, Planejamento as Plano } from '../types'
+import { dataBR, fmt, hojeISO, mesDe, parseValor, somaMes, valorParaCampo, vencimentoDaFatura } from '../util'
 import { Icone, Janela, toast } from './ui'
 import { EM_TESTE } from '../recursos'
+import { orcamentoInicial, preCalculo } from '../orcamento'
+import { EditorOrcamento } from './EditorOrcamento'
 
+// O orçamento fica fora do passo a passo (aba Orçamento, decisão de 17/12/2026)
 const PASSOS = ['Entradas', 'Contas', EM_TESTE ? 'Dívidas, investimentos e metas' : 'Dívidas e investimentos', 'Resumo']
+// O Orçamento (1.2, em teste) entra antes do Resumo só na prévia
+const P_ORC: number = -1
+const P_RES = PASSOS.length - 1
 const vazio = (): Plano => ({ entradas: {}, contas: {}, pendencias: {}, investimentos: {}, metas: {} })
 
 /** Data de vencimento (dentro do ciclo) para um dia do mês. */
+/** Dívida parcelada: a parcela já sai como conta fixa, então a dívida não entra de novo em "Dívidas" (senão conta duas vezes). */
+export const temParcelaFixa = (e: Estado, pid: string) => e.contas.some((c) => c.tipo === 'despesa' && c.pendenciaId === pid)
+
 function vencimentoNoCiclo(e: Estado, ciclo: string, dia: number) {
   const { inicio, fim } = periodoCiclo(e, ciclo)
   for (const m of [ciclo, somaMes(ciclo, 1)]) {
@@ -64,6 +73,8 @@ export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
     if (plan - veio >= 0.5) vaiEntrar.push({ nome: pd.pessoa, valor: r2(plan - veio), tipo: 'receber' })
   }
   const saiuFora = r2(e.lancamentos.filter((l) => l.pagamento !== 'cartao' && dentro(l.data)).reduce((t, l) => t + l.valor, 0))
+  // Pagamentos antecipados de fatura feitos no ciclo: o dinheiro já saiu (a fatura fica só com o que falta)
+  const antecipado = r2(e.contas.flatMap((c) => c.antecipacoes ?? []).filter((x) => dentro(x.data)).reduce((t, x) => t + x.valor, 0))
   const vaiSair: LinhaSobra[] = []
   let faturasPagas = 0
   const ini = inicioUso(e), vistas = new Set<string>()
@@ -90,19 +101,19 @@ export function sobraDoCiclo(e: Estado, ciclo: string, hoje = hojeISO()) {
       if (plan - feito >= 0.5) vaiSair.push({ nome: `Aporte: ${inv.nome}`, valor: r2(plan - feito), tipo: 'aporte' })
     }
     // Pagamentos de dívida planejados que ainda não foram feitos
-    for (const pd of e.pendencias.filter((x) => x.tipo === 'devo')) {
+    for (const pd of e.pendencias.filter((x) => x.tipo === 'devo' && !temParcelaFixa(e, x.id))) {
       const plan = plano.pendencias?.[pd.id] ?? 0
       const pago = e.lancamentos.filter((l) => l.pendenciaId === pd.id && dentro(l.data)).reduce((t, l) => t + l.valor, 0)
       if (plan - pago >= 0.5) vaiSair.push({ nome: `Pagar ${pd.pessoa}`, valor: r2(plan - pago), tipo: 'divida' })
     }
   }
   vaiSair.sort((a, b) => (a.data ?? '9').localeCompare(b.data ?? '9'))
-  const saiu = r2(saiuFora + faturasPagas)
+  const saiu = r2(saiuFora + faturasPagas + antecipado)
   const totalEntrar = r2(vaiEntrar.reduce((t, x) => t + x.valor, 0))
   const totalSair = r2(vaiSair.reduce((t, x) => t + x.valor, 0))
   const sobra = r2(entrou + totalEntrar - saiu - totalSair)
   const dias = Math.max(1, Math.round((new Date(fim + 'T12:00:00').getTime() - new Date((hoje > inicio ? hoje : inicio) + 'T12:00:00').getTime()) / 864e5) + 1)
-  return { inicio, fim, entrou, vaiEntrar, totalEntrar, saiu, saiuFora, faturasPagas: r2(faturasPagas), vaiSair, totalSair, sobra, porSemana: r2(sobra / Math.max(1, dias / 7)), planejado: !!plano?.revisadoEm }
+  return { inicio, fim, entrou, vaiEntrar, totalEntrar, saiu, saiuFora, faturasPagas: r2(faturasPagas + antecipado), antecipado, vaiSair, totalSair, sobra, porSemana: r2(sobra / Math.max(1, dias / 7)), planejado: !!plano?.revisadoEm }
 }
 
 /** Tarefas com valor previsto e data dentro do ciclo, ainda não feitas (ex.: IPVA, revisão do carro). */
@@ -115,8 +126,20 @@ export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
   const prev = previsoesDoCiclo({ ...e, planejamentos: { ...e.planejamentos, [ciclo]: p } }, ciclo)
   const entradas = prev.reduce((s, x) => s + (x.previsto ?? x.recebido), 0)
   const contas = e.contas.filter((c) => c.tipo === 'despesa' && !contaDeEconomia(e, c)).reduce((s, c) => s + (p.contas[c.id] ?? c.valor), 0)
-  const faturas = e.cartoes.filter((k) => k.diaVencimento).reduce((s, k) => s + soma(faturaDoMes(e, k.id, mesDe(vencimentoNoCiclo(e, ciclo, k.diaVencimento!)))), 0)
-  const devo = e.pendencias.filter((x) => x.tipo === 'devo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
+  // A fatura que vence dentro do ciclo: quando o vencimento vem antes do fechamento (fecha 28, vence 5),
+  // a que vence no mês M é a fatura de M-1, então procura pelo vencimento de verdade
+  const faturaQueVence = (k: Cartao) => {
+    const venc = vencimentoNoCiclo(e, ciclo, k.diaVencimento!)
+    return [mesDe(venc), somaMes(mesDe(venc), -1)].find((m) => vencimentoDaFatura(m, k.diaFechamento, k.diaVencimento) === venc) ?? mesDe(venc)
+  }
+  // Fatura do ciclo: o total menos o que virou parcelamento e o que foi antecipado antes do ciclo começar (já saiu antes)
+  const { inicio: iniC } = periodoCiclo(e, ciclo)
+  const faturas = e.cartoes.filter((k) => k.diaVencimento).reduce((s, k) => {
+    const m = faturaQueVence(k), conta = e.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === k.id)
+    const antes = (conta?.antecipacoes ?? []).filter((a) => a.mesRef === m && a.data < iniC).reduce((t, a) => t + a.valor, 0)
+    return s + Math.max(0, soma(faturaDoMes(e, k.id, m)) - financiadoNaFatura(e, conta, m) - antes)
+  }, 0)
+  const devo = e.pendencias.filter((x) => x.tipo === 'devo' && !temParcelaFixa(e, x.id)).reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
   const recebo = e.pendencias.filter((x) => x.tipo === 'recebo').reduce((s, x) => s + (p.pendencias[x.id] ?? 0), 0)
   // Contas de economia: sem investimento cadastrado, entram aqui direto; com investimento, a pessoa diz em qual vai
   const investir = e.investimentos.length ? e.investimentos.reduce((s, x) => s + aplicarNoCiclo(e, p, x.id), 0) : totalEconomia(e, p)
@@ -136,9 +159,13 @@ export function resumoDoPlano(e: Estado, ciclo: string, p: Plano) {
 /** Cartão no topo do painel: chama para planejar o ciclo ou mostra a sobra prevista. */
 export function Planejamento({ soPendente }: { soPendente?: boolean } = {}) {
   const { estado, mes, abrirModal, irPara } = useStore()
-  const ciclo = cicloAtual(estado)
+  const atual = cicloAtual(estado)
+  // Nos últimos 3 dias do ciclo (1.2, em teste), o convite já é para o próximo ciclo
+  const fimAtual = periodoCiclo(estado, atual).fim
+  const ultimosDias = EM_TESTE && fimAtual >= hojeISO() && somaDiasISO(hojeISO(), 2) >= fimAtual
+  const ciclo = ultimosDias ? somaMes(atual, 1) : atual
   // Só aparece nos meses em que o ciclo atual acontece
-  if (mes !== ciclo && mes !== mesDe(hojeISO())) return null
+  if (mes !== atual && mes !== mesDe(hojeISO()) && mes !== ciclo) return null
   const plano = estado.planejamentos[ciclo]
   const nome = nomeCiclo(estado, ciclo)
   if (plano?.revisadoEm && soPendente) return null
@@ -148,7 +175,7 @@ export function Planejamento({ soPendente }: { soPendente?: boolean } = {}) {
         <div className="planejar-txt">
           <Icone n="alvo" s={22} cor="var(--yel)" />
           <div>
-            <div className="forte">Hora de planejar o ciclo {nome}</div>
+            <div className="forte">{ultimosDias ? `Já dá para planejar o próximo ciclo: ${nome}` : `Hora de planejar o ciclo ${nome}`}</div>
             <div className="sub">Em poucos minutos: quanto deve entrar, o valor das contas que chegaram e quanto vai pagar das dívidas.{estado.diaCiclo ? '' : ' Dica: defina em Ajustes o dia do seu salário para o ciclo começar nele.'}</div>
           </div>
         </div>
@@ -183,7 +210,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
     const { inicio: ini, fim: fi } = periodoCiclo(estado, ciclo)
     const dentro = (d: string) => d >= ini && d <= fi
     let b: Plano
-    if (atual) b = { entradas: { ...atual.entradas }, contas: { ...atual.contas }, pendencias: { ...atual.pendencias }, investimentos: { ...(atual.investimentos ?? {}) }, metas: { ...(atual.metas ?? {}) }, revisadoEm: atual.revisadoEm }
+    if (atual) b = { entradas: { ...atual.entradas }, contas: { ...atual.contas }, pendencias: { ...atual.pendencias }, investimentos: { ...(atual.investimentos ?? {}) }, metas: { ...(atual.metas ?? {}) }, orcamento: atual.orcamento, revisadoEm: atual.revisadoEm }
     else {
       // Primeiro planejamento do ciclo: começa com as previsões fixas; aportes e dívidas como no ciclo anterior
       b = vazio()
@@ -194,7 +221,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
       const ant = estado.planejamentos[somaMes(ciclo, -1)]
       if (ant) {
         for (const [id, v] of Object.entries(ant.investimentos ?? {})) if (v > 0 && estado.investimentos.some((i) => i.id === id)) b.investimentos![id] = v
-        for (const [id, v] of Object.entries(ant.pendencias ?? {})) if (v > 0 && pendenciasAbertas(estado, 'devo').some((x) => x.id === id)) b.pendencias[id] = Math.min(v, saldoDaPendencia(estado, id))
+        for (const [id, v] of Object.entries(ant.pendencias ?? {})) if (v > 0 && !temParcelaFixa(estado, id) && pendenciasAbertas(estado, 'devo').some((x) => x.id === id)) b.pendencias[id] = Math.min(v, saldoDaPendencia(estado, id))
       }
     }
     // O que já entrou no ciclo vale como previsto (se passou do previsto, o previsto sobe)
@@ -207,7 +234,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
       const feito = estado.lancamentos.filter((l) => l.investimentoId === inv.id && dentro(l.data)).reduce((x, l) => x + l.valor, 0)
       if (feito > 0 && !(aplicarNoCiclo(estado, b, inv.id) >= feito)) b.investimentos![inv.id] = Math.round(feito * 100) / 100
     }
-    for (const pd of estado.pendencias.filter((x) => x.tipo === 'devo')) {
+    for (const pd of estado.pendencias.filter((x) => x.tipo === 'devo' && !temParcelaFixa(estado, x.id))) {
       const feito = estado.lancamentos.filter((l) => l.pendenciaId === pd.id && dentro(l.data)).reduce((x, l) => x + l.valor, 0)
       if (feito > 0 && !((b.pendencias[pd.id] ?? 0) >= feito)) b.pendencias[pd.id] = Math.round(feito * 100) / 100
     }
@@ -218,7 +245,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
   // Só as metas de juntar dinheiro pedem "quanto separar" (dívida, parcelas e gastar menos já têm o próprio caminho)
   const metasSoltas = !EM_TESTE ? [] : estado.desejos.filter((d) => !d.comprado && !d.investimentoId && ['compra', 'reserva', 'anual', undefined].includes(d.tipo))
 
-  function definir(campo: keyof Omit<Plano, 'revisadoEm'>, id: string, texto: string) {
+  function definir(campo: keyof Omit<Plano, 'revisadoEm' | 'orcamento'>, id: string, texto: string) {
     const v = texto.trim() === '' ? undefined : parseValor(texto)
     if (v !== undefined && !(v >= 0)) return
     setP((x) => { const m = { ...(x[campo] ?? {}) }; if (v === undefined) delete m[id]; else m[id] = v; return { ...x, [campo]: m } })
@@ -227,7 +254,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
     const novo: Plano = { ...p, revisadoEm: final ? hojeISO() : p.revisadoEm }
     atualizar((s) => ({
       ...s,
-      planejamentos: { ...s.planejamentos, [ciclo]: novo },
+      planejamentos: { ...s.planejamentos, [ciclo]: { ...novo, orcamento: s.planejamentos[ciclo]?.orcamento ?? novo.orcamento } },
       // O valor do boleto deste ciclo vira o valor padrão da conta para os próximos
       // (conta sem valor fixo continua sem valor fixo: o valor vale só para este ciclo)
       contas: final ? s.contas.map((c) => (p.contas[c.id] !== undefined && !semValorFixo(c) ? { ...c, valor: p.contas[c.id] } : c)) : s.contas,
@@ -243,7 +270,12 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
   const pagoNaConta = (contaId: string, vence?: string) => vence ? contasDoMes(estado, mesDe(vence)).find((x) => x.conta.id === contaId && x.pago) : undefined
   const aplicadoNoCiclo = (invId: string) => Math.round(estado.lancamentos.filter((l) => l.investimentoId === invId && dentroCiclo(l.data)).reduce((t, l) => t + l.valor, 0) * 100) / 100
   const pagoNaPendencia = (pid: string, tipo: 'devo' | 'recebo') => Math.round((tipo === 'devo' ? estado.lancamentos.filter((l) => l.pendenciaId === pid && dentroCiclo(l.data)) : estado.rendas.filter((r) => r.pendenciaId === pid && dentroCiclo(r.data))).reduce((t, x) => t + x.valor, 0) * 100) / 100
-  const avancar = () => { salvar(false); setPasso(passo + 1) }
+  const avancar = () => {
+    salvar(false)
+    // Primeira vez no Orçamento: tudo marcado e as faixas pela sugestão (histórico ou média do brasileiro)
+    if (passo + 1 === P_ORC && !p.orcamento) setP((x) => ({ ...x, orcamento: orcamentoInicial(estado, ciclo) }))
+    setPasso(passo + 1)
+  }
   const concluir = () => { salvar(true); toast('Planejamento do ciclo salvo'); onFechar() }
 
   // Médias para ajudar a preencher (últimos 3 ciclos)
@@ -266,7 +298,8 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
     const vence = k.diaVencimento ? vencimentoNoCiclo(estado, ciclo, k.diaVencimento) : undefined
     return { k, vence, valor: vence ? soma(faturaDoMes(estado, k.id, mesDe(vence))) : 0 }
   })
-  const devo = pendenciasAbertas(estado, 'devo')
+  // Dívidas parceladas já estão em Contas (a parcela é uma conta fixa)
+  const devo = pendenciasAbertas(estado, 'devo').filter((x) => !temParcelaFixa(estado, x.id))
   const recebo = pendenciasAbertas(estado, 'recebo')
   const r = resumoDoPlano(estado, ciclo, p)
 
@@ -429,13 +462,31 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
         </div>
       )}
 
-      {passo === 3 && (
+      {passo === P_ORC && p.orcamento && (
+        <div className="plan-passo">
+          <p className="sub" style={{ margin: 0 }}>
+            Divida a sobra prevista entre os gastos do dia a dia. As faixas somam 100%: mexeu numa, as outras se ajustam.
+            Desmarque o que você não pretende gastar neste ciclo. Contas fixas, dívidas e aportes já saíram antes.
+          </p>
+          <div className="orc-topo">
+            <span className="sub">Sobra prevista para dividir</span>
+            <span className="forte" style={{ color: r.sobra > 0 ? 'var(--yel)' : 'var(--red-txt)' }}>{fmt(Math.max(0, r.sobra))}</span>
+            <span className="sub">{preCalculo(estado, ciclo, p.orcamento.desmarcadas).fonte === 'historico' ? 'Sugestão pelo que você costuma gastar em cada grupo' : 'Sugestão inicial pela média do brasileiro (IBGE); depois o app usa o seu gasto'}</span>
+            <button type="button" className="link" onClick={() => setP((x) => ({ ...x, orcamento: orcamentoInicial(estado, ciclo) }))}>Voltar à sugestão</button>
+          </div>
+          {r.sobra <= 0 && <p className="nota" style={{ margin: 0 }}>As saídas previstas já passam das entradas: não sobra nada para dividir neste ciclo.</p>}
+          <EditorOrcamento ciclo={ciclo} orc={p.orcamento} sobra={r.sobra} onChange={(o) => setP((x) => ({ ...x, orcamento: o }))} />
+        </div>
+      )}
+
+      {passo === P_RES && (
         <div className="plan-passo">
           <div className="plan-resumo">
             <div><span className="sub">Deve entrar</span><span className="forte verde">{fmt(r.entra)}</span><span className="sub">{fmt(r.entradas)} de entradas{r.recebo ? ` + ${fmt(r.recebo)} de quem te deve` : ''}</span></div>
             <div><span className="sub">Deve sair</span><span className="forte vermelho">{fmt(r.sai)}</span><span className="sub">{fmt(r.contas)} contas · {fmt(r.faturas)} faturas{r.tarefas ? ` · ${fmt(r.tarefas)} tarefas` : ''}{r.devo ? ` · ${fmt(r.devo)} dívidas` : ''}{r.investir ? ` · ${fmt(r.investir)} investimentos` : ''}{r.metas ? ` · ${fmt(r.metas)} metas` : ''}</span></div>
             <div><span className="sub">Sobra prevista</span><span className="forte" style={{ color: r.sobra >= 0 ? 'var(--yel)' : 'var(--red-txt)' }}>{fmt(r.sobra)}</span><span className="sub">{r.sobra >= 0 ? `Cerca de ${fmt(r.porSemana)} por semana para mercado, lazer e o resto` : 'As saídas previstas passam das entradas'}</span></div>
           </div>
+          {EM_TESTE && <p className="sub" style={{ margin: 0 }}>Para dividir a sobra entre os gastos que você pretende ter, use a aba <span className="forte">Orçamento</span>.</p>}
           {r.aInformar.length > 0 && <p className="nota" style={{ margin: 0 }}>Ainda sem valor neste ciclo: {r.aInformar.join(', ')}. Essas contas não entram em "Deve sair" até você informar o valor.</p>}
           <p className="sub">Os gastos do dia a dia (mercado, comer fora, lazer…) saem da sobra. Dá para revisar o planejamento a qualquer momento pelo painel.</p>
         </div>
@@ -443,7 +494,7 @@ export function PlanejarCiclo({ ciclo, onFechar }: { ciclo: string; onFechar: ()
 
       <div className="pa-rodape plan-rodape">
         {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button> : <span />}
-        {passo < 3 ? <button className="btn red" onClick={avancar}>Continuar</button> : <button className="btn red" onClick={concluir}>Concluir planejamento</button>}
+        {passo < P_RES ? <button className="btn red" onClick={avancar}>Continuar</button> : <button className="btn red" onClick={concluir}>Concluir planejamento</button>}
       </div>
     </Janela>
   )

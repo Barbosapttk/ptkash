@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import { pagarConta, useStore, type ItemConta } from '../store'
 import { fmt, nomeMes, parseValor } from '../util'
 import { Janela, toast } from './ui'
+import { EM_TESTE } from '../recursos'
+import { PagarFatura } from './CartaoPagamentos'
 
 /**
  * "Paguei" de uma conta. Conta com valor (fixo ou já informado no mês) é paga na hora;
@@ -12,13 +14,17 @@ import { Janela, toast } from './ui'
 export function usePagarConta(depois?: () => void) {
   const { atualizar } = useStore()
   const [item, setItem] = useState<ItemConta | null>(null)
+  const [fatura, setFatura] = useState<ItemConta | null>(null)
   function pagar(x: ItemConta) {
     if (x.conta.tipo === 'despesa' && !(x.valor > 0)) { setItem(x); return }
+    // Fatura (1.2, em teste): pergunta se pagou à vista ou parcelou com o banco
+    if (EM_TESTE && x.conta.tipo === 'fatura' && x.valor > 0) { setFatura(x); return }
     atualizar((s) => pagarConta(s, x))
     toast(x.conta.tipo === 'despesa' ? `${x.conta.nome} paga · ${fmt(x.valor)} lançado nas despesas` : `${x.conta.nome} paga`)
     depois?.()
   }
-  const janela = item ? createPortal(<PagarSemValor item={item} onFechar={(ok) => { setItem(null); if (ok) depois?.() }} />, document.body) : null
+  const janela = item ? createPortal(<PagarSemValor item={item} onFechar={(ok) => { setItem(null); if (ok) depois?.() }} />, document.body)
+    : fatura ? createPortal(<PagarFatura item={fatura} onFechar={(ok) => { setFatura(null); if (ok) depois?.() }} />, document.body) : null
   return { pagar, janela }
 }
 

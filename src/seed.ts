@@ -11,7 +11,7 @@ export const CATEGORIAS: Categoria[] = [
   cat('aluguel', 'Aluguel', 'Moradia'),
   cat('seguros', 'Seguros', 'Moradia'),
   cat('luz', 'Conta de luz', 'Moradia'),
-  cat('gasolina', 'Gasolina', 'Moradia'),
+  cat('gasolina', 'Gasolina', 'Vida diária'),
   cat('agua', 'Conta de água', 'Moradia'),
   cat('telefone', 'Telefone', 'Moradia'),
   cat('tv', 'TV a cabo', 'Moradia'),
@@ -30,6 +30,9 @@ export const CATEGORIAS: Categoria[] = [
   cat('salao', 'Salão de beleza', 'Vida diária'),
   cat('petshop', 'PetShop', 'Vida diária'),
   cat('academia', 'Academia', 'Vida diária'),
+  cat('farmacia', 'Farmácia', 'Vida diária'),
+  cat('transporte', 'Transporte (Uber, ônibus)', 'Vida diária'),
+  cat('saude', 'Plano de saúde', 'Obrigações'),
   cat('cinema', 'Filmes / cinema', 'Entretenimento'),
   cat('musica', 'Música', 'Entretenimento'),
   cat('games', 'Games', 'Entretenimento'),
@@ -45,7 +48,7 @@ export const CATEGORIAS: Categoria[] = [
   cat('teatro', 'Teatro', 'Entretenimento'),
   cat('fundo-emergencia', 'Fundo de emergência', 'Economias'),
   cat('carro', 'Carro', 'Economias'),
-  cat('emprestimo-mp', 'Empréstimo Mercado Pago', 'Obrigações'),
+  cat('emprestimo-mp', 'Empréstimo / financiamento', 'Obrigações'),
   cat('cheque-especial', 'Cheque especial', 'Obrigações'),
   cat('fatura-importada', 'Fatura de cartão (importada da planilha)', 'Obrigações'),
   cat('diversos', 'Outros', 'Diversos'),
@@ -53,14 +56,16 @@ export const CATEGORIAS: Categoria[] = [
 
 const tipo = (id: string, nome: string, fixa: boolean, valorPrevisto?: number, dia?: number): TipoEntrada => ({ id, nome, fixa, valorPrevisto, dia })
 export const TIPOS_ENTRADA: TipoEntrada[] = [
-  tipo('salario', 'Salário', true, 3987.85, 10),
-  tipo('comissao', 'Comissão', true),
+  // Sugestões genéricas: sem valor previsto (a pessoa coloca o dela; com valor, a entrada passa a ser esperada todo mês)
+  tipo('salario', 'Salário', false),
+  tipo('comissao', 'Comissão', false),
+  tipo('vale', 'Vale-alimentação', false),
+  tipo('decimo', '13º salário', false),
+  tipo('vendas', 'Vendas', false),
+  tipo('aluguel-recebido', 'Aluguel recebido', false),
   tipo('juros', 'Renda de juros', false),
   tipo('dividendos', 'Dividendos', false),
-  tipo('tiktok', 'TikTok Shop', false),
   tipo('reembolsos', 'Reembolsos', false),
-  tipo('transf-mp', 'Transferência MP', false),
-  tipo('restante', 'Restante do mês passado', false),
   tipo('outras', 'Outras entradas', false),
 ]
 
@@ -120,8 +125,8 @@ export function estadoInicial(): Estado {
   for (const [d, v, desc, cat, ex] of dia) g(d, v, desc, cat, ex ?? {})
   // Compra parcelada: notebook em 5x no Nubank
   g('2026-11-12', 1500, 'Notebook (5x)', 'roupas', { ...nub, parcelas: 5, categoriaId: 'eletronicos' })
-  // Dívida com o banco: R$ 300 por mês
-  for (const d of ['2026-11-15', '2026-12-15', '2027-01-15']) g(d, 300, 'Pagamento: empréstimo do banco', CAT_DIVIDAS.id, { pendenciaId: 'pd-banco' })
+  // Dívida parcelada com o banco: parcela de R$ 300 todo dia 15, paga pela conta fixa ligada à dívida
+  for (const d of ['2026-11-15', '2026-12-15', '2027-01-15']) g(d, 300, 'Parcela: Banco', CAT_DIVIDAS.id, { pendenciaId: 'pd-banco', contaId: 'c-emprestimo' })
   // Aportes na reserva todo mês
   for (const d of ['2026-11-06', '2026-12-06', '2027-01-06', '2027-02-06']) g(d, 300, 'Aporte na reserva', CAT_INVEST.id, { investimentoId: 'inv-reserva' })
   // Entradas: salário fixo (dia 5), comissão que varia (dia 20), freela de vez em quando, acerto de quem devia
@@ -152,13 +157,17 @@ export function estadoInicial(): Estado {
       { id: 'nubank', nome: 'Nubank', cor: '#5B2A86', limite: 6000, diaFechamento: 3, diaVencimento: 10 },
       { id: 'inter', nome: 'Inter', cor: '#C2561A', limite: 2500, diaFechamento: 25, diaVencimento: 5 },
     ],
-    recorrentes: [{ id: 'rec-streaming', cartaoId: 'nubank', descricao: 'Streaming de filmes', valor: 55.9, categoriaId: 'streaming', inicio: '2026-11' }],
+    recorrentes: [
+      { id: 'rec-streaming', cartaoId: 'nubank', descricao: 'Streaming de filmes', valor: 55.9, categoriaId: 'streaming', inicio: '2026-11', dia: 18 },
+      { id: 'rec-musica', cartaoId: 'inter', descricao: 'Música', valor: 21.9, categoriaId: 'streaming', inicio: '2026-12', dia: 12 },
+    ],
     contas: [
       { id: 'c-aluguel', nome: 'Aluguel', valor: 1500, diaVencimento: 10, tipo: 'despesa', categoriaId: 'aluguel', faturasPagas: [] },
       { id: 'c-condominio', nome: 'Condomínio', valor: 420, diaVencimento: 8, tipo: 'despesa', categoriaId: 'condominio', faturasPagas: [] },
       { id: 'c-luz', nome: 'Conta de luz', valor: 0, diaVencimento: 15, tipo: 'despesa', categoriaId: 'luz', faturasPagas: [] },
       { id: 'c-internet', nome: 'Internet', valor: 99.9, diaVencimento: 20, tipo: 'despesa', categoriaId: 'internet', faturasPagas: [] },
       { id: 'c-academia', nome: 'Academia', valor: 89.9, diaVencimento: 5, tipo: 'despesa', categoriaId: 'academia', faturasPagas: [] },
+      { id: 'c-emprestimo', nome: 'Parcela: Banco', valor: 300, diaVencimento: 15, tipo: 'despesa', categoriaId: CAT_DIVIDAS.id, faturasPagas: [], pendenciaId: 'pd-banco' },
       // Faturas pagas até janeiro (a de fevereiro ainda não)
       { id: 'c-nubank', nome: 'Fatura Nubank', valor: 0, tipo: 'fatura', cartaoId: 'nubank', faturasPagas: ['2026-11', '2026-12', '2027-01'] },
       { id: 'c-inter', nome: 'Fatura Inter', valor: 0, tipo: 'fatura', cartaoId: 'inter', faturasPagas: ['2026-11', '2026-12'] },
@@ -172,9 +181,17 @@ export function estadoInicial(): Estado {
       { id: 'inv-tesouro', nome: 'Tesouro IPCA+', tipo: 'Tesouro Direto', instituicao: 'Corretora', rendimento: { tipo: 'ipca', taxa: 6 }, saldos: [{ data: '2026-11-01', valor: 2000 }] },
     ],
     planejamentos: {
-      '2026-11': { entradas: { salario: 5200, comissao: 800 }, contas: { 'c-luz': 190 }, pendencias: { 'pd-banco': 300 }, investimentos: { 'inv-reserva': 300 }, metas: {}, revisadoEm: '2026-11-05' },
-      '2026-12': { entradas: { salario: 5200, comissao: 930 }, contas: { 'c-luz': 214.7 }, pendencias: { 'pd-banco': 300, 'pr-bruno': 150 }, investimentos: { 'inv-reserva': 300 }, metas: { 'meta-viagem': 200 }, revisadoEm: '2026-12-05' },
-      '2027-01': { entradas: { salario: 5200, comissao: 820 }, contas: {}, pendencias: { 'pd-banco': 300 }, investimentos: { 'inv-reserva': 300 }, metas: { 'meta-viagem': 200 }, revisadoEm: '2027-01-05' },
+      '2026-11': { entradas: { salario: 5200, comissao: 800 }, contas: { 'c-luz': 190 }, pendencias: {}, investimentos: { 'inv-reserva': 300 }, metas: {}, revisadoEm: '2026-11-05' },
+      '2026-12': { entradas: { salario: 5200, comissao: 930 }, contas: { 'c-luz': 214.7 }, pendencias: { 'pr-bruno': 150 }, investimentos: { 'inv-reserva': 300 }, metas: { 'meta-viagem': 200 }, revisadoEm: '2026-12-05' },
+      '2027-01': { entradas: { salario: 5200, comissao: 820 }, contas: {}, pendencias: {}, investimentos: { 'inv-reserva': 300 }, metas: { 'meta-viagem': 200 }, revisadoEm: '2027-01-05',
+        // Orçamento livre do ciclo: o que a Ana pretende gastar com a sobra
+        orcamento: { grupos: {}, desmarcadas: [], itens: [
+          { id: 'oi-1', nome: 'Mercado do mês', categoriaId: 'supermercado', valor: 700 },
+          { id: 'oi-2', nome: 'Ração', categoriaId: 'petshop', valor: 110 },
+          { id: 'oi-3', nome: 'Jantar de aniversário', categoriaId: 'comer-fora', valor: 150 },
+          { id: 'oi-4', nome: 'Gasolina', categoriaId: 'gasolina', valor: 300 },
+          { id: 'oi-5', nome: 'Remédios', categoriaId: 'farmacia', valor: 80 },
+        ] } },
     },
     desejos: [
       { id: 'meta-reserva', nome: 'Reserva de emergência', preco: 15000, guardado: 0, prioridade: 'alta', comprado: false, tipo: 'reserva', pct: 6, investimentoId: 'inv-reserva', dataAlvo: '2028-06', criadoEm: '2026-11-05' },
@@ -191,6 +208,7 @@ export function estadoInicial(): Estado {
       { id: 'pl-oleo-2', titulo: 'Trocar o óleo do carro', prazo: 'data', data: diaMais(30), criadoEm: diaMais(-150), feito: false, repete: 'semestral', serie: 'pl-oleo', area: 'carro', pacote: 'carro', avisoDias: [7] },
       { id: 'pl-pneus', titulo: 'Calibrar os pneus', prazo: 'data', data: diaMais(1), criadoEm: diaMais(-14), feito: false, repete: 'quinzenal', area: 'carro', pacote: 'carro' },
       { id: 'pl-ipva', titulo: 'Pagar o IPVA', prazo: 'data', data: diaMais(4), criadoEm: diaMais(-10), feito: false, area: 'carro', valor: 1180, categoriaId: 'gasolina', obs: 'Cota única com desconto' },
+      { id: 'pl-seguro', titulo: 'Renovar o seguro do carro', prazo: 'data', data: diaMais(52), criadoEm: diaMais(-5), feito: false, area: 'documentos', avisoDias: [60, 30, 7], valor: 1450, categoriaId: 'gasolina' },
       { id: 'pl-dentista', titulo: 'Marcar dentista', prazo: 'semana', criadoEm: diaMais(0), feito: false, area: 'saude' },
       { id: 'pl-cnh', titulo: 'Renovar a CNH', prazo: 'data', data: diaMais(33), criadoEm: diaMais(-20), feito: false, area: 'documentos', avisoDias: [60, 30, 7], valor: 380, checklist: [{ id: 'ck1', texto: 'Exame médico', feito: true }, { id: 'ck2', texto: 'Pagar a taxa do Detran', feito: false }, { id: 'ck3', texto: 'Agendar a foto', feito: false }] },
       { id: 'pl-cobrar', titulo: 'Cobrar o Bruno', prazo: 'data', data: diaMais(2), criadoEm: diaMais(-5), feito: false, repete: 'quinzenal', area: 'financas', origem: { tipo: 'pendencia', id: 'pr-bruno' } },
@@ -207,7 +225,7 @@ export function estadoBase(): Estado {
   return { versao: 2, configurado: false, categorias: [], lancamentos: [], tiposEntrada: [], rendas: [], orcamentos: {}, cartoes: [], recorrentes: [], contas: [], desejos: [], planos: [], pendencias: [], planejamentos: {}, investimentos: [] }
 }
 
-/** Sugestões mostradas no primeiro acesso (vindas da planilha). Só entram se o usuário clicar. */
+/** Sugestões mostradas no primeiro acesso. Só entram se o usuário clicar. */
 export const SUGESTOES_CATEGORIAS = CATEGORIAS.filter((c) => c.id !== 'fatura-importada')
 export const SUGESTOES_ENTRADAS = TIPOS_ENTRADA
 

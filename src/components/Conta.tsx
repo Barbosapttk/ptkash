@@ -1,3 +1,6 @@
+import { EM_TESTE } from '../recursos'
+import { pedirPasseio } from './Passeio'
+import { ResumoDados, SeusDados } from './SeusDados'
 import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { supabase } from '../db'
@@ -45,6 +48,7 @@ export function InstalarApp({ compacto }: { compacto?: boolean }) {
 /** Ajustes → Conta: quem está conectado, trocar senha, instalar o app e sair. */
 export function AjustesConta() {
   const { email, nome, sair, modo } = useStore()
+  const [dados, setDados] = useState(false)
   const [senha, setSenha] = useState('')
   const [senha2, setSenha2] = useState('')
   const [erro, setErro] = useState('')
@@ -88,6 +92,16 @@ export function AjustesConta() {
         <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Instale o PTKash para abrir direto pela área de trabalho, numa janela própria, como um programa.</p>
         <InstalarApp />
       </section>
+      {EM_TESTE && <section className="card col-1">
+        <h2>Seus dados e privacidade</h2>
+        <ResumoDados onSaberMais={() => setDados(true)} />
+        {dados && <SeusDados onFechar={() => setDados(false)} />}
+      </section>}
+      {EM_TESTE && <section className="card col-1">
+        <h2>Conhecer o app</h2>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Um passeio rápido pelo menu: o que tem em Finanças, em Vida e onde ficam os botões e os avisos.</p>
+        <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={pedirPasseio}>Fazer o passeio pelo app</button>
+      </section>}
     </div>
   )
 }

@@ -1,4 +1,6 @@
 import { NotaCartao, pareceCartao } from './NotaCartao'
+import { EM_TESTE, PREVIA } from '../recursos'
+import { pedirPasseio } from './Passeio'
 import { useEffect, useRef, useState } from 'react'
 import logo from '../assets/logo.webp'
 import { useStore } from '../store'
@@ -60,6 +62,8 @@ export function PrimeiroAcesso() {
     setMes(mesAtual)
     irPara('inicio')
     toast('Tudo pronto! Bom uso do PTKash')
+    // Passeio pelo app logo depois do cadastro (1.2, em teste)
+    if (EM_TESTE) setTimeout(pedirPasseio, 400)
   }
 
   return (
@@ -85,7 +89,7 @@ export function PrimeiroAcesso() {
         <div className="pa-rodape">
           {passo > 0 ? <button className="btn" onClick={() => setPasso(passo - 1)}>Voltar</button>
             /* Só para a fase de testes (até dez/2026): abre o app com novembro, dezembro e janeiro de teste */
-            : <button className="btn" title="Abre o app com os dados de teste: novembro (planilha), dezembro e janeiro (simulados)" onClick={restaurarTeste}>Inserir dados de teste</button>}
+            : !PREVIA ? <span /> : <button className="btn" title="Abre o app com os dados de teste: novembro (planilha), dezembro e janeiro (simulados)" onClick={restaurarTeste}>Inserir dados de teste</button>}
           <span className="sub">{passo > 0 && passo < 6 ? 'Tudo isso pode ser mudado depois em Ajustes' : ''}</span>
           {passo === 0 && <button className="btn red" onClick={comecar}>Começar configuração</button>}
           {passo > 0 && passo < 6 && <button className="btn red" disabled={passo === 1 && estado.categorias.length === 0} title={passo === 1 && estado.categorias.length === 0 ? 'Cadastre pelo menos uma categoria' : undefined} onClick={avancar}>Continuar</button>}
@@ -165,7 +169,7 @@ function PassoCartoes() {
   return (
     <div className="pa-texto">
       <h2>Seus cartões de crédito</h2>
-      <p className="muted">O <strong>dia que fecha</strong> é importante: compras feitas depois dele vão para a fatura do mês seguinte. O <strong>limite</strong> serve para mostrar quanto ainda está disponível. Em cada cartão, conte o que já está lançado nele para os números já saírem certos.</p>
+      <p className="muted">O <strong>dia que fecha</strong> é importante: compras feitas a partir desse dia (inclusive nele) já vão para a fatura seguinte. O <strong>limite</strong> serve para mostrar quanto ainda está disponível. Em cada cartão, conte o que já está lançado nele para os números já saírem certos.</p>
       {estado.cartoes.map((c) => (
         <div className="pa-cartao" key={c.id} style={{ borderLeftColor: c.cor }}>
           <div className="campo"><label className="label" htmlFor={`pn-${c.id}`}>Nome</label><input id={`pn-${c.id}`} className="input" defaultValue={c.nome} onBlur={(e) => e.target.value.trim() && editar(c.id, 'nome', e.target.value.trim())} /></div>
@@ -247,7 +251,7 @@ function PassoCategorias() {
   return (
     <div className="pa-texto">
       <h2>Como você quer separar seus gastos?</h2>
-      <p className="muted">Escolha as categorias. Clique nas sugestões (vieram da sua planilha) ou crie as suas. Cada categoria fica dentro de um grupo, que é o que aparece no gráfico do painel.</p>
+      <p className="muted">Escolha as categorias. Clique nas sugestões ou crie as suas. Cada categoria fica dentro de um grupo, que é o que aparece no gráfico do painel.</p>
       <NotaCartao />
       <form className="pa-add" onSubmit={(e) => { e.preventDefault(); if (nome.trim() && !tem(nome.trim())) { adicionar([{ nome: nome.trim(), grupo }]); setNome('') } }}>
         <input className="input" placeholder="Nova categoria (ex.: Farmácia)" aria-label="Nova categoria" value={nome} onChange={(e) => setNome(e.target.value)} />
@@ -338,7 +342,7 @@ const SUG_INVEST: [string, string][] = [['Reserva de emergência', 'Reserva de e
 
 function PassoPronto() {
   const { estado } = useStore()
-  const fixas = estado.tiposEntrada.filter((t) => t.fixa)
+  const fixas = estado.tiposEntrada.filter((t) => (t.valorPrevisto ?? 0) > 0)
   const semFechamento = estado.cartoes.filter((c) => !c.diaFechamento)
   return (
     <div className="pa-texto">
@@ -354,9 +358,9 @@ function PassoPronto() {
       <h2>No dia a dia</h2>
       <ul className="pa-lista">
         <li>Gastou? <strong>Novo gasto</strong> (botão vermelho no menu): valor, categoria, como pagou e, se quiser, a foto da nota.</li>
-        <li>Recebeu? <strong>Nova entrada</strong>, ou o botão <strong>Recebi</strong> nas entradas previstas da Visão geral.</li>
-        <li>Pagou uma conta fixa? Marque em <strong>Contas a pagar</strong>.</li>
-        <li>Compromissos e tarefas vão em <strong>Planos → A fazer</strong>.</li>
+        <li>Recebeu? <strong>Nova entrada</strong>, ou o botão <strong>Recebi</strong> em {EM_TESTE ? <>Finanças → <strong>A receber</strong></> : 'A receber'}.</li>
+        <li>Pagou uma conta fixa? Marque em {EM_TESTE ? <>Finanças → <strong>A pagar</strong></> : <strong>Contas a pagar</strong>}.</li>
+        <li>Compromissos e tarefas vão em {EM_TESTE ? <><strong>Vida → Tarefas</strong> (ou o botão <strong>Tarefa</strong> no menu)</> : <strong>Planos → A fazer</strong>}.</li>
       </ul>
       <h2>No computador</h2>
       <p className="muted" style={{ margin: 0 }}>Instale o PTKash para abrir direto pela área de trabalho, como um programa. Dá para fazer depois em Ajustes → Conta.</p>

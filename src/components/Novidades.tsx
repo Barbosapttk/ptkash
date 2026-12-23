@@ -1,7 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useStore } from '../store'
 import { Janela } from './ui'
 import logo from '../assets/logo.webp'
+import { EM_TESTE } from '../recursos'
+import { pedirPasseio } from './Passeio'
 
 /**
  * Notas de atualização ("Novidades"). A cada publicação, acrescente uma entrada no INÍCIO da lista
@@ -13,8 +15,76 @@ export interface Novidade {
   /** Versão nova (ex.: "1.1"): a janela vira um quadro especial com as listas do que mudou. */
   versao?: string; chamada?: string
   listas?: { titulo: string; itens: string[] }[]
+  /** Música que dá nome à versão (a partir da 1.2), com o link para ouvir. */
+  musica?: { nome: string; artista: string; ano: number; link: string }
 }
+/** Versão 1.2 "Money for Nothing": só na prévia (EM_TESTE) até o Patrick pedir para publicar. */
+const VERSAO_12: Novidade = {
+  id: '2026-12-22', data: '22/12/2026', versao: '1.2', titulo: 'PTKash 1.2',
+  chamada: 'O PTKash agora organiza o dinheiro e a vida: menu em dois grupos, Finanças e Vida, orçamento do ciclo, pagamento das faturas em A pagar e backup automático.',
+  musica: { nome: 'Money for Nothing', artista: 'Dire Straits', ano: 1985, link: 'https://youtu.be/ScNwvoI2u1A' },
+  abas: [],
+  listas: [
+    {
+      titulo: 'Menu novo: Finanças e Vida',
+      itens: [
+        'As abas de dinheiro ficam no grupo Finanças, que abre e fecha com a setinha.',
+        'O grupo Vida reúne Minha semana, Tarefas, Rotinas, Hábitos, Metas e Documentos, cada um na sua aba.',
+        'Botão novo de Tarefa junto de Gasto e Entrada, e ícones do menu um pouco maiores.',
+      ],
+    },
+    {
+      titulo: 'Orçamento',
+      itens: [
+        'Aba Orçamento: liste o que pretende gastar no ciclo (o mercado do mês, a vacina do cachorro, um presente), com categoria e valor.',
+        'Acompanhe quanto já foi gasto em cada categoria, quanto ainda está sem destino e o que ficou fora do orçamento.',
+        '"Lançar gasto" já abre o Novo gasto preenchido; "Repetir o ciclo passado" copia a lista para ajustar.',
+        'Orçamento automático (opcional): divide o que está sem destino entre os grupos do dia a dia; sem histórico, usa a média do brasileiro (IBGE).',
+        'O painel mostra o orçamento do ciclo, o sino avisa a 80% e ao passar, e o Resumo do ano tem Orçamento × Atual × Diferença.',
+      ],
+    },
+    {
+      titulo: 'Planos e metas',
+      itens: [
+        'Tarefas que se repetem, com checklist, valor previsto e contador de sequência.',
+        'Hábitos com meta semanal e documentos com validade, com aviso antes de vencer.',
+        'Rotinas prontas de Carro, Casa, Saúde, Finanças e Pet.',
+        'Metas de vários tipos, com simulador, comemoração a cada 25% e "Cabe no meu ciclo?".',
+      ],
+    },
+    {
+      titulo: 'Cartões e faturas',
+      itens: [
+        'A aba Cartões fica só para ver como cada cartão está; escolha o cartão nas abas em cima dos quadros.',
+        'Pagar fica em A pagar, no bloco Faturas dos cartões: "Paguei" pergunta se foi o valor todo, só uma parte (o resto vai para a próxima fatura com os juros) ou parcelado com o banco (com a tabela das parcelas).',
+        '"Antecipar pagamento" da fatura aberta devolve o limite na hora, e dá para antecipar as últimas parcelas de uma compra com desconto.',
+        'Antes de salvar, o app mostra como fica o limite disponível do cartão.',
+        '"Compra parcelada antiga" direto na aba Cartões.',
+      ],
+    },
+    {
+      titulo: 'Finanças',
+      itens: [
+        'Dívida parcelada: em Pendências, a parcela aparece sozinha em A pagar e cada "Paguei" desconta do que falta.',
+        'Lançamentos mostram as compras do mês que só entram na próxima fatura.',
+        'Resgates de investimento aparecem com o próprio nome em "De onde veio o dinheiro".',
+        'Assinatura nova não entra numa fatura que já fechou.',
+        'Nos últimos dias do ciclo, o app já oferece planejar o próximo.',
+      ],
+    },
+    {
+      titulo: 'Ajuda e segurança',
+      itens: [
+        'Passeio pelo app e guia de Primeiros passos no Início, para quem está começando.',
+        'Backup automático: escolha uma pasta do computador e o PTKash guarda uma cópia por dia (Ajustes → Dados).',
+        '"Seus dados e privacidade" explica onde seus dados ficam e quem pode ver (Ajustes → Conta).',
+      ],
+    },
+  ],
+}
+
 export const NOVIDADES: Novidade[] = [
+  ...(EM_TESTE ? [VERSAO_12] : []),
   {
     id: '2026-12-16b', data: '16/12/2026', versao: '1.1', titulo: 'PTKash 1.1',
     chamada: 'Visual renovado em todas as telas e novas funções. Tudo mais organizado, do painel ao Resumo do ano.',
@@ -107,7 +177,15 @@ export function marcarNovidadesVistas() { try { localStorage.setItem(CHAVE, NOVI
 export function Novidades() {
   const { pronto } = useStore()
   const [vista, setVista] = useState(lerVista)
+  const [pedida, setPedida] = useState(false)
+  // "Ver as novidades da versão" (Ajustes → Dados): abre de novo a janela mais recente
+  useEffect(() => {
+    const abrir = () => setPedida(true)
+    window.addEventListener('ptkash:novidades', abrir)
+    return () => window.removeEventListener('ptkash:novidades', abrir)
+  }, [])
   const nova = NOVIDADES[0]
+  if (pedida && nova?.versao) return <JanelaVersao n={nova} onFechar={() => setPedida(false)} />
   if (!pronto || !nova || vista >= nova.id) return null
   // Mostra também as atualizações anteriores que a pessoa perdeu (no máximo 3)
   const lista = NOVIDADES.filter((n) => n.id > vista).slice(0, 3)
@@ -142,6 +220,13 @@ export function JanelaVersao({ n, onFechar }: { n: Novidade; onFechar: () => voi
             <div className="versao-selo">Nova versão · {n.data}</div>
             <div className="versao-titulo">PTKash <span>{n.versao}</span></div>
             {n.chamada && <p className="versao-chamada">{n.chamada}</p>}
+            {n.musica && (
+              <a className="versao-musica" href={n.musica.link} target="_blank" rel="noopener noreferrer">
+                <span aria-hidden="true">♫</span>
+                <span><span className="forte">"{n.musica.nome}"</span> · {n.musica.artista}, {n.musica.ano}</span>
+                <span className="versao-ouvir">Ouvir</span>
+              </a>
+            )}
           </div>
         </div>
         {n.listas?.map((l) => (
@@ -150,8 +235,13 @@ export function JanelaVersao({ n, onFechar }: { n: Novidade; onFechar: () => voi
             <ul>{l.itens.map((t) => <li key={t}>{t}</li>)}</ul>
           </div>
         ))}
-        <button className="btn red" onClick={onFechar}>Explorar a versão {n.versao}</button>
+        <div className="botoes">
+          {n.versao === '1.2' && <button className="btn" onClick={() => { onFechar(); setTimeout(pedirPasseio, 300) }}>Conhecer o menu novo</button>}
+          <button className="btn red" onClick={onFechar}>Explorar a versão {n.versao}</button>
+        </div>
       </div>
     </Janela>
   )
 }
+
+export const verNovidades = () => window.dispatchEvent(new Event('ptkash:novidades'))

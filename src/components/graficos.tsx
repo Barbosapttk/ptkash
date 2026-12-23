@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import type { Grupo } from '../types'
+import type { Estado, Grupo, Renda } from '../types'
+import { EM_TESTE } from '../recursos'
 import { fmt } from '../util'
 
 // Cores por grupo (validadas para fundo escuro e daltonismo). A cor segue o grupo, nunca a posição.
@@ -87,4 +88,33 @@ export function BarrasMensais({ dados, atual }: { dados: PontoMes[]; atual: stri
       <div className="legenda"><span><i className="ponto renda" />Renda</span><span><i className="ponto despesa" />Despesas</span></div>
     </div>
   )
+}
+
+/**
+ * Fatias de "De onde veio o dinheiro" por tipo de entrada. Cada tipo usado tem a sua cor, pela ordem em Ajustes;
+ * do 7º em diante vai para "Outras entradas". Na 1.2 (em teste), resgates de investimento e acertos de quem
+ * devia têm sempre nome e cor próprios, e "Outras entradas" diz quais tipos estão dentro.
+ */
+const ESPECIAIS: Record<string, string> = { 'resgate-investimento': '#7fb3ff', 'valores-recebidos': '#c792ea' }
+export function fatiasDeRenda(e: Estado, rendas: Renda[]) {
+  const especial = (id?: string) => EM_TESTE && !!id && id in ESPECIAIS
+  const tiposUsados = e.tiposEntrada.filter((t) => !especial(t.id) && e.rendas.some((r) => r.tipoId === t.id))
+  const ordem = Object.fromEntries(tiposUsados.map((t, i) => [t.id, i]))
+  const nomeTipo = Object.fromEntries(e.tiposEntrada.map((t) => [t.id, t.nome]))
+  const chave = (id?: string) => (especial(id) ? id! : id && ordem[id] !== undefined && ordem[id] < COR_RENDA.length ? id : 'outras')
+  const porTipo: Record<string, number> = {}
+  const dentroOutras: Record<string, number> = {}
+  for (const r of rendas) {
+    const k = chave(r.tipoId)
+    porTipo[k] = (porTipo[k] ?? 0) + r.valor
+    if (k === 'outras') { const n = (r.tipoId && nomeTipo[r.tipoId]) || r.descricao || 'Sem tipo'; dentroOutras[n] = (dentroOutras[n] ?? 0) + r.valor }
+  }
+  const detalhe = Object.entries(dentroOutras).sort((a, b) => b[1] - a[1]).map(([n, v]) => `${n} ${fmt(v)}`).join(' · ')
+  return Object.entries(porTipo).map(([id, valor]) => ({
+    id, valor,
+    nome: id === 'outras' ? (EM_TESTE && Object.keys(dentroOutras).length === 1 ? Object.keys(dentroOutras)[0] : 'Outras entradas') : nomeTipo[id] ?? '',
+    detalhe: id === 'outras' && EM_TESTE && Object.keys(dentroOutras).length > 1 ? detalhe : undefined,
+    cor: id === 'outras' ? '#8B9099' : ESPECIAIS[id] && especial(id) ? ESPECIAIS[id] : COR_RENDA[ordem[id]],
+    ordem: id === 'outras' ? 99 : especial(id) ? 50 : ordem[id],
+  }))
 }

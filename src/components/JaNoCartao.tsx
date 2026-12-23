@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { useStore, primeiraFaturaRecorrente } from '../store'
+import { useStore, primeiraFaturaRecorrente, faturaDoMes, soma } from '../store'
 import { GRUPOS, type Cartao, type Estado } from '../types'
 import { dataNaFatura, fmt, hojeISO, mesFatura, vencimentoDaFatura, nomeMes, parseValor, somaMes, uid } from '../util'
 import { Icone } from './ui'
 
-type Aba = 'mes' | 'fechada' | 'parcelas' | 'assinaturas'
+export type Aba = 'mes' | 'fechada' | 'parcelas' | 'assinaturas'
 const ABAS: [Aba, string][] = [['mes', 'Fatura atual'], ['fechada', 'Fatura fechada'], ['parcelas', 'Parcelamentos'], ['assinaturas', 'Assinaturas']]
 /** Saldo que já estava no cartão antes do PTKash: mistura várias compras, então tem categoria própria (criada sozinha). */
 export const CAT_SALDO_CARTAO = { id: 'saldo-cartao', nome: 'Saldo anterior do cartão', grupo: 'Obrigações' as const }
@@ -16,13 +16,13 @@ const pendentes = new Map<string, { nome: string; gravar: () => boolean }>()
 export const cartoesComValorPendente = () => [...pendentes.values()]
 
 /** "O que já está neste cartão?": total da fatura atual, fatura fechada a pagar, parcelamentos e assinaturas. */
-export function JaNoCartao({ cartao }: { cartao: Cartao }) {
+export function JaNoCartao({ cartao, abaInicial }: { cartao: Cartao; abaInicial?: Aba }) {
   const { estado, atualizar } = useStore()
   const hoje = hojeISO()
   const aberta = mesFatura(hoje, cartao.diaFechamento) // fatura que ainda recebe compras
   const fechada = somaMes(aberta, -1)
   const contaFatura = estado.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === cartao.id)?.id
-  const [aba, setAba] = useState<Aba>('mes')
+  const [aba, setAba] = useState<Aba>(abaInicial ?? 'mes')
   const [valor, setValor] = useState('')
   const [desc, setDesc] = useState('')
   const [atual, setAtual] = useState('')
@@ -90,7 +90,7 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
   const venceuF = vFechada ? vFechada < hoje : false
   const ajuda: Record<Aba, string> = {
     mes: `Fatura de ${nomeMes(aberta)}${fechaA ? `: fecha ${fechaA}` : ''}${venceA ? ` e vence ${venceA}` : ''}. Coloque o total que já está nela hoje, tirando as parcelas e assinaturas (essas você cadastra nas outras abas, senão contam duas vezes).`,
-    fechada: `Fatura de ${nomeMes(fechada)}${fechaF ? `: fechou ${fechaF}` : ''}${venceF ? ` e ${venceuF ? 'venceu' : 'vence'} ${venceF}` : ''}. Só preencha se ela ainda não foi paga${venceuF ? ' (se você já pagou, deixe em branco)' : ''}. Ela aparece em Contas a pagar.`,
+    fechada: `Fatura de ${nomeMes(fechada)}${fechaF ? `: fechou ${fechaF}` : ''}${venceF ? ` e ${venceuF ? 'venceu' : 'vence'} ${venceF}` : ''}. Só preencha se ela ainda não foi paga${venceuF ? ' (se você já pagou, deixe em branco)' : ''}. Coloque o total dela tirando as parcelas e assinaturas que você cadastrar nas outras abas: o app soma elas sozinho. Ela aparece em Contas a pagar.`,
     parcelas: `Compras parceladas que ainda estão sendo pagas. Em "Parcela atual", coloque o número da parcela que está na fatura de ${nomeMes(aberta).toLowerCase()} (a aberta${venceA ? `, vence ${venceA}` : ''}): por exemplo, 3 de 4. O app lança as que faltam nas próximas faturas. Se alguma parcela vier com centavos diferentes, ajuste depois na fatura, na aba Cartões.`,
     assinaturas: 'Cobranças que vêm todo mês neste cartão (streaming, música, plano de celular…). Com o dia da cobrança, o app sabe em que fatura cada uma entra e só conta no limite depois de cobrada.',
   }
@@ -98,6 +98,8 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
     : aba === 'fechada' ? itensFechada.map((l) => ({ id: l.id, txt: `Fatura de ${nomeMes(fechada)}`, v: fmt(l.valor), rm: () => removerLanc(l.id) }))
     : aba === 'parcelas' ? parcs.map((l) => ({ id: l.id, txt: l.descricao, v: `${l.parcelas}x de ${fmt(l.valor / l.parcelas!)}`, rm: () => removerLanc(l.id) }))
     : recs.map((r) => ({ id: r.id, txt: r.descricao, v: `${fmt(r.valor)}/mês${r.dia ? ` · dia ${r.dia}` : ''}`, rm: () => removerRec(r.id) }))
+  // Total da fatura como o app calcula (com parcelas e assinaturas), para a pessoa conferir com o banco
+  const totalApp = aba === 'mes' || aba === 'fechada' ? soma(faturaDoMes(estado, id, aba === 'mes' ? aberta : fechada)) : 0
   const contagem: Record<Aba, number> = { mes: itensMes.length, fechada: itensFechada.length, parcelas: parcs.length, assinaturas: recs.length }
 
   return (
@@ -106,6 +108,9 @@ export function JaNoCartao({ cartao }: { cartao: Cartao }) {
         {ABAS.map(([a, n]) => <button type="button" role="tab" aria-selected={aba === a} key={a} className={`pill${aba === a ? ' on' : ''}`} onClick={() => trocar(a)}>{n}{contagem[a] ? ` · ${contagem[a]}` : ''}</button>)}
       </div>
       <p className="sub" style={{ margin: 0, lineHeight: 1.45 }}>{ajuda[aba]}</p>
+      {(aba === 'mes' || aba === 'fechada') && totalApp > 0 && (
+        <p className="nota ja-total">Com o que você cadastrou, a fatura de {nomeMes(aba === 'mes' ? aberta : fechada).toLowerCase()} fica em <strong>{fmt(totalApp)}</strong> no app{aba === 'fechada' ? '. Confira se bate com o valor da fatura no banco.' : ' até agora. Confira com o app do banco.'}</p>
+      )}
       <form className="ja-form" onSubmit={adicionar}>
         {(aba === 'parcelas' || aba === 'assinaturas') && (
           <div className="campo"><label className="label" htmlFor={`jd-${id}`}>Descrição</label>

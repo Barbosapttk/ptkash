@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { itensDoMes, mediaPorCategoria, porCategoria, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, type Grupo } from '../types'
 import { fmt, nomeMes } from '../util'
-import { COR_GRUPO, COR_RENDA, Rosca } from './graficos'
+import { COR_GRUPO, Rosca, fatiasDeRenda } from './graficos'
 
 /** ▲/▼ em relação à média dos meses anteriores (vermelho quando gastou mais). */
 export function Variacao({ atual, media, inverso }: { atual: number; media?: number; inverso?: boolean }) {
@@ -93,15 +93,8 @@ export function DeOndeVeio({ mes, compacto }: { mes: string; compacto?: boolean 
   const { estado } = useStore()
   const rendas = rendasDoMes(estado, mes)
   const renda = soma(rendas)
-  // A cor segue o tipo, pela ordem em Ajustes; do 7º em diante vira "Outras"
-  const tiposUsados = estado.tiposEntrada.filter((t) => estado.rendas.some((r) => r.tipoId === t.id))
-  const ordemTipo = Object.fromEntries(tiposUsados.map((t, i) => [t.id, i]))
-  const nomeTipo = Object.fromEntries(estado.tiposEntrada.map((t) => [t.id, t.nome]))
-  const chave = (id?: string) => (id && ordemTipo[id] !== undefined && ordemTipo[id] < COR_RENDA.length ? id : 'outras')
-  const porTipo: Record<string, number> = {}
-  for (const r of rendas) porTipo[chave(r.tipoId)] = (porTipo[chave(r.tipoId)] ?? 0) + r.valor
-  const fatias = Object.entries(porTipo).sort((a, b) => b[1] - a[1])
-    .map(([id, valor]) => ({ id, nome: id === 'outras' ? 'Outras entradas' : nomeTipo[id], valor, cor: id === 'outras' ? '#8B9099' : COR_RENDA[ordemTipo[id]] }))
+  // A cor segue o tipo, pela ordem em Ajustes; do 7º em diante vira "Outras" (resgates e acertos têm cor própria na 1.2)
+  const fatias = fatiasDeRenda(estado, rendas).sort((a, b) => b.valor - a.valor)
   return (
     <section className={`card${compacto ? ' pizza-compacta' : ''}`}>
       <div className="card-head"><h2>De onde veio o dinheiro · {nomeMes(mes)}</h2><span className="sub">O que já entrou</span></div>
@@ -112,7 +105,7 @@ export function DeOndeVeio({ mes, compacto }: { mes: string; compacto?: boolean 
           <tbody>
             {fatias.map((f) => (
               <tr key={f.id}>
-                <td><i className="ponto" style={{ background: f.cor }} />{f.nome}</td>
+                <td title={f.detalhe}><i className="ponto" style={{ background: f.cor }} />{f.nome}{f.detalhe && <span className="sub detalhe-outras">{f.detalhe}</span>}</td>
                 <td className="direita forte">{fmt(f.valor)}</td>
                 <td className="direita muted">{renda ? Math.round((f.valor / renda) * 100) : 0}%</td>
               </tr>

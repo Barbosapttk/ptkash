@@ -3,11 +3,23 @@ import { EM_TESTE } from '../recursos'
 import { useState } from 'react'
 import { pagoDaPendencia, saldoDaPendencia, somaDiasISO, useStore } from '../store'
 import { CAT_DIVIDAS, TIPO_TERCEIROS } from '../seed'
-import type { Pendencia } from '../types'
-import { dataBR, fmt, hojeISO, parseValor, uid, valorParaCampo } from '../util'
+import type { Estado, Pendencia } from '../types'
+import { dataBR, fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { Icone, Kpi, confirmar, toast } from '../components/ui'
 
 type Lado = 'devo' | 'recebo'
+
+/** Dívida parcelada (1.2, em teste): a conta fixa da parcela ligada à pendência, quantas faltam e quando termina. */
+export function parcelamentoDaDivida(e: Estado, p: Pendencia) {
+  const conta = e.contas.find((c) => c.tipo === 'despesa' && c.pendenciaId === p.id)
+  if (!conta || !(conta.valor > 0)) return null
+  const saldo = saldoDaPendencia(e, p.id)
+  const faltam = Math.ceil(Math.round((saldo / conta.valor) * 100) / 100)
+  // Mês da última parcela: conta a partir da próxima ainda não paga
+  const pagaEsteMes = e.lancamentos.some((l) => l.contaId === conta.id && mesDe(l.data) === mesDe(hojeISO()))
+  const primeira = pagaEsteMes ? somaMes(mesDe(hojeISO()), 1) : mesDe(hojeISO())
+  return { conta, faltam, termina: faltam > 0 ? somaMes(primeira, faltam - 1) : undefined }
+}
 const TEXTO: Record<Lado, { aba: string; pessoa: string; exemplo: string; acao: string; vazio: string; quitada: string }> = {
   devo: { aba: 'Eu devo', pessoa: 'Para quem você deve', exemplo: 'Ex.: um banco, um amigo', acao: 'Registrar pagamento', vazio: 'Nenhuma dívida em aberto.', quitada: 'Quitadas' },
   recebo: { aba: 'Me devem', pessoa: 'Quem te deve', exemplo: 'Ex.: Ricardo', acao: 'Registrar recebimento', vazio: 'Ninguém te deve nada no momento.', quitada: 'Recebidas' },
@@ -39,6 +51,7 @@ export function Pendencias() {
       pendencias: s.pendencias.filter((x) => x.id !== p.id),
       lancamentos: s.lancamentos.map((l) => (l.pendenciaId === p.id ? { ...l, pendenciaId: undefined } : l)),
       rendas: s.rendas.map((r) => (r.pendenciaId === p.id ? { ...r, pendenciaId: undefined } : r)),
+      contas: s.contas.map((c) => (c.pendenciaId === p.id ? { ...c, pendenciaId: undefined } : c)),
     }))
   }
 
@@ -103,6 +116,7 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
     : estado.rendas.filter((r) => r.pendenciaId === p.id).map((r) => ({ id: r.id, data: r.data, valor: r.valor }))
   ).sort((a, b) => b.data.localeCompare(a.data))
   const pct = p.valor ? Math.min(100, (pago / p.valor) * 100) : 0
+  const parc = EM_TESTE && p.tipo === 'devo' ? parcelamentoDaDivida(estado, p) : null
   return (
     <div className="pend">
       <div className="pend-topo">
@@ -116,6 +130,7 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
         </div>
       </div>
       <div className="barra" aria-hidden="true"><div style={{ width: `${pct}%`, background: p.tipo === 'devo' ? 'var(--red)' : '#00a888' }} /></div>
+      {parc && saldo > 0 && <div className="sub pend-parcela"><Icone n="cal" s={13} /> Parcela de {fmt(parc.conta.valor)} todo dia {parc.conta.diaVencimento ?? '—'} · faltam {parc.faltam} {parc.faltam === 1 ? 'parcela' : 'parcelas'}{parc.termina ? ` · termina em ${nomeMes(parc.termina).toLowerCase()}` : ''}</div>}
       {p.obs && <div className="sub">{p.obs}</div>}
       <div className="pend-acoes">
         {acao && <button className="btn peq red" onClick={onRegistrar}><Icone n={p.tipo === 'devo' ? 'saida' : 'entrada'} s={14} /> {acao}</button>}
@@ -136,8 +151,15 @@ function ItemPendencia({ p, acao, onRegistrar, onEditar, onExcluir }: { p: Pende
 }
 
 function FormPendencia({ orig, onFim }: { orig?: Pendencia; onFim?: () => void }) {
-  const { atualizar } = useStore()
+  const { estado, atualizar } = useStore()
   const [lado, setLado] = useState<Lado>(orig?.tipo ?? 'devo')
+  // Dívida parcelada (1.2, em teste): parcela fixa todo mês, que aparece em A pagar
+  const contaLigada = orig ? estado.contas.find((c) => c.tipo === 'despesa' && c.pendenciaId === orig.id) : undefined
+  const [parcelada, setParcelada] = useState(!!contaLigada)
+  const [usarConta, setUsarConta] = useState(contaLigada?.id ?? '')
+  const [parcela, setParcela] = useState(contaLigada ? valorParaCampo(contaLigada.valor) : '')
+  const [diaVenc, setDiaVenc] = useState(String(contaLigada?.diaVencimento ?? ''))
+  const contasLivres = estado.contas.filter((c) => c.tipo === 'despesa' && (!c.pendenciaId || c.pendenciaId === orig?.id))
   const t = TEXTO[lado]
   const [pessoa, setPessoa] = useState(orig?.pessoa ?? '')
   const [descricao, setDescricao] = useState(orig?.descricao ?? '')
@@ -152,10 +174,25 @@ function FormPendencia({ orig, onFim }: { orig?: Pendencia; onFim?: () => void }
     if (!pessoa.trim()) { setErro(`Preencha ${lado === 'devo' ? 'para quem você deve' : 'quem te deve'}.`); return }
     if (!(v > 0)) { setErro('Digite o valor total, maior que zero.'); return }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(desde)) { setErro('Escolha a data.'); return }
+    const vp = parseValor(parcela), dv = Number(diaVenc)
+    const comParcela = EM_TESTE && lado === 'devo' && parcelada
+    if (comParcela && !usarConta && !(vp > 0)) { setErro('Digite o valor da parcela.'); return }
+    if (comParcela && !usarConta && !(dv >= 1 && dv <= 31)) { setErro('Digite o dia do vencimento (1 a 31).'); return }
     const p: Pendencia = { id: orig?.id ?? uid(), tipo: lado, pessoa: pessoa.trim(), descricao: descricao.trim() || undefined, valor: v, criadaEm: desde, obs: obs.trim() || undefined }
-    atualizar((s) => ({ ...s, pendencias: orig ? s.pendencias.map((x) => (x.id === orig.id ? p : x)) : [...s.pendencias, p] }))
+    atualizar((s) => {
+      let contas = s.contas.map((c) => (c.pendenciaId === p.id && (!comParcela || c.id !== usarConta) ? { ...c, pendenciaId: undefined } : c))
+      let categorias = s.categorias
+      if (comParcela) {
+        if (!categorias.some((c) => c.id === CAT_DIVIDAS.id)) categorias = [...categorias, CAT_DIVIDAS]
+        const dados = { ...(vp > 0 ? { valor: vp } : {}), ...(dv >= 1 && dv <= 31 ? { diaVencimento: dv } : {}), pendenciaId: p.id }
+        contas = usarConta
+          ? contas.map((c) => (c.id === usarConta ? { ...c, ...dados } : c))
+          : [...contas, { id: uid(), nome: `Parcela: ${p.pessoa}`, valor: vp, diaVencimento: dv, tipo: 'despesa', categoriaId: CAT_DIVIDAS.id, faturasPagas: [], pendenciaId: p.id }]
+      }
+      return { ...s, categorias, contas, pendencias: orig ? s.pendencias.map((x) => (x.id === orig.id ? p : x)) : [...s.pendencias, p] }
+    })
     toast(orig ? 'Pendência atualizada' : lado === 'devo' ? `Dívida com ${p.pessoa} adicionada` : `${p.pessoa} te deve ${fmt(v)}`)
-    if (!orig) { setPessoa(''); setDescricao(''); setValor(''); setObs(''); setErro('') }
+    if (!orig) { setPessoa(''); setDescricao(''); setValor(''); setObs(''); setErro(''); setParcelada(false); setParcela(''); setDiaVenc(''); setUsarConta('') }
     onFim?.()
   }
   return (
@@ -174,6 +211,23 @@ function FormPendencia({ orig, onFim }: { orig?: Pendencia; onFim?: () => void }
         <input id={`pv-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={valor} onChange={(e) => setValor(e.target.value)} /></div>
       <div className="campo"><label className="label" htmlFor={`pt-${id}`}>Desde</label>
         <input id={`pt-${id}`} type="date" className="input" value={desde} onChange={(e) => setDesde(e.target.value)} /></div>
+      {EM_TESTE && lado === 'devo' && <div className="campo largo">
+        <label className="opcao-check"><input type="checkbox" checked={parcelada} onChange={(e) => setParcelada(e.target.checked)} /> Pago em parcelas fixas todo mês (empréstimo, acordo, financiamento)</label>
+        {parcelada && <>
+          <p className="sub" style={{ margin: '4px 0 8px' }}>A parcela aparece sozinha em A pagar, com aviso e Google Agenda. Cada "Paguei" desconta do valor que falta. Em "Valor total", coloque quanto falta pagar hoje.</p>
+          <div className="grid3">
+            <div className="campo"><label className="label" htmlFor={`pc-${id}`}>Já é uma conta fixa?</label>
+              <select id={`pc-${id}`} className="input" value={usarConta} onChange={(e) => { setUsarConta(e.target.value); const c = estado.contas.find((x) => x.id === e.target.value); if (c) { setParcela(c.valor > 0 ? valorParaCampo(c.valor) : ''); setDiaVenc(String(c.diaVencimento ?? '')) } }}>
+                <option value="">Não, criar a parcela</option>
+                {contasLivres.map((c) => <option key={c.id} value={c.id}>Usar "{c.nome}"</option>)}
+              </select></div>
+            <div className="campo"><label className="label" htmlFor={`pa-${id}`}>Valor da parcela (R$)</label>
+              <input id={`pa-${id}`} className="input" inputMode="decimal" placeholder="0,00" value={parcela} onChange={(e) => setParcela(e.target.value)} /></div>
+            <div className="campo"><label className="label" htmlFor={`pdv-${id}`}>Dia do vencimento</label>
+              <input id={`pdv-${id}`} className="input" type="number" min={1} max={31} placeholder="Ex.: 16" value={diaVenc} onChange={(e) => setDiaVenc(e.target.value)} /></div>
+          </div>
+        </>}
+      </div>}
       <div className="campo largo"><label className="label" htmlFor={`po-${id}`}>Observação (opcional)</label>
         <input id={`po-${id}`} className="input" placeholder="Ex.: combinei pagar quando der" value={obs} onChange={(e) => setObs(e.target.value)} /></div>
       {erro && <div className="erro largo" role="alert">{erro}</div>}

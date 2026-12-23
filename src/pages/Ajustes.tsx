@@ -3,15 +3,18 @@ import { useRef, useState } from 'react'
 import { useStore, primeiraFaturaRecorrente } from '../store'
 import { estadoBase, migrar } from '../seed'
 import { GRUPOS, type Estado, type Grupo } from '../types'
-import { fmt, hojeISO, mesDe, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
+import { fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, uid, valorParaCampo } from '../util'
 import { Icone, confirmar, toast } from '../components/ui'
 import { COR_GRUPO } from '../components/graficos'
 import { Atualizacao } from '../components/Atualizacao'
 import { AjustesGoogle } from '../components/GoogleAgenda'
 import { AjustesConta } from '../components/Conta'
+import { BackupAutomatico } from '../components/BackupAutomatico'
+import { verNovidades } from '../components/Novidades'
 import { googleLiberado } from '../google'
 import { CampoDiaCiclo } from '../components/CampoDiaCiclo'
 import { JaNoCartao } from '../components/JaNoCartao'
+import { EM_TESTE } from '../recursos'
 
 export type Aba = 'categorias' | 'entradas' | 'cartoes' | 'google' | 'dados' | 'conta'
 /** Aba pedida por um atalho de outra tela (ex.: "Configurar cartões"); usada uma vez ao abrir Ajustes. */
@@ -182,11 +185,28 @@ function CartoesConfig() {
   const diaRc = rc.dia.trim() ? Number(rc.dia) : undefined
   const inicioRc = rc.inicio || primeiraFaturaRecorrente(estado, rc.cartaoId, diaRc && diaRc >= 1 && diaRc <= 31 ? diaRc : undefined)
   const [editRc, setEditRc] = useState<{ id: string; valor: string; dia: string; inicio: string } | null>(null)
-  function salvarRc() {
+  /**
+   * Assinatura apontando para uma fatura que já fechou (1.2, em teste): mudaria o valor de uma fatura fechada ou paga
+   * e o Saldo atual. Pergunta e sugere começar na fatura da próxima cobrança. Devolve o mês a usar ou null (cancelou).
+   */
+  async function conferirInicio(cartaoId: string, inicio: string, d: number | undefined, original?: string): Promise<string | null> {
+    if (!EM_TESTE || inicio === original) return inicio
+    const k = estado.cartoes.find((c) => c.id === cartaoId)
+    const aberta = mesFatura(hojeISO(), k?.diaFechamento)
+    if (inicio >= aberta) return inicio
+    const paga = estado.contas.some((c) => c.tipo === 'fatura' && c.cartaoId === cartaoId && c.faturasPagas.includes(inicio))
+    const sug = primeiraFaturaRecorrente(estado, cartaoId, d)
+    const ok = await confirmar(`A fatura de ${nomeMes(inicio).toLowerCase()} do ${k?.nome ?? 'cartão'} já fechou${paga ? ' e foi paga' : ''}. Colocar a assinatura nela muda o valor dessa fatura${paga ? ' e o Saldo atual' : ''}. Começar na fatura de ${nomeMes(sug).toLowerCase()}?`)
+    return ok ? sug : null
+  }
+  async function salvarRc() {
     if (!editRc) return
     const v = parseValor(editRc.valor), d = editRc.dia.trim() ? Number(editRc.dia) : undefined
     if (!(v > 0) || (d !== undefined && !(d >= 1 && d <= 31)) || !editRc.inicio) { toast('Confira o valor, o dia (1 a 31) e a primeira fatura'); return }
-    atualizar((s) => ({ ...s, recorrentes: s.recorrentes.map((r) => (r.id === editRc.id ? { ...r, valor: v, dia: d, inicio: editRc.inicio } : r)) }))
+    const orig = estado.recorrentes.find((r) => r.id === editRc.id)
+    const inicio = await conferirInicio(orig?.cartaoId ?? '', editRc.inicio, d, orig?.inicio)
+    if (!inicio) return
+    atualizar((s) => ({ ...s, recorrentes: s.recorrentes.map((r) => (r.id === editRc.id ? { ...r, valor: v, dia: d, inicio } : r)) }))
     setEditRc(null); toast('Cobrança atualizada')
   }
   const [erroRc, setErroRc] = useState('')
@@ -212,13 +232,15 @@ function CartoesConfig() {
     if (!(await confirmar(`Excluir o ${nome}?`))) return
     atualizar((s) => ({ ...s, cartoes: s.cartoes.filter((c) => c.id !== id), contas: s.contas.filter((c) => c.cartaoId !== id), recorrentes: s.recorrentes.filter((r) => r.cartaoId !== id) }))
   }
-  function adicionarRecorrente(e: React.FormEvent) {
+  async function adicionarRecorrente(e: React.FormEvent) {
     e.preventDefault()
     const v = parseValor(rc.valor)
     if (!rc.descricao.trim() || !(v > 0) || !rc.cartaoId || !rc.categoriaId) { setErroRc('Preencha cartão, descrição, categoria e um valor maior que zero.'); return }
     if (diaRc !== undefined && !(diaRc >= 1 && diaRc <= 31)) { setErroRc('O dia da cobrança vai de 1 a 31.'); return }
     setErroRc('')
-    atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio: inicioRc, dia: diaRc }] }))
+    const inicio = await conferirInicio(rc.cartaoId, inicioRc, diaRc)
+    if (!inicio) return
+    atualizar((s) => ({ ...s, recorrentes: [...s.recorrentes, { id: uid(), cartaoId: rc.cartaoId, descricao: rc.descricao.trim(), valor: v, categoriaId: rc.categoriaId, inicio, dia: diaRc }] }))
     setRc({ ...rc, descricao: '', valor: '', dia: '', inicio: '' })
     toast('Recorrente adicionada')
   }
@@ -339,7 +361,7 @@ function Dados() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20, maxWidth: 760 }}>
       <section className="card">
         <h2>Backup</h2>
-        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Guarde o arquivo em <code>Projetos Claude\Backups\PTKash</code>. As fotos das notas não vão no backup.</p>
+        <p className="muted" style={{ margin: 0, lineHeight: 1.5 }}>Guarde o arquivo num lugar seguro (uma pasta do computador ou um drive na nuvem). As fotos dos comprovantes não vão no backup.</p>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <button className="btn claro" onClick={exportar}>Baixar backup</button>
           <button className="btn" onClick={copiar}>Copiar backup</button>
@@ -348,9 +370,11 @@ function Dados() {
         </div>
         {erro && <div className="erro" role="alert">{erro}</div>}
       </section>
+      {EM_TESTE && <BackupAutomatico />}
       <section className="card">
         <h2>Versão do app</h2>
         <Atualizacao />
+        {EM_TESTE && <button className="link" style={{ alignSelf: 'flex-start' }} onClick={verNovidades}>Ver as novidades da versão 1.2</button>}
       </section>
       <section className="card">
         <h2>Começar do zero</h2>

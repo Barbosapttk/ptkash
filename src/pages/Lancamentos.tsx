@@ -2,9 +2,9 @@ import { pedirAbaAjustes } from './Ajustes'
 import { useNovaTarefa } from '../components/Tarefas'
 import { EM_TESTE } from '../recursos'
 import React, { useMemo, useState } from 'react'
-import { itensDoMes, rendasDoMes, soma, useStore } from '../store'
+import { itensDoMes, mesDaParcela, parcelaDe, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, NOME_PAGAMENTO, type Lancamento } from '../types'
-import { dataBR, fmt, nomeMes, somaMes, valorParaCampo } from '../util'
+import { dataBR, fmt, mesDe, nomeMes, somaMes, valorParaCampo } from '../util'
 import { Icone, Topo, VerFoto, confirmar } from '../components/ui'
 import { COR_GRUPO } from '../components/graficos'
 
@@ -33,6 +33,9 @@ export function Lancamentos() {
   const lanc = Object.fromEntries(estado.lancamentos.map((l) => [l.id, l]))
   const tipos = Object.fromEntries(estado.tiposEntrada.map((t) => [t.id, t.nome]))
   const itens = itensDoMes(estado, mes)
+  // Compras feitas neste mês que só entram numa fatura de mês seguinte (1.2, em teste)
+  const proximaFatura = estado.lancamentos.filter((l) => l.pagamento === 'cartao' && !l.anterior && !l.acordo && mesDe(l.data) === mes && mesDaParcela(estado, l, 0) > mes)
+    .map((l) => ({ ...l, fatura: mesDaParcela(estado, l, 0), parcela: parcelaDe(l, 0) })).sort((a, b) => b.data.localeCompare(a.data))
     .filter((x) => !grupo || (cats[x.categoriaId]?.grupo ?? 'Diversos') === grupo)
   const rendas = rendasDoMes(estado, mes)
   // Uma lista só, em ordem de data (a mais nova primeiro). A parcela aparece na data em que cai naquele mês
@@ -54,6 +57,8 @@ export function Lancamentos() {
     d.linhas.push(ln)
     if (ln.k === 'e') d.entra += ln.r.valor; else d.sai += ln.x.valor
   }
+  // Pagamentos antecipados de fatura feitos neste mês (aparecem à parte, fora dos totais)
+  const antecipacoesMes = estado.contas.flatMap((c) => (c.antecipacoes ?? []).map((a) => ({ ...a, cartaoId: c.cartaoId ?? '' }))).filter((a) => a.data.slice(0, 7) === mes).sort((x, y) => y.data.localeCompare(x.data))
   const totEntradas = soma(rendas), totSaidas = soma(itens), resultado = Math.round((totEntradas - totSaidas) * 100) / 100
 
   // Busca em todos os meses: descrição, categoria, cartão, tipo de entrada ou valor (ex.: "mercado", "itaú", "200").
@@ -212,6 +217,30 @@ export function Lancamentos() {
                 })}
               </div>
             ))}
+            {EM_TESTE && proximaFatura.length > 0 && tipo !== 'entradas' && (
+              <details className="lanc-proxima">
+                <summary><span className="forte">Compras deste mês que entram na próxima fatura</span><span className="sub">{proximaFatura.length} {proximaFatura.length === 1 ? 'compra' : 'compras'} · {fmt(soma(proximaFatura.map((l) => ({ valor: l.parcela }))))}</span></summary>
+                {proximaFatura.map((l) => (
+                  <div key={l.id} className="mov" style={{ '--cor': COR_GRUPO[cats[l.categoriaId]?.grupo ?? 'Diversos'] } as React.CSSProperties}>
+                    <span className="mov-txt"><span className="forte">{l.descricao}{(l.parcelas ?? 1) > 1 && <span className="tag">1/{l.parcelas}</span>}</span><span className="sub">{dataBR(l.data)} · {cartoes[l.cartaoId!] ?? 'Cartão'} · fatura de {nomeMes(l.fatura).split(' ')[0].toLowerCase()}</span></span>
+                    <span className="mov-valor">− {fmt(l.parcela)}<span className="comprovante vazio-c" aria-hidden="true" /></span>
+                    <span className="mov-acoes"><button className="icone-btn mini" aria-label={`Editar ${l.descricao}`} onClick={() => editar('gasto', l.id)}><Icone n="editar" s={16} /></button></span>
+                  </div>
+                ))}
+              </details>
+            )}
+            {EM_TESTE && antecipacoesMes.length > 0 && tipo !== 'entradas' && (
+              <div className="lanc-antecipacoes">
+                <div className="sub">Pagamentos antecipados de fatura (não são gastos novos: as compras já estão na lista)</div>
+                {antecipacoesMes.map((a) => (
+                  <div key={a.id} className="mov neutro" style={{ '--cor': '#8a8a93' } as React.CSSProperties}>
+                    <span className="mov-txt"><span className="forte">Pagamento antecipado · {cartoes[a.cartaoId] ?? 'Cartão'}</span><span className="sub">{dataBR(a.data)} · fatura de {nomeMes(a.mesRef).split(' ')[0].toLowerCase()}</span></span>
+                    <span className="mov-valor muted">{fmt(a.valor)}<span className="comprovante vazio-c" aria-hidden="true" /></span>
+                    <span className="mov-acoes" />
+                  </div>
+                ))}
+              </div>
+            )}
             <p className="sub" style={{ margin: 0 }}>Compras no cartão aparecem no mês da fatura; cada parcela aparece no dia em que cai neste mês.</p>
           </section>
         </>

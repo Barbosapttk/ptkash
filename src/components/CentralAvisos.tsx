@@ -8,6 +8,7 @@ import { resumoDoPlano } from './PlanejarCiclo'
 import { Icone, Janela, toast, type NomeIcone } from './ui'
 import { usePagarConta } from './PagarConta'
 import { EM_TESTE } from '../recursos'
+import { orcamentoDoCiclo, tetosDoCiclo } from '../orcamentoCiclo'
 
 /** Um aviso: algo que pede atenção agora. O `id` muda quando o assunto muda (ex.: outro mês), para voltar a avisar. */
 export interface Aviso {
@@ -42,9 +43,9 @@ export function avisosDe(e: Estado, hoje = hojeISO()): Aviso[] {
   for (const x of agenda(e, 2, hoje)) {
     if (EM_TESTE && x.tipo === 'tarefa' && x.data <= hoje) {
       const atras = x.data < hoje
-      out.push({ id: `tarefa:${x.plano.id}:${x.data}`, nivel: atras ? 'atencao' : 'info', icone: 'flag', titulo: x.plano.titulo, texto: atras ? `Tarefa atrasada desde ${dataBR(x.data)}` : `Tarefa para hoje${x.plano.hora ? ` às ${x.plano.hora}` : ''}`, ir: 'planos' })
+      out.push({ id: `tarefa:${x.plano.id}:${x.data}`, nivel: atras ? 'atencao' : 'info', icone: 'flag', titulo: x.plano.titulo, texto: atras ? `Tarefa atrasada desde ${dataBR(x.data)}` : `Tarefa para hoje${x.plano.hora ? ` às ${x.plano.hora}` : ''}`, ir: 'tarefas' })
     }
-    if (EM_TESTE && x.tipo === 'lembrete' && x.data === hoje) out.push({ id: `lembrete:${x.plano.id}:${x.dias}`, nivel: 'atencao', icone: 'bell', titulo: `${x.plano.titulo}: faltam ${x.dias} dias`, texto: `Data: ${dataBR(x.plano.data!)}. Bom momento para se organizar.`, ir: 'planos' })
+    if (EM_TESTE && x.tipo === 'lembrete' && x.data === hoje) out.push({ id: `lembrete:${x.plano.id}:${x.dias}`, nivel: 'atencao', icone: 'bell', titulo: `${x.plano.titulo}: faltam ${x.faltam ?? x.dias} dias`, texto: `Data: ${dataBR(x.plano.data!)}. Bom momento para se organizar.`, ir: x.plano.area === 'documentos' ? 'documentos' : 'tarefas' })
     if (x.tipo === 'fecha' && diasEntre(hoje, x.data) <= 1) out.push({ id: `fecha:${x.cartao}:${x.data}`, nivel: 'info', icone: 'card', titulo: `${x.cartao} fecha ${x.data === hoje ? 'hoje' : 'amanhã'}`, texto: 'A partir do fechamento, as compras vão para a fatura seguinte.', ir: 'cartoes' })
     if (x.tipo === 'aviso') out.push({ id: `taxas:${e.taxas?.atualizadoEm ?? 'nunca'}`, nivel: 'info', icone: 'cresce', titulo: x.texto, texto: 'Sem as taxas atualizadas, a estimativa dos investimentos fica para trás.', ir: 'investimentos' })
   }
@@ -67,10 +68,12 @@ export function avisosDe(e: Estado, hoje = hojeISO()): Aviso[] {
   // Categoria bem acima da média no mês (só a partir do dia 10, para não avisar cedo demais)
   if (Number(hoje.slice(8)) >= 10) {
     const { media } = mediaPorCategoria(e, mesDe(hoje))
+    const tetos = EM_TESTE ? tetosDoCiclo(e, ciclo) : {}
     const cat = porCategoria(itensDoMes(e, mesDe(hoje)))
     const nome = Object.fromEntries(e.categorias.map((c) => [c.id, c.nome]))
     for (const [id, v] of Object.entries(cat)) {
-      if (id === 'saldo-cartao' || id === 'fatura-importada' || !media[id] || v < media[id] * 1.3 || v - media[id] < 50) continue
+      // Categoria com teto no orçamento do ciclo: o aviso vem do orçamento (abaixo), não da média
+      if (id === 'saldo-cartao' || id === 'fatura-importada' || (EM_TESTE && tetos[id]) || !media[id] || v < media[id] * 1.3 || v - media[id] < 50) continue
       out.push({ id: `categoria:${id}:${mesDe(hoje)}`, nivel: 'info', icone: 'balanca', titulo: `${nome[id] ?? 'Sem categoria'} acima do normal`, texto: `${fmt(v)} no mês, contra média de ${fmt(media[id])}.`, ir: 'resumo' })
     }
   }
@@ -79,6 +82,18 @@ export function avisosDe(e: Estado, hoje = hojeISO()): Aviso[] {
   if (plano?.revisadoEm) {
     const r = resumoDoPlano(e, ciclo, plano)
     if (r.sobra < 0) out.push({ id: `sobra:${ciclo}`, nivel: 'atencao', icone: 'alvo', titulo: 'O ciclo está no vermelho', texto: `As saídas previstas passam das entradas em ${fmt(-r.sobra)}. Vale rever o planejamento.`, ir: 'inicio' })
+  }
+  // Orçamento do ciclo (1.2, em teste): grupo chegando a 80% do teto ou passando dele; categoria que passou
+  if (EM_TESTE) {
+    const nomeC = Object.fromEntries(e.categorias.map((c) => [c.id, c.nome]))
+    for (const g of orcamentoDoCiclo(e, ciclo) ?? []) {
+      if (g.valor <= 0) continue
+      const gastoG = g.cats.filter((c) => c.marcada).reduce((t, c) => t + c.gasto, 0), pct = gastoG / g.valor
+      if (pct > 1) out.push({ id: `orc:${ciclo}:${g.g}:passou`, nivel: 'atencao', icone: 'moeda', titulo: `${g.g} passou do orçamento`, texto: `${fmt(gastoG)} gastos de ${fmt(g.valor)} no ciclo: ${fmt(gastoG - g.valor)} acima.`, ir: 'orcamentos' })
+      else if (pct >= 0.8) out.push({ id: `orc:${ciclo}:${g.g}:80`, nivel: 'info', icone: 'moeda', titulo: `${g.g}: ${Math.round(pct * 100)}% do orçamento`, texto: `Restam ${fmt(g.valor - gastoG)} até o fim do ciclo.`, ir: 'orcamentos' })
+      for (const c of g.cats) if (c.marcada && c.valor > 0 && c.gasto > c.valor && pct <= 1)
+        out.push({ id: `orc:${ciclo}:${c.id}:passou`, nivel: 'info', icone: 'moeda', titulo: `${nomeC[c.id] ?? c.nome} passou do orçamento`, texto: `${fmt(c.gasto)} de ${fmt(c.valor)} no ciclo. O grupo ainda tem folga.`, ir: 'orcamentos' })
+    }
   }
   const ordem = { urgente: 0, atencao: 1, info: 2 }
   return out.sort((a, b) => ordem[a.nivel] - ordem[b.nivel])
@@ -151,7 +166,7 @@ export function BotaoAvisos() {
   return (
     <>
       <button title="Avisos" className={`botao-avisos${aberto ? ' on' : ''}`} aria-label={n ? `Avisos: ${n} novos` : 'Avisos'} onClick={() => setAberto(true)}>
-        <span className="sino"><Icone n="bell" />{n > 0 && <b className="contador">{n > 9 ? '9+' : n}</b>}</span><span className="txt">Avisos</span><span className="rotulo" aria-hidden="true">Avisos</span>
+        <span className="sino"><Icone n="bell" s={EM_TESTE ? 24 : 20} />{n > 0 && <b className="contador">{n > 9 ? '9+' : n}</b>}</span><span className="txt">Avisos</span><span className="rotulo" aria-hidden="true">Avisos</span>
       </button>
       {aberto && createPortal(<CentralAvisos onFechar={() => setAberto(false)} />, document.body)}
     </>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { cicloDaData, contasDoMes, estimativaInvestimento, faturaDoMes, informarValorConta, mesDaParcela, porMesMeta, resumoMeta, semValorFixo, soma, useStore, type ItemConta } from '../store'
+import { aPagarDaFatura, cicloDaData, contasDoMes, estimativaInvestimento, faturaDoMes, informarValorConta, mesDaParcela, porMesMeta, resumoMeta, semValorFixo, soma, useStore, type ItemConta } from '../store'
 import type { Estado } from '../types'
 import { dataBR, fmt, hojeISO, mesDe, mesFatura, nomeMes, parseValor, somaMes, valorParaCampo, vencimentoDaFatura } from '../util'
 import { Icone, Janela, toast } from './ui'
@@ -210,7 +210,7 @@ function ConferirCartao({ id, onLancar }: { id: string; onLancar: () => void }) 
   const fechada = somaMes(aberta, -1)
   const conta = estado.contas.find((c) => c.tipo === 'fatura' && c.cartaoId === id)
   const totalFechada = soma(faturaDoMes(estado, id, fechada))
-  const fechadaPendente = totalFechada > 0 && !conta?.faturasPagas.includes(fechada)
+  const fechadaPendente = totalFechada > 0 && !conta?.faturasPagas.includes(fechada) && aPagarDaFatura(estado, id, fechada).aPagar > 0
   return <>
     {fechadaPendente && <ConferirFatura id={id} mes={fechada} fechada onLancar={onLancar} />}
     <ConferirFatura id={id} mes={aberta} onLancar={onLancar} />
@@ -221,7 +221,10 @@ function ConferirFatura({ id, mes, fechada, onLancar }: { id: string; mes: strin
   const { estado } = useStore()
   const k = estado.cartoes.find((x) => x.id === id)!
   const itens = faturaDoMes(estado, id, mes)
-  const total = soma(itens)
+  // Com pagamento antecipado, o banco mostra o que falta pagar: compara com isso
+  const f = aPagarDaFatura(estado, id, mes)
+  const jaPago = Math.round((f.antecipado + f.credito + f.financiado) * 100) / 100
+  const total = jaPago > 0 ? f.aPagar : soma(itens)
   const vence = vencimentoDaFatura(mes, k.diaFechamento, k.diaVencimento)
   const [banco, setBanco] = useState('')
   const [ok, setOk] = useState(false)
@@ -229,7 +232,7 @@ function ConferirFatura({ id, mes, fechada, onLancar }: { id: string; mes: strin
   return (
     <div className="plan-linha conf-linha conf-cartao">
       <div><div className="forte">{k.nome} · fatura de {nomeMes(mes).toLowerCase()}</div>
-        <div className="sub">{fechada ? `Fechada, a pagar${vence ? ` até ${dataBR(vence)}` : ''}` : `Aberta${vence ? `, vence ${dataBR(vence)}` : ''}`} · no app: <strong>{fmt(total)}</strong></div>
+        <div className="sub">{fechada ? `Fechada, a pagar${vence ? ` até ${dataBR(vence)}` : ''}` : `Aberta${vence ? `, vence ${dataBR(vence)}` : ''}`} · no app: <strong>{fmt(total)}</strong>{jaPago > 0 ? ` (compras ${fmt(f.total)}, já pago antes ${fmt(jaPago)})` : ''}</div>
         {itens.length > 0 && <details className="conf-itens"><summary>{itens.length} {itens.length === 1 ? 'compra' : 'compras'}</summary>
           <ul>{itens.map((x) => <li key={x.chave}><span>{x.descricao}{x.parcelas && x.parcelas > 1 ? ` (${x.parcela}/${x.parcelas})` : ''}</span><span className="forte">{fmt(x.valor)}</span></li>)}</ul></details>}
         {dif > 0 && <div className="sub amarelo">Faltam {fmt(dif)} em compras. <button className="link" onClick={onLancar}>Lançar agora</button></div>}
@@ -238,7 +241,7 @@ function ConferirFatura({ id, mes, fechada, onLancar }: { id: string; mes: strin
       </div>
       <span className="conf-dir">
         {ok ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Confere</span> : <>
-          <input className="input mini" inputMode="decimal" placeholder="Valor no banco" aria-label={`Fatura de ${nomeMes(mes).toLowerCase()} de ${k.nome} no app do banco`} value={banco} onChange={(e) => setBanco(e.target.value)} style={{ width: 140 }} />
+          <input className="input mini" inputMode="decimal" placeholder={jaPago > 0 ? 'Falta no banco' : 'Valor no banco'} aria-label={`Fatura de ${nomeMes(mes).toLowerCase()} de ${k.nome} no app do banco`} value={banco} onChange={(e) => setBanco(e.target.value)} style={{ width: 140 }} />
           <button className="btn peq" onClick={() => setOk(true)}>Confere</button></>}
       </span>
     </div>

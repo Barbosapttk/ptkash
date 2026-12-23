@@ -13,6 +13,9 @@ import { COR_GRUPO } from '../components/graficos'
 import { SaldoAtual } from '../components/SaldoAtual'
 import { SobraPrevista } from '../components/SobraPrevista'
 import { EM_TESTE } from '../recursos'
+import { orcamentoDoCiclo, tetosDoCiclo } from '../orcamentoCiclo'
+import { OrcamentoPainel } from './Orcamentos'
+import { PrimeirosPassos } from '../components/PrimeirosPassos'
 
 const r2 = (n: number) => Math.round(n * 100) / 100
 
@@ -51,7 +54,13 @@ export function Inicio() {
     .sort((a, b) => b.dif - a.dif).slice(0, 3)
   // Metas: as 3 mais importantes ainda abertas (metas ainda em teste: só na prévia)
   const metas = !EM_TESTE ? [] : estado.desejos.filter((d) => !d.comprado).sort((a, b) => 'amb'.indexOf(a.prioridade[0]) - 'amb'.indexOf(b.prioridade[0])).slice(0, 3)
-  const lateral = metas.length > 0 || foraDoNormal.length > 0
+  // Orçamento (1.2, em teste): categorias que passaram do teto do ciclo entram no "Fora do normal"
+  const tetos = EM_TESTE ? tetosDoCiclo(estado, cicloAtual(estado)) : {}
+  const passouTeto = Object.entries(tetos).filter(([, t]) => t.gasto > t.valor)
+    .map(([id, t]) => ({ id, nome: nomeCat[id] ?? 'Sem categoria', grupo: grupoDe[id] ?? 'Diversos', valor: t.gasto, media: t.valor, dif: t.gasto - t.valor, teto: true }))
+  const foraTudo = [...passouTeto, ...foraDoNormal.filter((c) => !tetos[c.id]).map((c) => ({ ...c, teto: false }))].sort((a, b) => b.dif - a.dif).slice(0, 4)
+  const temOrc = EM_TESTE && !!orcamentoDoCiclo(estado, cicloAtual(estado))?.some((g) => g.valor > 0)
+  const lateral = metas.length > 0 || foraTudo.length > 0 || temOrc
 
   return (
     <>
@@ -63,6 +72,7 @@ export function Inicio() {
       </Topo>
 
       {/* Precisa de você: só aparece quando há algo a fazer */}
+      {EM_TESTE && <PrimeirosPassos />}
       <PrioridadeAgora />
       <Avisos soLimite />
       <ResumoCicloAnterior />
@@ -96,17 +106,18 @@ export function Inicio() {
         {/* Só o que é de hoje e amanhã (e o que atrasou) */}
         <div className={lateral ? 'col-2' : ''}><MinhaSemana titulo="Hoje e amanhã" dias={2} limite={6} ocultar={['conferencia', 'planejar', 'semana']} /></div>
         {lateral && <div className="col-1 coluna">
-          {foraDoNormal.length > 0 && <section className="card">
+          {temOrc && <OrcamentoPainel />}
+          {foraTudo.length > 0 && <section className="card">
             <div className="card-head"><h2>Fora do normal</h2><button className="link" onClick={() => irPara('resumo')}>Ver categorias</button></div>
-            {foraDoNormal.map((c) => (
+            {foraTudo.map((c) => (
               <div className="linha" key={c.id}>
-                <div style={{ minWidth: 0 }}><div className="forte"><i className="ponto" style={{ background: COR_GRUPO[c.grupo] }} />{c.nome}</div><div className="sub">média {fmt(c.media)}</div></div>
+                <div style={{ minWidth: 0 }}><div className="forte"><i className="ponto" style={{ background: COR_GRUPO[c.grupo] }} />{c.nome}</div><div className="sub">{c.teto ? `orçamento ${fmt(c.media)}` : `média ${fmt(c.media)}`}</div></div>
                 <span className="vermelho forte">+{fmt(c.dif)}</span>
               </div>
             ))}
           </section>}
           {metas.length > 0 && <section className="card">
-            <div className="card-head"><h2>Metas</h2><button className="link" onClick={() => irPara('planos')}>Ver todas</button></div>
+            <div className="card-head"><h2>Metas</h2><button className="link" onClick={() => irPara('metas')}>Ver todas</button></div>
             {metas.map((d) => {
               const r = resumoMeta(estado, d), pm = porMesMeta(estado, d)
               return (

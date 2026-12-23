@@ -2,8 +2,9 @@ import { pedirAbaAjustes } from './Ajustes'
 import { useNovaTarefa } from '../components/Tarefas'
 import { EM_TESTE } from '../recursos'
 import { useState } from 'react'
-import { cicloDaData, contasDoMes, faturaDoMes, informarValorConta, pagarConta, semValorFixo, soma, useStore, valorContaNoCiclo } from '../store'
+import { aPagarDaFatura, cicloDaData, contasDoMes, desfazerParcelamento, informarValorConta, pagarConta, saldoDaPendencia, semValorFixo, soma, useStore, valorContaNoCiclo } from '../store'
 import { usePagarConta } from '../components/PagarConta'
+import { AnteciparParcelas, FaturasDosCartoes, pegarPedidoParcelas } from '../components/CartaoPagamentos'
 import { ParaOndeFoi } from '../components/BlocosMes'
 import { GRUPOS, type Conta } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes, parseValor, uid, valorParaCampo } from '../util'
@@ -19,9 +20,10 @@ export function Contas() {
     const lanc = c.tipo === 'despesa' ? estado.lancamentos.find((l) => l.contaId === c.id && mesDe(l.data) === mes) : undefined
     const pago = c.tipo === 'fatura' ? c.faturasPagas.includes(mes) : !!lanc
     // Valor do boleto deste ciclo (definido no planejamento) ou o valor padrão da conta
-    const valor = c.tipo === 'fatura' ? soma(faturaDoMes(estado, c.cartaoId!, mes)) : lanc?.valor ?? valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(Math.min(c.diaVencimento ?? 1, 28)).padStart(2, '0')}`))
+    const valor = c.tipo === 'fatura' ? aPagarDaFatura(estado, c.cartaoId!, mes).aPagar : lanc?.valor ?? valorContaNoCiclo(estado, c.id, cicloDaData(estado, `${mes}-${String(Math.min(c.diaVencimento ?? 1, 28)).padStart(2, '0')}`))
     return { c, lanc, pago, valor, aInformar: !pago && semValorFixo(c) && !(valor > 0) }
-  }).sort((a, b) => ((a.c.tipo === 'fatura' ? cartoes[a.c.cartaoId!]?.diaVencimento : a.c.diaVencimento) ?? 99) - ((b.c.tipo === 'fatura' ? cartoes[b.c.cartaoId!]?.diaVencimento : b.c.diaVencimento) ?? 99))
+  }).filter((x) => !(x.c.pendenciaId && !x.lanc && estado.pendencias.some((p) => p.id === x.c.pendenciaId) && saldoDaPendencia(estado, x.c.pendenciaId) <= 0))
+    .sort((a, b) => ((a.c.tipo === 'fatura' ? cartoes[a.c.cartaoId!]?.diaVencimento : a.c.diaVencimento) ?? 99) - ((b.c.tipo === 'fatura' ? cartoes[b.c.cartaoId!]?.diaVencimento : b.c.diaVencimento) ?? 99))
   const previsto = soma(linhas.map((x) => ({ valor: x.valor })))
   const pagoTotal = soma(linhas.filter((x) => x.pago).map((x) => ({ valor: x.valor })))
   const aInformar = linhas.filter((x) => x.aInformar).length
@@ -30,6 +32,13 @@ export function Contas() {
 
   async function alternar(c: Conta, pago: boolean, lancId?: string, valorMes = c.valor) {
     if (c.tipo === 'fatura') {
+      // 1.2: "Paguei" da fatura pergunta se foi à vista ou parcelado; desmarcar uma fatura parcelada desfaz o parcelamento
+      if (EM_TESTE && !pago) { const it = contasDoMes(estado, mes).find((x) => x.conta.id === c.id && x.mesRef === mes); if (it && it.valor > 0) { pagar(it); return } }
+      const acordo = (c.acordos ?? []).find((a) => a.mesRef === mes && estado.lancamentos.some((l) => l.id === a.lancamentoId))
+      if (pago && acordo) {
+        if (!(await confirmar(`Esta fatura foi parcelada em ${acordo.n}x de ${fmt(acordo.parcela)}. Desmarcar desfaz o parcelamento (as parcelas saem das próximas faturas). Continuar?`))) return
+        atualizar((s) => desfazerParcelamento(s, acordo.lancamentoId)); return
+      }
       atualizar((s) => ({ ...s, contas: s.contas.map((x) => x.id === c.id ? { ...x, faturasPagas: pago ? x.faturasPagas.filter((m) => m !== mes) : [...x.faturasPagas, mes], pagasEm: pago ? Object.fromEntries(Object.entries(x.pagasEm ?? {}).filter(([m]) => m !== mes)) : { ...(x.pagasEm ?? {}), [mes]: new Date().toISOString() } } : x) }))
       return
     }
@@ -41,7 +50,7 @@ export function Contas() {
     if (!(valorMes > 0)) { pagar({ chave: c.id, conta: c, mesRef: mes, valor: 0, pago: false, vence: venceNoMes(c), aInformar: true }); return }
     const dia = c.diaVencimento ? String(Math.min(c.diaVencimento, 28)).padStart(2, '0') : null
     const data = mesDe(hojeISO()) === mes ? hojeISO() : `${mes}-${dia ?? '01'}`
-    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: valorMes, descricao: c.nome, categoriaId: c.categoriaId ?? estado.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id }] }))
+    atualizar((s) => ({ ...s, lancamentos: [...s.lancamentos, { id: uid(), data, valor: valorMes, descricao: c.nome, categoriaId: c.categoriaId ?? estado.categorias[0]?.id ?? 'diversos', pagamento: 'pix', contaId: c.id, ...(c.pendenciaId && s.pendencias.some((p) => p.id === c.pendenciaId) ? { pendenciaId: c.pendenciaId } : {}) }] }))
     toast(`${c.nome} paga · ${fmt(valorMes)} lançado nas despesas`)
   }
   function editar(id: string, campo: 'diaVencimento' | 'valor', texto: string) {
@@ -94,10 +103,13 @@ export function Contas() {
   }
 
   const fechadas = contasDoMes(estado, mes).filter((x) => x.fechadaAnterior)
+  // Cartões → "Antecipar parcelas" abre a janela aqui (pagar fica em A pagar)
+  const [antParcelas, setAntParcelas] = useState(() => (EM_TESTE ? pegarPedidoParcelas() : ''))
   return (
     <>
       <Topo sub="Contas a pagar" />
       {janelaPagar}
+      {antParcelas && <AnteciparParcelas lancId={antParcelas} onFechar={() => setAntParcelas('')} />}
       <div className="nota" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
         <Icone n="bell" cor="var(--yel)" />
         <span>Preencha o dia de vencimento de cada conta. Com o Google Agenda conectado (Ajustes → Google Agenda), elas viram lembretes automáticos.</span>
@@ -111,14 +123,15 @@ export function Contas() {
       <div className="cols alinhar">
       <div className="col-1 col-flex"><ParaOndeFoi mes={mes} detalhado empilhado /></div>
       <div className="col-2 col-flex">
-      {fechadas.length > 0 && (
+      {EM_TESTE && mes === mesDe(hojeISO()) && <FaturasDosCartoes pagar={pagar} />}
+      {!EM_TESTE && fechadas.length > 0 && (
         <section className="card">
           <h2>Faturas fechadas sem pagar</h2>
           {fechadas.map((x) => (
             <div className="linha conta-linha" key={x.chave}>
               <div><div className="forte">{x.conta.nome} de {nomeMes(x.mesRef)}</div><div className="sub amarelo">{x.vence ? `Vence dia ${Number(x.vence.slice(8))}` : 'Vencimento a definir'}</div></div>
               <span className="conta-dir"><span className="forte">{fmt(x.valor)}</span>
-                <button className="btn peq" onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} de ${nomeMes(x.mesRef)} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
+                <button className="btn peq" onClick={() => { if (EM_TESTE) pagar(x); else { atualizar((s) => pagarConta(s, x)); toast(`${x.conta.nome} de ${nomeMes(x.mesRef)} paga`) } }}><Icone n="check" s={14} w={2.8} /> Paguei</button></span>
             </div>
           ))}
         </section>

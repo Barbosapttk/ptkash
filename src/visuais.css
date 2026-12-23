@@ -77,3 +77,58 @@
 :root .acoes-side .btn { width: 72px; height: 64px; min-height: 64px; border-radius: 18px; }
 :root .acoes-side .btn svg { width: 24px; height: 24px; }
 :root .acoes-side .rotulo { font-size: 11.5px; }
+/* Menu em grupos Finanças e Vida (1.2, em teste) */
+:root .grupo-menu { display: flex; flex-direction: column; align-items: center; gap: 2px; width: 134px; border-radius: 16px; }
+:root .grupo-menu.aberto { background: rgba(255, 255, 255, 0.025); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); padding-bottom: 4px; }
+:root .nav .cab-grupo { width: 130px; height: 50px; flex-direction: column; gap: 5px; padding: 0; justify-content: center; border: 0; border-radius: 14px; background: none; color: var(--txt); cursor: pointer; display: flex; align-items: center; }
+:root .nav .cab-grupo:hover { background: rgba(255, 255, 255, 0.05); }
+:root .grupo-menu.atual > .cab-grupo .rotulo { color: #fff; font-weight: 600; }
+:root .cab-grupo .rotulo { display: inline-flex !important; align-items: center; gap: 3px; }
+:root .seta-grupo { display: inline-flex; transition: transform 0.15s; opacity: 0.7; }
+:root .grupo-menu.aberto .seta-grupo { transform: rotate(90deg); }
+:root .itens-grupo { display: flex; flex-direction: column; align-items: center; gap: 1px; }
+:root .nav button.sub { width: 122px; height: 42px; gap: 3px; }
+:root .nav button.sub .rotulo { font-size: 10.5px; }
+.metas-grade { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+
+/* ==========================================================================
+   Celular (1.2, em teste): até 700px, a barra lateral sai e entra a barra de baixo
+   (Início, Finanças, +, Vida, Avisos). Telas em uma coluna só.
+   ========================================================================== */
+.barra-celular, .folha-fundo { display: none; }
+@media (max-width: 700px) {
+  html, body { overflow-x: hidden; }
+  :root .app.com-celular { display: block; }
+  :root .app.com-celular .side { display: none; }
+  :root .app.com-celular .main { padding: 16px 14px calc(96px + env(safe-area-inset-bottom)); gap: 14px; }
+  .app.com-celular .barra-celular { display: grid; grid-template-columns: repeat(5, 1fr); align-items: end; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); background: rgba(14, 14, 18, 0.94); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid var(--line); }
+  .barra-celular > button { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; color: rgba(255, 255, 255, 0.55); font: inherit; font-size: 10.5px; padding: 6px 0; cursor: pointer; min-height: 52px; justify-content: center; }
+  .barra-celular > button.on { color: #fff; font-weight: 600; }
+  .barra-celular > button.on svg { color: var(--red-txt); }
+  .barra-celular > button.mais { justify-self: center; width: 56px; height: 56px; min-height: 56px; border-radius: 18px; background: #d62828; color: #fff; box-shadow: 0 6px 18px rgba(214, 40, 40, 0.35); margin-bottom: 6px; }
+  .barra-celular .botao-avisos { display: flex; flex-direction: column; align-items: center; gap: 3px; background: none; border: 0; color: rgba(255, 255, 255, 0.55); font-size: 10.5px; padding: 6px 0; min-height: 52px; justify-content: center; width: 100%; }
+  .barra-celular .botao-avisos .txt { display: none; }
+  .barra-celular .botao-avisos .rotulo { display: block; }
+  .app.com-celular .folha-fundo { display: flex; align-items: flex-end; position: fixed; inset: 0; z-index: 39; background: rgba(0, 0, 0, 0.5); }
+  .folha { width: 100%; background: rgba(24, 25, 30, 0.98); border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; padding: 18px 16px calc(96px + env(safe-area-inset-bottom)); }
+  .folha-titulo { font-weight: 700; font-size: 16px; margin: 0 4px 12px; }
+  .folha-grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .folha-grade > button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 4px; border-radius: 16px; background: rgba(255, 255, 255, 0.05); border: 1px solid var(--line); color: var(--txt); font: inherit; font-size: 12px; cursor: pointer; text-align: center; }
+  .folha-grade > button.on { border-color: rgba(214, 40, 40, 0.6); background: rgba(214, 40, 40, 0.12); }
+  .folha-grade > button.vermelho-btn { background: #d62828; border-color: #d62828; color: #fff; }
+  /* Uma coluna só */
+  :root .app.com-celular .cols { flex-direction: column; gap: 14px; }
+  :root .app.com-celular .col-1, :root .app.com-celular .col-2, :root .app.com-celular .metade { flex-basis: auto; width: 100%; }
+  :root .app.com-celular .kpis, :root .app.com-celular .kpis.k3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  :root .app.com-celular .kpi .v { font-size: 20px; }
+  :root .app.com-celular .card { padding: 16px; overflow-x: auto; }
+  :root .app.com-celular .main { max-width: 100vw; overflow-x: hidden; }
+  :root .app.com-celular h1 { font-size: 24px; }
+  :root .app.com-celular .topo { gap: 10px; }
+  :root .app.com-celular .janela, :root .app.com-celular .modal { max-width: calc(100vw - 16px) !important; }
+  .app.com-celular .busca { width: 100%; }
+  .app.com-celular .lanc-barra { flex-wrap: wrap; }
+  .app.com-celular .lanc-barra-fim { display: none; }
+  .app.com-celular .metas-grade { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 380px) { :root .app.com-celular .kpis, :root .app.com-celular .kpis.k3 { grid-template-columns: minmax(0, 1fr); } }

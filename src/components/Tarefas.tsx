@@ -29,7 +29,7 @@ export function FormTarefa({ inicial, sugestoes, onSalvo, compacto }: { inicial?
   const { estado, atualizar } = useStore()
   const hoje = hojeISO()
   const [tit, setTit] = useState(inicial?.titulo ?? '')
-  const [prazo, setPrazo] = useState<Prazo | 'habito'>(inicial?.prazo ?? 'semana')
+  const [prazo, setPrazo] = useState<Prazo | 'habito'>(inicial?.habito ? 'habito' : inicial?.prazo ?? 'semana')
   const [data, setData] = useState(inicial?.data ?? ''), [hora, setHora] = useState(inicial?.hora ?? '')
   const [rep, setRep] = useState<Repeticao | ''>(inicial?.repete ?? ''), [repDias, setRepDias] = useState<number[]>(inicial?.repDias ?? []), [repInt, setRepInt] = useState(String(inicial?.repIntervalo ?? 30))
   const [aviso, setAviso] = useState(JSON.stringify(inicial?.avisoDias ?? []))

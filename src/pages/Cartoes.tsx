@@ -2,7 +2,10 @@ import { pedirAbaAjustes } from './Ajustes'
 import { useState } from 'react'
 import { faturaDoCartao, faturaDoMes, limiteUsado, previsaoLimite, valorParcela, pagarConta, parcelamentosAtivos, porCategoria, soma, useStore, situacaoCartao } from '../store'
 import { dataBR, fmt, hojeISO, mesDe, nomeMes, parseValor, valorParaCampo } from '../util'
-import { Icone, Janela, toast, Topo, VerFoto } from '../components/ui'
+import { Icone, Janela, confirmar, toast, Topo, VerFoto } from '../components/ui'
+import { EM_TESTE } from '../recursos'
+import { JaNoCartao } from '../components/JaNoCartao'
+import { pedirAnteciparParcelas } from '../components/CartaoPagamentos'
 
 const NOME_SITUACAO = { paga: 'paga ✓', 'a pagar': 'a pagar', atrasada: 'atrasada', aberta: 'aberta (recebendo compras)', prevista: 'prevista (parcelas e assinaturas)' } as const
 
@@ -11,6 +14,8 @@ export function Cartoes() {
   // Sem filtro, a lista mostra todos os cartões juntos; clicar num cartão filtra (clicar de novo volta para todos)
   const [sel, setSel] = useState('')
   const [foto, setFoto] = useState<string | null>(null)
+  const [antiga, setAntiga] = useState(false)
+
   const cartao = estado.cartoes.find((c) => c.id === sel)
   const visiveis = cartao ? [cartao] : estado.cartoes
   const varios = visiveis.length > 1
@@ -42,7 +47,13 @@ export function Cartoes() {
       <Topo sub="Cartões de crédito · fatura do mês">
         <button className="btn" onClick={() => { pedirAbaAjustes('cartoes'); irPara('ajustes') }}><Icone n="ajustes" s={18} /> Configurar cartões</button>
       </Topo>
-      <div className="tiles">
+      {EM_TESTE && estado.cartoes.length > 1 && (
+        <div className="cartoes-abas" role="tablist" aria-label="Qual cartão ver">
+          <button role="tab" aria-selected={!cartao} className={`cartoes-aba${!cartao ? ' on' : ''}`} onClick={() => setSel('')}>Todos os cartões</button>
+          {estado.cartoes.map((c) => <button role="tab" key={c.id} aria-selected={sel === c.id} className={`cartoes-aba${sel === c.id ? ' on' : ''}`} onClick={() => setSel(c.id)}><span className="bola" style={{ background: c.cor }} />{c.nome}</button>)}
+        </div>
+      )}
+      <div className={`tiles${EM_TESTE && cartao ? ' tem-escolhido' : ''}`}>
         {estado.cartoes.map((c) => {
           const st = situacao[c.id]
           // Mês atual: situação de hoje (fechada a pagar + aberta). Outro mês: a fatura daquele mês.
@@ -53,7 +64,7 @@ export function Cartoes() {
           const prev = previsaoLimite(estado, c.id)
           const pctPrev = c.limite ? Math.min(100 - pct, (prev.recorrentes / c.limite) * 100) : 0
           return (
-            <button key={c.id} className={`tile${sel === c.id ? ' on' : ''}`} style={{ background: c.cor }} onClick={() => setSel(sel === c.id ? '' : c.id)} aria-pressed={sel === c.id} title={sel === c.id ? 'Mostrar todos os cartões' : `Mostrar só ${c.nome}`}>
+            <button key={c.id} className={`tile${sel === c.id ? ' on' : ''}${EM_TESTE && cartao && sel !== c.id ? ' apagado' : ''}`} style={{ background: c.cor }} onClick={() => setSel(sel === c.id ? '' : c.id)} aria-pressed={sel === c.id} title={sel === c.id ? 'Mostrar todos os cartões' : `Mostrar só ${c.nome}`}>
               <span className="linha" style={{ width: '100%' }}><span className="forte">{c.nome}</span><Icone n="card" s={22} /></span>
               <span>
                 {outroMes ? <>
@@ -61,9 +72,10 @@ export function Cartoes() {
                   <span className="v" style={{ display: 'block' }}>{fmt(fm.valor)}</span>
                   <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>{fm.fecha ? `Fecha ${curta(fm.fecha)} · ` : ''}Vence {curta(fm.vence)}</span>
                 </> : <>
-                {st.fechadas.map((f) => <span key={f.mesRef} className="tile-fechada">Fechada · {f.vence && f.vence < hojeISO() ? 'venceu' : 'vence'} {curta(f.vence)}: <strong>{fmt(f.valor)}</strong></span>)}
+                {st.fechadas.map((f) => <span key={f.mesRef} className="tile-fechada">Fechada · {f.vence && f.vence < hojeISO() ? 'venceu' : 'vence'} {curta(f.vence)}: <strong>{fmt(f.aPagar)}</strong>{f.antecipado > 0 ? ` (de ${fmt(f.valor)})` : ''}</span>)}
                 <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>{st.semFechamento ? `Fatura de ${nomeMes(st.aberta.mesRef).toLowerCase()}` : 'Fatura aberta'}</span>
                 <span className="v" style={{ display: 'block' }}>{fmt(st.aberta.valor)}</span>
+                {st.aberta.antecipado > 0 && <span className="tile-antecipado">Já pago antes: {fmt(st.aberta.antecipado)} · falta {fmt(st.aberta.aPagar)}</span>}
                 <span style={{ display: 'block', fontSize: 12, opacity: 0.85 }}>{st.semFechamento ? `Vence ${curta(st.aberta.vence)} · sem dia de fechamento` : `Fecha ${curta(st.aberta.fecha)} · Vence ${curta(st.aberta.vence)}`}</span>
                 </>}
               </span>
@@ -84,14 +96,14 @@ export function Cartoes() {
           )
         })}
       </div>
-      {estado.cartoes.length > 1 && (
+      {!EM_TESTE && estado.cartoes.length > 1 && (
         <div className="cartoes-filtro" role="group" aria-label="Filtrar por cartão">
           <span className="sub">Mostrando:</span>
           <button className={`pill${!cartao ? ' on' : ''}`} onClick={() => setSel('')} aria-pressed={!cartao}>Todos os cartões</button>
           {estado.cartoes.map((c) => <button key={c.id} className={`pill${sel === c.id ? ' on' : ''}`} onClick={() => setSel(sel === c.id ? '' : c.id)} aria-pressed={sel === c.id}><span className="bola" style={{ background: c.cor }} />{c.nome}</button>)}
         </div>
       )}
-      {(faturas.length > 0 || abertas.some((x) => x.f.valor > 0)) && (
+      {!EM_TESTE && (faturas.length > 0 || abertas.some((x) => x.f.valor > 0)) && (
         <section className="card">
           <div className="card-head"><h2>Faturas para pagar</h2><span className="sub">Já fecharam · pagar a fatura não soma de novo nas despesas</span></div>
           {faturas.map((x) => {
@@ -99,10 +111,25 @@ export function Cartoes() {
             return (
               <div className="linha conta-linha" key={x.chave}>
                 <div><div className="forte"><span className="cartao-nome"><span className="bola" style={{ background: k?.cor }} />{k?.nome}</span> · fatura de {nomeMes(x.mesRef).toLowerCase()}</div>
-                  <div className={`sub${!x.pago && x.vence && x.vence < hojeISO() ? ' amarelo' : ''}`}>{x.vence ? `${!x.pago && x.vence < hojeISO() ? 'Venceu' : 'Vence'} ${dataBR(x.vence)}` : 'Sem vencimento: defina no cartão'}{''}</div></div>
+                  <div className={`sub${!x.pago && x.vence && x.vence < hojeISO() ? ' amarelo' : ''}`}>{x.vence ? `${!x.pago && x.vence < hojeISO() ? 'Venceu' : 'Vence'} ${dataBR(x.vence)}` : 'Sem vencimento: defina no cartão'}{(x.antecipado ?? 0) > 0 ? ` · total ${fmt(x.total ?? 0)}, ${fmt(x.antecipado!)} já pago antes` : ''}</div></div>
                 <span className="conta-dir"><span className="forte">{fmt(x.valor)}</span>
                   {x.pago ? <span className="verde forte"><Icone n="check" s={14} w={2.8} /> Paga</span>
                     : <button className="btn peq" onClick={() => { atualizar((s) => pagarConta(s, x)); toast(`Fatura do ${k?.nome} paga`) }}><Icone n="check" s={14} w={2.8} /> Paguei</button>}</span>
+              </div>
+            )
+          })}
+          {EM_TESTE && estado.cartoes.map((k) => {
+            // Mais de uma fatura sem pagar no mesmo cartão: pagar todas de uma vez (1.2, em teste)
+            const doCartao = faturas.filter((x) => !x.pago && x.conta.cartaoId === k.id)
+            if (doCartao.length < 2) return null
+            const total = doCartao.reduce((t, x) => t + x.valor, 0)
+            return (
+              <div className="linha conta-linha pagar-todas" key={`todas-${k.id}`}>
+                <div className="sub">{k.nome}: {doCartao.length} faturas sem pagar, {fmt(total)} no total</div>
+                <button className="btn peq red" onClick={async () => {
+                  if (!(await confirmar(`Marcar como pagas as ${doCartao.length} faturas do ${k.nome} (${fmt(total)})?`))) return
+                  atualizar((s) => doCartao.reduce((acc, x) => pagarConta(acc, x), s)); toast(`${doCartao.length} faturas do ${k.nome} pagas`)
+                }}><Icone n="check" s={14} w={2.8} /> Paguei {doCartao.length === 2 ? 'as duas' : `as ${doCartao.length}`}</button>
               </div>
             )
           })}
@@ -130,13 +157,19 @@ export function Cartoes() {
               ))}
             </section>
             <section className="card">
-              <div className="card-head"><h2>Parcelamentos ativos</h2></div>
+              <div className="card-head"><h2>Parcelamentos ativos</h2>{EM_TESTE && <button className="btn peq" onClick={() => setAntiga(true)}><Icone n="plus" s={14} /> Compra parcelada antiga</button>}</div>
               {parcelamentos.length === 0 && <p className="vazio">Nenhuma compra parcelada em andamento.</p>}
               {parcelamentos.map((p) => (
                 <div key={p.l.id} className="item-mini">
                   <div className="linha"><span className="forte">{p.l.descricao}{varios && <span className="sub"> · {nomeCartao[p.l.cartaoId ?? '']}</span>}</span><span className="tag">{Math.max(1, p.atual)}/{p.n}</span></div>
                   <div className="linha sub"><span>{p.n}x de {fmt(p.valorParcela)} · total {fmt(p.l.valor)}</span><span>até {nomeMes(p.ultimoMes)}</span></div>
                   <div className="barra"><div className="yel" style={{ width: `${(Math.max(0, p.atual - 1) / p.n) * 100}%` }} /></div>
+                  {EM_TESTE && <div className="parc-acoes">
+                    {p.l.acordo ? <span className="sub">Parcelamento da fatura · nos gastos entra só o juro</span> : <>
+                      <span className="sub">{p.antecipadas > 0 ? `${p.antecipadas} ${p.antecipadas > 1 ? 'parcelas antecipadas' : 'parcela antecipada'} · falta ${fmt(p.restante)}` : ''}</span>
+                      <button className="link" title="Abre em A pagar" onClick={() => { pedirAnteciparParcelas(p.l.id); irPara('contas') }}>Antecipar parcelas</button>
+                    </>}
+                  </div>}
                 </div>
               ))}
             </section>
@@ -162,7 +195,7 @@ export function Cartoes() {
                 ))}</div>}
               </div>
             ))}
-            <div className="card-head"><h2>{mesAtualTela ? `${varios ? 'Faturas abertas' : 'Fatura aberta'} · ${fmt(soma(itens))}` : `${varios ? 'Faturas' : 'Fatura'} de ${nomeMes(mes)} · ${fmt(soma(itens))}`}</h2><button className="link" onClick={() => abrirModal('gasto')}>+ Nova compra</button></div>
+            <div className="card-head"><h2>{mesAtualTela ? `${varios ? 'Faturas abertas' : 'Fatura aberta'}${EM_TESTE ? ` · ${visiveis.map((c) => c.nome).join(' + ')}` : ''} · ${fmt(soma(itens))}` : `${varios ? 'Faturas' : 'Fatura'} de ${nomeMes(mes)}${EM_TESTE ? ` · ${visiveis.map((c) => c.nome).join(' + ')}` : ''} · ${fmt(soma(itens))}`}</h2><button className="link" onClick={() => abrirModal('gasto')}>+ Nova compra</button></div>
             {mesAtualTela
               ? <div className="situacao-faturas">{visiveis.map((c) => { const a = situacao[c.id].aberta; return <span key={c.id} className="tag-fatura aberta">{varios ? `${c.nome}: ` : ''}{a.fecha ? `fecha ${curta(a.fecha)}` : 'aberta'}{a.vence ? ` · vence ${curta(a.vence)}` : ''}</span> })}<span className="sub">Compras desde o último fechamento, inclusive as de hoje, com as parcelas e as assinaturas que caem nela.</span></div>
               : <div className="situacao-faturas">{visiveis.map((c) => { const f = faturaDoCartao(estado, c.id, mes); return f.valor > 0 ? <span key={c.id} className={`tag-fatura ${f.situacao.replace(' ', '-')}`}>{varios ? `${c.nome}: ` : ''}{NOME_SITUACAO[f.situacao]}{f.vence && !f.paga ? ` · vence ${curta(f.vence)}` : ''}</span> : null })}</div>}
@@ -188,6 +221,7 @@ export function Cartoes() {
           </section>
         </div>
       )}
+      {antiga && <CompraParceladaAntiga cartaoInicial={sel} onFechar={() => setAntiga(false)} />}
       {foto && <VerFoto fotoId={foto} onFechar={() => setFoto(null)} />}
       {ajuste && <AjustarParcela {...ajuste} onFechar={() => setAjuste(null)} />}
     </>
@@ -227,6 +261,22 @@ function AjustarParcela({ lancId, i, n, desc, valor, onFechar }: { lancId: strin
           <button type="button" className="btn" onClick={onFechar}>Cancelar</button>
         </div>
       </form>
+    </Janela>
+  )
+}
+
+/** "+ Compra parcelada antiga" (1.2, em teste): parcelamento que já estava em andamento antes do PTKash, sem ir até Ajustes. */
+function CompraParceladaAntiga({ onFechar, cartaoInicial }: { onFechar: () => void; cartaoInicial?: string }) {
+  const { estado } = useStore()
+  const [id, setId] = useState(cartaoInicial || estado.cartoes[0]?.id)
+  const cartao = estado.cartoes.find((c) => c.id === id)
+  return (
+    <Janela titulo="Compra parcelada de antes do PTKash" onFechar={onFechar} largura={640}>
+      {estado.cartoes.length > 1 && <div className="pills" role="group" aria-label="Cartão">
+        {estado.cartoes.map((c) => <button key={c.id} className={`pill${c.id === id ? ' on' : ''}`} onClick={() => setId(c.id)}><span className="bola" style={{ background: c.cor }} />{c.nome}</button>)}
+      </div>}
+      <p className="sub" style={{ margin: 0 }}>Se você já informou o total da fatura atual com esta parcela dentro, tire o valor dela de lá (aba "Fatura atual"), para não contar duas vezes.</p>
+      {cartao && <JaNoCartao key={cartao.id} cartao={cartao} abaInicial="parcelas" />}
     </Janela>
   )
 }

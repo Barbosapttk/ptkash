@@ -19,7 +19,17 @@ export interface Lancamento {
   ajustesParcela?: Record<number, number> // parcela (0 = primeira) → valor cobrado de fato, quando difere em centavos
   pendenciaId?: string // pagamento que abate uma dívida (Pendências → Eu devo)
   investimentoId?: string // aporte em um investimento
+  /** Parcelamento da fatura feito com o banco: as parcelas caem nas próximas faturas. Nos gastos conta só o juro (as compras já contaram). */
+  acordo?: { contaId: string; mesRef: string; principal: number }
+  /** Parcelas antecipadas (as últimas): saem das faturas futuras e caem numa fatura só (`mes`), pelo valor com desconto. */
+  antecipadas?: ParcelasAntecipadas[]
 }
+export interface ParcelasAntecipadas { qtd: number; mes: string; valor: number; data: string }
+/** Pagamento antecipado de uma fatura (aberta ou fechada): libera o limite na hora e desconta do que falta pagar. */
+export interface Antecipacao { id: string; mesRef: string; valor: number; data: string }
+/** Parcelamento de uma fatura fechada combinado com o banco: entrada agora e N parcelas com juros nas próximas faturas. */
+/** `tipo` 'rotativo' = pagou só uma parte e o resto foi para a próxima fatura (1 "parcela" = o resto + juros e impostos). */
+export interface AcordoFatura { id: string; mesRef: string; total: number; entrada: number; n: number; parcela: number; juros: number; data: string; lancamentoId: string; tipo?: 'parcelado' | 'rotativo'; encargos?: number }
 /** Tipo de entrada de dinheiro (Salário, Comissão...). As entradas do mesmo tipo ficam ligadas entre si. */
 export interface TipoEntrada { id: string; nome: string; fixa: boolean; valorPrevisto?: number; dia?: number }
 export interface Renda { id: string; criadoEm?: string; data: string; descricao: string; valor: number; tipoId?: string; pendenciaId?: string /* recebimento de quem me deve */; investimentoId?: string /* resgate de um investimento */ }
@@ -28,8 +38,13 @@ export interface Cartao { id: string; nome: string; cor: string; limite?: number
 /** Cobrança que se repete todo mês no cartão. `inicio`/`fim`: mês da primeira/última fatura em que entra. `dia`: dia do mês em que é cobrada. */
 export interface Recorrente { id: string; cartaoId: string; descricao: string; valor: number; categoriaId: string; inicio: string; fim?: string; dia?: number }
 export interface Conta {
+  /** Parcela de uma dívida parcelada (Pendências → Eu devo): cada pagamento desconta do saldo devedor */
+  pendenciaId?: string
   /** Fatura: dia em que cada fatura foi marcada como paga (mês da fatura → data), para o saldo em conta */
   pagasEm?: Record<string, string>
+  /** Fatura: pagamentos antecipados e parcelamentos feitos com o banco (1.2) */
+  antecipacoes?: Antecipacao[]
+  acordos?: AcordoFatura[]
   id: string
   nome: string
   valor: number
@@ -90,7 +105,25 @@ export interface Planejamento {
   pendencias: Record<string, number> // pendenciaId -> quanto pretende pagar/receber no ciclo
   metas?: Record<string, number> // desejoId -> quanto separar para a meta no ciclo
   investimentos?: Record<string, number> // investimentoId -> quanto pretende aplicar no ciclo
+  orcamento?: Orcamento // divisão da sobra entre os grupos do dia a dia (1.2, em teste)
   revisadoEm?: string // data em que o planejamento foi concluído
+}
+
+/** Orçamento do ciclo: guarda só porcentagens; os valores saem da sobra prevista, então se recalculam sozinhos. */
+export interface Orcamento {
+  grupos: Partial<Record<Grupo, number>> // % de cada grupo (os ativos somam 100)
+  desmarcadas: string[] // categorias que a pessoa não pretende gastar no ciclo
+  categorias?: Record<string, number> // % de cada categoria dentro do grupo (sem valor = dividido igual)
+  /** Orçamento livre (1.2): gastos planejados do ciclo, com nome, categoria e valor. É o orçamento principal. */
+  itens?: ItemOrcamento[]
+}
+export interface ItemOrcamento {
+  id: string
+  nome: string
+  categoriaId: string
+  valor: number
+  /** Veio do "Orçamento automático" (um por categoria); aplicar de novo troca só esses */
+  auto?: boolean
 }
 
 /** Dinheiro guardado/investido. O saldo vem da última atualização informada mais os aportes e menos os resgates depois dela. */
@@ -140,7 +173,7 @@ export interface Estado {
   avisos?: PrefAvisos
 }
 /** Lembretes: avisos já vistos/dispensados, notificação no computador, resumo do dia e horário silencioso. */
-export interface PrefAvisos { lidos?: string[]; notificar?: boolean; resumo?: boolean; silencio?: [string, string]; diasConta?: number }
+export interface PrefAvisos { /** Guia de primeiros passos escondido (1.2) */ guiaOculto?: boolean; /** Passeio pelo app já visto (1.2) */ passeioVisto?: boolean; lidos?: string[]; notificar?: boolean; resumo?: boolean; silencio?: [string, string]; diasConta?: number }
 
 /** Uma linha de despesa já atribuída a um mês: compra à vista, parcela de cartão ou recorrente do cartão. */
 export interface ItemDespesa {
@@ -156,6 +189,8 @@ export interface ItemDespesa {
   lancamentoId?: string
   recorrenteId?: string
   fotoId?: string
+  antecipadas?: number // item que junta parcelas antecipadas (quantas)
+  acordo?: boolean // parcela de um parcelamento de fatura
 }
 
 export const NOME_PAGAMENTO: Record<Pagamento, string> = { pix: 'Pix', debito: 'Débito', dinheiro: 'Dinheiro', cartao: 'Cartão' }

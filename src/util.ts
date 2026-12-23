@@ -73,3 +73,6 @@ export function comprimirFoto(file: File, max = 1280, qualidade = 0.7): Promise<
     img.src = URL.createObjectURL(file)
   })
 }
+
+/** Dias corridos de a até b (datas AAAA-MM-DD). */
+export const diasEntre = (a: string, b: string) => Math.round((new Date(b + 'T12:00:00').getTime() - new Date(a + 'T12:00:00').getTime()) / 864e5)

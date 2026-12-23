@@ -1,6 +1,8 @@
 import logo from '../assets/logo.webp'
 import { useState } from 'react'
 import { supabase } from '../db'
+import { EM_TESTE } from '../recursos'
+import { ResumoDados, SeusDados } from './SeusDados'
 
 type Modo = 'entrar' | 'criar' | 'esqueci' | 'nova-senha'
 
@@ -28,6 +30,7 @@ export function Entrar({ inicial = 'entrar', onFim }: { inicial?: Modo; onFim?: 
   const [senha, setSenha] = useState('')
   const [senha2, setSenha2] = useState('')
   const [ver, setVer] = useState(false)
+  const [dados, setDados] = useState(false)
   const [erro, setErro] = useState('')
   const [aviso, setAviso] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -98,6 +101,7 @@ export function Entrar({ inicial = 'entrar', onFim }: { inicial?: Modo; onFim?: 
               <input id="a-senha2" type={ver ? 'text' : 'password'} autoComplete="new-password" required className="input" value={senha2} onChange={(e) => setSenha2(e.target.value)} /></div>
           )}
         </>}
+        {EM_TESTE && modo === 'criar' && <ResumoDados onSaberMais={() => setDados(true)} />}
         {erro && <div className="erro" role="alert">{erro}</div>}
         {aviso && <div className="nota" role="status">{aviso}</div>}
         <button className="btn red" type="submit" disabled={enviando}>{enviando ? 'Aguarde…' : botao}</button>
@@ -108,6 +112,7 @@ export function Entrar({ inicial = 'entrar', onFim }: { inicial?: Modo; onFim?: 
         </>}
         {(modo === 'criar' || modo === 'esqueci') && <button type="button" className="link acesso-link" onClick={() => trocar('entrar')}>Já tenho conta. Entrar</button>}
       </form>
+      {dados && <SeusDados onFechar={() => setDados(false)} />}
     </div>
   )
 }

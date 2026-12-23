@@ -4,7 +4,10 @@ import { itensDoMes, porCategoria, rendasDoMes, soma, useStore } from '../store'
 import { GRUPOS, type Grupo } from '../types'
 import { fmt, hojeISO, mesDe, nomeMes } from '../util'
 import { Icone } from '../components/ui'
-import { BarrasMensais, COR_GRUPO, COR_RENDA, Rosca, type PontoMes } from '../components/graficos'
+import { EM_TESTE } from '../recursos'
+import { orcamentoDoCiclo } from '../orcamentoCiclo'
+import { nomeCiclo } from '../store'
+import { BarrasMensais, COR_GRUPO, Rosca, fatiasDeRenda, type PontoMes } from '../components/graficos'
 
 const ABREV = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
@@ -40,13 +43,7 @@ export function Resumo() {
   const maiorCat = Math.max(1, ...topCats.map((c) => c.valor))
 
   // Renda do ano por tipo (mesmas cores da Visão geral)
-  const tiposUsados = estado.tiposEntrada.filter((t) => estado.rendas.some((r) => r.tipoId === t.id))
-  const ordem = Object.fromEntries(tiposUsados.map((t, i) => [t.id, i]))
-  const chave = (id?: string) => (id && ordem[id] !== undefined && ordem[id] < COR_RENDA.length ? id : 'outras')
-  const porTipo: Record<string, number> = {}
-  for (const r of dados.flatMap((d) => d.rendas)) porTipo[chave(r.tipoId)] = (porTipo[chave(r.tipoId)] ?? 0) + r.valor
-  const fatiasRenda = Object.entries(porTipo).sort((a, b) => (ordem[a[0]] ?? 99) - (ordem[b[0]] ?? 99))
-    .map(([id, valor]) => ({ id, nome: id === 'outras' ? 'Outras entradas' : estado.tiposEntrada.find((t) => t.id === id)?.nome ?? '', valor, cor: id === 'outras' ? '#8B9099' : COR_RENDA[ordem[id]] }))
+  const fatiasRenda = fatiasDeRenda(estado, dados.flatMap((d) => d.rendas)).sort((a, b) => a.ordem - b.ordem)
 
   const historico: PontoMes[] = dados.map((d, i) => ({ mes: d.mes, rotulo: ABREV[i], renda: d.renda, despesa: d.despesa }))
   const abrirMes = (m: string) => { setMes(m); irPara('inicio') }
@@ -134,7 +131,7 @@ export function Resumo() {
                 <thead><tr><th>Entrada</th><th className="direita">Recebido</th><th className="direita">%</th></tr></thead>
                 <tbody>
                   {[...fatiasRenda].sort((a, b) => b.valor - a.valor).map((f) => (
-                    <tr key={f.id}><td><i className="ponto" style={{ background: f.cor }} />{f.nome}</td><td className="direita forte">{fmt(f.valor)}</td><td className="direita muted">{renda ? Math.round((f.valor / renda) * 100) : 0}%</td></tr>
+                    <tr key={f.id}><td title={f.detalhe}><i className="ponto" style={{ background: f.cor }} />{f.nome}{f.detalhe && <span className="sub detalhe-outras">{f.detalhe}</span>}</td><td className="direita forte">{fmt(f.valor)}</td><td className="direita muted">{renda ? Math.round((f.valor / renda) * 100) : 0}%</td></tr>
                   ))}
                 </tbody>
               </table>
@@ -142,7 +139,36 @@ export function Resumo() {
           </section>
           <div className="col-1"><GastoPorCategoria mes={mes} /></div>
         </div>
+        {EM_TESTE && <OrcamentoXAtual ciclo={mes} />}
       </>)}
     </>
+  )
+}
+
+/** Orçamento × Atual × Diferença por categoria no ciclo que começa no mês aberto (como na planilha). 1.2, em teste. */
+function OrcamentoXAtual({ ciclo }: { ciclo: string }) {
+  const { estado } = useStore()
+  const grupos = (orcamentoDoCiclo(estado, ciclo) ?? []).filter((g) => g.valor > 0)
+  if (!grupos.length) return null
+  const dif = (o: number, a: number) => <td className={`direita forte${a > o ? ' vermelho' : ''}`}>{a > o ? '−' : ''}{fmt(Math.abs(o - a))}</td>
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Orçamento × Atual · ciclo {nomeCiclo(estado, ciclo)}</h2><span className="sub">Diferença em vermelho = passou do orçamento</span></div>
+      <div className="tabela-wrap">
+        <table className="orc-x-atual">
+          <thead><tr><th>Categoria</th><th className="direita">Orçamento</th><th className="direita">Atual</th><th className="direita">Diferença</th></tr></thead>
+          <tbody>
+            {grupos.map((g) => {
+              const cats = g.cats.filter((c) => c.marcada)
+              const gasto = cats.reduce((t, c) => t + c.gasto, 0)
+              return [
+                <tr key={g.g} className="linha-grupo"><td><i className="ponto" style={{ background: COR_GRUPO[g.g] }} />{g.g}</td><td className="direita forte">{fmt(g.valor)}</td><td className="direita forte">{fmt(gasto)}</td>{dif(g.valor, gasto)}</tr>,
+                ...cats.map((c) => <tr key={c.id}><td style={{ paddingLeft: 28 }}>{c.nome}</td><td className="direita">{fmt(c.valor)}</td><td className="direita">{fmt(c.gasto)}</td>{dif(c.valor, c.gasto)}</tr>),
+              ]
+            })}
+          </tbody>
+        </table>
+      </div>
+    </section>
   )
 }

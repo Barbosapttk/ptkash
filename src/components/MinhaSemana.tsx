@@ -1,7 +1,7 @@
 import { cicloAtual, cicloDaData, concluirTarefa, contasDoMes, feitosNaSemana, periodoCiclo, previsoesDoCiclo, registrarHabito, sequencia, useStore, type ItemConta, inicioUso } from '../store'
 import type { Estado, Plano } from '../types'
 import { NOME_AREA, NOME_REPETICAO } from '../types'
-import { dataBR, fmt, hojeISO, mesDe, somaMes, valorParaCampo } from '../util'
+import { dataBR, diasEntre, fmt, hojeISO, mesDe, somaMes, valorParaCampo } from '../util'
 import { conferenciaPendente } from './ConferenciaSemanal'
 import { Icone, toast, type NomeIcone } from './ui'
 import { usePagarConta } from './PagarConta'
@@ -15,7 +15,7 @@ const diaNoMes = (mes: string, dia: number) => { const ult = new Date(Number(mes
 export type ItemAgenda =
   | { tipo: 'tarefa'; data: string; plano: Plano }
   | { tipo: 'semana'; data: string; plano: Plano } // tarefa "esta semana", sem dia certo
-  | { tipo: 'lembrete'; data: string; plano: Plano; dias: number } // aviso antecipado (ex.: documento vence em 30 dias)
+  | { tipo: 'lembrete'; data: string; plano: Plano; dias: number; faltam?: number } // aviso antecipado (ex.: documento vence em 30 dias)
   | { tipo: 'habito'; data: string; plano: Plano; feitos: number }
   | { tipo: 'conta'; data: string; conta: ItemConta }
   | { tipo: 'entrada'; data: string; tipoId: string; nome: string; falta?: number }
@@ -45,6 +45,17 @@ export function agenda(e: Estado, dias = 7, hoje = hojeISO()): ItemAgenda[] {
     if (p.prazo === 'data' && p.data && p.avisoDias) for (const d of p.avisoDias) {
       const dia = somaDias(p.data, -d)
       if (dia >= hoje && dia <= fim && p.data > fim) itens.push({ tipo: 'lembrete', data: dia, plano: p, dias: d })
+    }
+    // Cadastrado já dentro da janela de aviso (ex.: documento que vence em 45 dias, com aviso de 60): avisa nos
+    // primeiros 7 dias depois do cadastro, até chegar o próximo aviso
+    if (p.prazo === 'data' && p.data && p.avisoDias?.length && p.data > hoje && p.criadoEm) {
+      const criado = p.criadoEm.slice(0, 10)
+      const passados = p.avisoDias.filter((d) => somaDias(p.data!, -d) <= criado)
+      const proximo = p.avisoDias.filter((d) => somaDias(p.data!, -d) > criado).map((d) => somaDias(p.data!, -d)).sort()[0]
+      if (passados.length && somaDias(criado, 7) >= hoje && (!proximo || proximo > hoje)) {
+        const d = Math.min(...passados)
+        itens.push({ tipo: 'lembrete', data: hoje, plano: p, dias: d, faltam: diasEntre(hoje, p.data) })
+      }
     }
   }
   // Contas e faturas sem pagar que vencem até o fim (ou já venceram)
@@ -132,9 +143,9 @@ export function MinhaSemana({ limite, titulo = 'Minha semana', ocultar = [], dia
       acao = <button className="btn peq" onClick={() => { atualizar((s) => registrarHabito(s, p.id)); toast(`${p.titulo}: feito hoje`) }}><Icone n="check" s={14} w={2.8} /> Fiz hoje</button>
     } else if (x.tipo === 'lembrete') {
       const p = x.plano
-      icone = 'bell'; txt = `${p.titulo}: ${p.area === 'documentos' ? 'vence' : 'é'} em ${x.dias} ${x.dias === 1 ? 'dia' : 'dias'}`; sub = `Data: ${dataBR(p.data!)}${p.area ? ` · ${NOME_AREA[p.area]}` : ''}`
+      icone = 'bell'; txt = `${p.titulo}: ${p.area === 'documentos' ? 'vence' : 'é'} em ${x.faltam ?? x.dias} ${(x.faltam ?? x.dias) === 1 ? 'dia' : 'dias'}`; sub = `Data: ${dataBR(p.data!)}${p.area ? ` · ${NOME_AREA[p.area]}` : ''}`
       classe = ' info'
-      acao = <button className="btn peq" onClick={() => irPara('planos')}>Ver</button>
+      acao = <button className="btn peq" onClick={() => irPara(p.area === 'documentos' ? 'documentos' : 'tarefas')}>Ver</button>
     } else if (x.tipo === 'tarefa' || x.tipo === 'semana') {
       const p = x.plano, seq = p.repete ? sequencia(estado, p.serie ?? p.id) : 0
       const ck = p.checklist?.length ? `${p.checklist.filter((c) => c.feito).length}/${p.checklist.length} itens` : ''
@@ -177,7 +188,7 @@ export function MinhaSemana({ limite, titulo = 'Minha semana', ocultar = [], dia
     <section className="card minha-semana">
       {janela}
       <div className="card-head"><h2>{titulo}</h2>
-        {limite ? <button className="link" onClick={() => irPara(EM_TESTE ? 'planos' : 'contas')}>{todos.length > itens.length ? `Ver tudo (${todos.length})` : EM_TESTE ? 'Abrir Planos' : 'Ver A pagar'}</button> : <span className="sub">Hoje até {dataBR(somaDias(hoje, dias - 1)).slice(0, 5)}</span>}
+        {limite ? <button className="link" onClick={() => irPara(EM_TESTE ? 'semana' : 'contas')}>{todos.length > itens.length ? `Ver tudo (${todos.length})` : EM_TESTE ? 'Abrir Minha semana' : 'Ver A pagar'}</button> : <span className="sub">Hoje até {dataBR(somaDias(hoje, dias - 1)).slice(0, 5)}</span>}
       </div>
       {itens.length === 0 && <p className="vazio">{EM_TESTE ? 'Semana livre: nada vencendo, nenhuma tarefa marcada.' : 'Nada vencendo nem para receber nestes dias.'}</p>}
       {grupos.map(([nome, xs]) => (
