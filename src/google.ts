@@ -4,7 +4,7 @@
 // Escopo calendar.app.created: o app só enxerga e mexe na agenda "PTKash" que ele mesmo criou.
 import type { Estado } from './types'
 import { hojeISO } from './util'
-import { EM_TESTE } from './recursos'
+import { EM_TESTE, PREVIA } from './recursos'
 
 /** Por enquanto o Google Agenda fica liberado só para estas contas (e na prévia de demonstração, sem conta). */
 // Quem pode usar o Google Agenda. Guardamos só a "impressão digital" do e-mail (não o e-mail),
@@ -18,6 +18,8 @@ function digital(s: string, seed = 0) {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
   return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36)
 }
+/** Layout de celular: na prévia para todos; no site oficial, por enquanto, só para as mesmas contas do Google Agenda. */
+export const celularLiberado = (email: string, modo: 'local' | 'nuvem') => PREVIA || (modo === 'nuvem' && LIBERADOS.includes(digital(email.trim().toLowerCase())))
 export const googleLiberado = (email: string, modo: 'local' | 'nuvem') => modo === 'local' || LIBERADOS.includes(digital(email.trim().toLowerCase()))
 
 export const GOOGLE_CLIENT_ID = '167540336845-ig1a378beej3hb37n60sapmnsiifi3g0.apps.googleusercontent.com'

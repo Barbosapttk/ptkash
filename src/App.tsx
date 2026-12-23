@@ -20,7 +20,8 @@ import { Planos, type AbaVida } from './pages/Planos'
 import { Passeio } from './components/Passeio'
 import { useBackupAutomatico } from './backupAuto'
 import { PlanosOficial } from './pages/PlanosOficial'
-import { EM_TESTE, PREVIA } from './recursos'
+import { EM_TESTE } from './recursos'
+import { celularLiberado } from './google'
 import { Ajustes } from './pages/Ajustes'
 import { Resumo } from './pages/Resumo'
 import { Pendencias } from './pages/Pendencias'
@@ -146,7 +147,8 @@ import { BotaoAvisos, useNotificacoes } from './components/CentralAvisos'
 import { useMarcos } from './components/Metas'
 
 export default function App() {
-  const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado } = useStore()
+  const { pagina, irPara, pronto, erroCarga, nuvem, modo, modal, abrirModal, estado, email } = useStore()
+  const celular = celularLiberado(email, modo)
   useEffect(() => { if (pronto || erroCarga) avisarPronto() }, [pronto, erroCarga])
   useEffect(() => { window.scrollTo(0, 0) }, [pagina])
   useNotificacoes()
@@ -158,7 +160,7 @@ export default function App() {
   if (pronto && !erroCarga && precisaPrimeiroAcesso(estado)) return <><PrimeiroAcesso /><OfertaDadosLocais /><Toast /><Confirmacao /></>
 
   return (
-    <div className={`app${PREVIA ? ' com-celular' : ''}`}>
+    <div className={`app${celular ? ' com-celular' : ''}`}>
       <Novidades />
       <aside className="side">
         <img className="logo" src={logo} alt="PTKash" />
@@ -212,7 +214,7 @@ export default function App() {
       {pronto && modal?.startsWith('recebi:') && <RecebiRapido key={modal} tipoId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('receber:') && <NovaEntrada key={modal} pendenciaInicial={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
       {pronto && modal?.startsWith('editar-entrada:') && <NovaEntrada key={modal} editarId={modal.split(':')[1]} onFechar={() => abrirModal(null)} />}
-      {PREVIA && <BarraCelular />}
+      {celular && <BarraCelular />}
       {EM_TESTE && <Passeio />}
       <Toast />
       <Confirmacao />

@@ -1,4 +1,4 @@
-import { PREVIA } from '../recursos'
+import { celularLiberado } from '../google'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { useStore } from '../store'
 import { Icone } from './ui'
@@ -27,11 +27,11 @@ const PASSOS: Passo[] = [
 export const pedirPasseio = () => window.dispatchEvent(new Event('ptkash:passeio'))
 
 export function Passeio() {
-  const { estado, atualizar, irPara } = useStore()
+  const { estado, atualizar, irPara, email, modo } = useStore()
   const [i, setI] = useState<number | null>(null)
   const [r, setR] = useState<DOMRect | null>(null)
   // Passos do celular só onde a barra do celular existe (por enquanto, só na prévia)
-  const celular = PREVIA && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 700px)').matches
+  const celular = celularLiberado(email, modo) && typeof window !== 'undefined' && window.matchMedia?.('(max-width: 700px)').matches
   const passos = PASSOS.filter((p) => !celular || p.alvoCel)
 
   // Abre quando alguém pede: fim do primeiro acesso, guia de Primeiros passos, Ajustes → Conta ou a janela da versão
